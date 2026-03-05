@@ -28,22 +28,27 @@ const config: SquadConfig = {
     rules: [
       {
         workType: 'feature-dev',
-        agents: ['@scribe'],
+        agents: ['@nimbus', '@sirocco'],
         confidence: 'high'
       },
       {
         workType: 'bug-fix',
-        agents: ['@scribe'],
+        agents: ['@nimbus', '@sirocco'],
         confidence: 'high'
       },
       {
         workType: 'testing',
-        agents: ['@scribe'],
+        agents: ['@cirrus'],
         confidence: 'high'
       },
       {
         workType: 'documentation',
         agents: ['@scribe'],
+        confidence: 'high'
+      },
+      {
+        workType: 'architecture',
+        agents: ['@tempest'],
         confidence: 'high'
       }
     ],

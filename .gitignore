@@ -33,3 +33,5 @@ coverage.xml
 
 # Specify
 .specify/
+.hypothesis/
+.pytest_cache/
