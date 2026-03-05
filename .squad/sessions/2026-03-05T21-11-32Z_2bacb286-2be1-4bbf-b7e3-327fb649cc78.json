@@ -1,0 +1,22 @@
+{
+  "id": "2bacb286-2be1-4bbf-b7e3-327fb649cc78",
+  "createdAt": "2026-03-05T21:11:29.689Z",
+  "lastActiveAt": "2026-03-05T21:13:51.806Z",
+  "messages": [
+    {
+      "role": "system",
+      "content": "🏗️ No team yet — casting one based on your project...",
+      "timestamp": "2026-03-05T21:11:32.995Z"
+    },
+    {
+      "role": "system",
+      "content": "⚠ Could not parse a team proposal from the model response.\n\nTry again, or run: squad init \"describe your project\"",
+      "timestamp": "2026-03-05T21:13:51.206Z"
+    },
+    {
+      "role": "system",
+      "content": "Operation cancelled.",
+      "timestamp": "2026-03-05T21:13:51.222Z"
+    }
+  ]
+}

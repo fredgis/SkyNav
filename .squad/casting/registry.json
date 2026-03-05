@@ -1,39 +1,31 @@
 {
   "agents": {
-    "tempest": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Tempest",
-      "universe": "Weather Legends",
+    "zephyr": {
+      "persistent_name": "Zephyr",
+      "universe": "SkyNav-Weather",
+      "created_at": "2026-03-05T21:17:39Z",
+      "legacy_named": true,
       "status": "active"
     },
-    "nimbus": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Nimbus",
-      "universe": "Weather Legends",
+    "stratos": {
+      "persistent_name": "Stratos",
+      "universe": "SkyNav-Weather",
+      "created_at": "2026-03-05T21:17:39Z",
+      "legacy_named": true,
       "status": "active"
     },
-    "sirocco": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Sirocco",
-      "universe": "Weather Legends",
+    "cumulus": {
+      "persistent_name": "Cumulus",
+      "universe": "SkyNav-Weather",
+      "created_at": "2026-03-05T21:17:39Z",
+      "legacy_named": true,
       "status": "active"
     },
-    "cirrus": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Cirrus",
-      "universe": "Weather Legends",
-      "status": "active"
-    },
-    "scribe": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Scribe",
-      "universe": "Weather Legends",
-      "status": "active"
-    },
-    "ralph": {
-      "created_at": "2026-03-05T13:04:30.546Z",
-      "persistent_name": "Ralph",
-      "universe": "Weather Legends",
+    "vortex": {
+      "persistent_name": "Vortex",
+      "universe": "SkyNav-Weather",
+      "created_at": "2026-03-05T21:17:39Z",
+      "legacy_named": true,
       "status": "active"
     }
   }
