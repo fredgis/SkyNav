@@ -1,0 +1,25 @@
+{
+  "name": "skynav-mcp",
+  "version": "1.0.0",
+  "description": "SkyNav MCP geospatial tools server for hot air balloon fleet management",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "msw": "^2.7.5",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}
