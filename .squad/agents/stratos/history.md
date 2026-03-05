@@ -11,3 +11,12 @@
 - Error helpers: `makeErrorResponse()` in src/mcp-server/src/errors.ts
 - Constitution Principle V: strict TypeScript, no `any`, Zod for external data
 - User: flthibau
+
+## Phase 4: Test Coverage Complete (2026-03-05T21:26:00Z)
+
+Vortex completed comprehensive Phase 4 edge-case testing. Implementation is now fully tested:
+- All 8 tools covered by 50 passing tests across 10 test files
+- Error paths validated (NETWORK_ERROR, UPSTREAM_ERROR, upstream 401/403)
+- Tool layer testing pattern established (use MSW `HttpResponse.error()`, not timeout delays)
+
+Ready for integration and user acceptance testing.
