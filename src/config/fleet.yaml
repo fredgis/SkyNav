@@ -1,0 +1,24 @@
+balloons:
+  - balloon_id: "B-001"
+    name: "Le Roi Soleil"
+    envelope_type: "Cameron A-210"
+    max_passengers: 6
+    propane_capacity_kg: 80.0
+    launch_site: "Amboise"
+    pilot_name: "Jean-Pierre Blanchard"
+
+  - balloon_id: "B-002"
+    name: "Belle Étoile"
+    envelope_type: "Ultramagic N-355"
+    max_passengers: 8
+    propane_capacity_kg: 100.0
+    launch_site: "Chenonceau"
+    pilot_name: "Sophie Duval"
+
+  - balloon_id: "B-003"
+    name: "Loire Majestueuse"
+    envelope_type: "Kubicek BB30Z"
+    max_passengers: 4
+    propane_capacity_kg: 60.0
+    launch_site: "Chaumont-sur-Loire"
+    pilot_name: "Antoine Lefèvre"
