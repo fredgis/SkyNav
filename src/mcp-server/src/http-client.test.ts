@@ -78,6 +78,20 @@ describe("fetchJson", () => {
     }
   });
 
+  it("throws NETWORK_ERROR on connection refused", async () => {
+    mockServer.use(
+      http.get(TEST_URL, () => {
+        return HttpResponse.error();
+      }),
+    );
+    await expect(fetchJson(TEST_URL)).rejects.toThrow(ApiError);
+    try {
+      await fetchJson(TEST_URL);
+    } catch (err) {
+      expect((err as ApiError).code).toBe("NETWORK_ERROR");
+    }
+  });
+
   it("preserves HTTP status code in ApiError for 429", async () => {
     mockServer.use(
       http.get(TEST_URL, () =>
