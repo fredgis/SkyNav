@@ -100,4 +100,17 @@ describe("get-notams", () => {
     expect(data.error.code).toBe("UPSTREAM_ERROR");
     expect(data.error.status).toBe(401);
   });
+
+  it("returns UPSTREAM_ERROR on forbidden API key (403)", async () => {
+    vi.stubEnv("SKYNAV_FAA_API_KEY", "revoked-key");
+    mockServer.use(
+      http.get("https://external-api.faa.gov/notamapi/v1/notams", () =>
+        new HttpResponse(null, { status: 403, statusText: "Forbidden" }),
+      ),
+    );
+    const result = await callNotamsTool(validArgs);
+    const data = parseResponse<{ error: { code: string; status: number } }>(result);
+    expect(data.error.code).toBe("UPSTREAM_ERROR");
+    expect(data.error.status).toBe(403);
+  });
 });

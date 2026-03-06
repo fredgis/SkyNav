@@ -90,6 +90,22 @@ describe("geocode", () => {
     expect(data.error.status).toBe(429);
   });
 
+  it("verifies User-Agent header on reverse Nominatim request", async () => {
+    let capturedUserAgent = "";
+    mockServer.use(
+      http.get("https://nominatim.openstreetmap.org/reverse", ({ request }) => {
+        capturedUserAgent = request.headers.get("user-agent") ?? "";
+        return HttpResponse.json({
+          lat: "47.4133",
+          lon: "0.9847",
+          display_name: "Amboise, France",
+        });
+      }),
+    );
+    await callGeocodeTool({ mode: "reverse", latitude: 47.4133, longitude: 0.9847 });
+    expect(capturedUserAgent).toBe("SkyNav/1.0 (skynav-mcp)");
+  });
+
   it("returns MCP response format", async () => {
     const result = await callGeocodeTool({
       mode: "forward",

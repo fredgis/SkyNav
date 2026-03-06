@@ -61,22 +61,14 @@ describe("get-weather", () => {
     expect(data.error.status).toBe(503);
   });
 
-  it("returns NETWORK_ERROR on timeout", async () => {
+  it("returns NETWORK_ERROR on network failure through MCP tool", async () => {
     mockServer.use(
-      http.get("https://api.open-meteo.com/v1/forecast", async () => {
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-        return HttpResponse.json({});
+      http.get("https://api.open-meteo.com/v1/forecast", () => {
+        return HttpResponse.error();
       }),
     );
-    // Override http-client timeout via a low-level call with short timeout
-    const { fetchJson } = await import("../http-client.js");
-    const { makeErrorResponse } = await import("../errors.js");
-    const { ApiError } = await import("../http-client.js");
-    try {
-      await fetchJson("https://api.open-meteo.com/v1/forecast?latitude=47&longitude=0&current=temperature_2m&hourly=temperature_2m&forecast_hours=1", { timeoutMs: 200 });
-    } catch (err) {
-      expect(err).toBeInstanceOf(ApiError);
-      expect((err as ApiError).code).toBe("NETWORK_ERROR");
-    }
+    const result = await callWeatherTool(47.4133, 0.9847);
+    const data = parseToolResponse<{ error: { code: string } }>(result);
+    expect(data.error.code).toBe("NETWORK_ERROR");
   });
 });
