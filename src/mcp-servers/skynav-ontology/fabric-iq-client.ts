@@ -1,15 +1,10 @@
 import { DefaultAzureCredential } from "@azure/identity";
-
-interface CacheEntry<T> {
-  data: T;
-  expiresAt: number;
-}
+import { TTLCache } from "../../shared/ttl-cache.js";
 
 export class FabricIqClient {
   private apiUrl: string;
   private ontologyName: string;
-  private cache = new Map<string, CacheEntry<unknown>>();
-  private readonly TTL_MS = 5 * 60 * 1000; // 5 minutes
+  private cache = new TTLCache<string, unknown>({ ttlMs: 5 * 60 * 1000, maxSize: 200 });
   private credential: DefaultAzureCredential;
 
   constructor(apiUrl: string, ontologyName: string) {
@@ -29,25 +24,9 @@ export class FabricIqClient {
     return `${this.ontologyName}:${endpoint}`;
   }
 
-  private getCached<T>(key: string): T | null {
-    const entry = this.cache.get(key) as CacheEntry<T> | undefined;
-    if (entry && entry.expiresAt > Date.now()) {
-      return entry.data;
-    }
-    this.cache.delete(key);
-    return null;
-  }
-
-  private setCache<T>(key: string, data: T): void {
-    this.cache.set(key, {
-      data,
-      expiresAt: Date.now() + this.TTL_MS,
-    });
-  }
-
   async getEntities(entityType?: string): Promise<unknown[]> {
     const cacheKey = this.getCacheKey(`entities:${entityType ?? "all"}`);
-    const cached = this.getCached<unknown[]>(cacheKey);
+    const cached = this.cache.get(cacheKey) as unknown[] | undefined;
     if (cached) return cached;
 
     const token = await this.getAccessToken();
@@ -64,13 +43,13 @@ export class FabricIqClient {
     }
 
     const data = (await response.json()) as unknown[];
-    this.setCache(cacheKey, data);
+    this.cache.set(cacheKey, data);
     return data;
   }
 
   async getEntityDetail(entityType: string, entityId: string): Promise<unknown> {
     const cacheKey = this.getCacheKey(`entity:${entityType}:${entityId}`);
-    const cached = this.getCached<unknown>(cacheKey);
+    const cached = this.cache.get(cacheKey);
     if (cached) return cached;
 
     const token = await this.getAccessToken();
@@ -85,7 +64,7 @@ export class FabricIqClient {
     }
 
     const data = await response.json();
-    this.setCache(cacheKey, data);
+    this.cache.set(cacheKey, data);
     return data;
   }
 
@@ -93,7 +72,7 @@ export class FabricIqClient {
     const cacheKey = this.getCacheKey(
       `relationships:${sourceType ?? ""}:${targetType ?? ""}`
     );
-    const cached = this.getCached<unknown[]>(cacheKey);
+    const cached = this.cache.get(cacheKey) as unknown[] | undefined;
     if (cached) return cached;
 
     const token = await this.getAccessToken();
@@ -112,7 +91,7 @@ export class FabricIqClient {
     }
 
     const data = (await response.json()) as unknown[];
-    this.setCache(cacheKey, data);
+    this.cache.set(cacheKey, data);
     return data;
   }
 

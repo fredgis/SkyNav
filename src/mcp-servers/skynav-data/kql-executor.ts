@@ -7,7 +7,7 @@ export class KqlExecutor {
 
   constructor(clusterUrl: string, database: string) {
     const credential = new DefaultAzureCredential();
-    const kcsb = KustoConnectionStringBuilder.withAadApplicationCredentialAuthentication(
+    const kcsb = KustoConnectionStringBuilder.withTokenCredential(
       clusterUrl,
       credential
     );

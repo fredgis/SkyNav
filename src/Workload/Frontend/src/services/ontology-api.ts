@@ -1,34 +1,12 @@
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
-
-interface CacheEntry<T> {
-  data: T;
-  timestamp: number;
-}
+import { TTLCache } from "../../../../shared/ttl-cache.js";
 
 interface ApiError {
   error: string;
   message: string;
 }
 
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const cache = new Map<string, CacheEntry<unknown>>();
-
-function getCached<T>(key: string): T | null {
-  const entry = cache.get(key) as CacheEntry<T> | undefined;
-  if (!entry) return null;
-
-  const isExpired = Date.now() - entry.timestamp > CACHE_TTL_MS;
-  if (isExpired) {
-    cache.delete(key);
-    return null;
-  }
-
-  return entry.data;
-}
-
-function setCache<T>(key: string, data: T): void {
-  cache.set(key, { data, timestamp: Date.now() });
-}
+const cache = new TTLCache<string, unknown>({ ttlMs: 5 * 60 * 1000, maxSize: 200 });
 
 async function fetchJson<T>(url: string): Promise<T | ApiError> {
   try {
@@ -59,12 +37,12 @@ function isApiError(result: unknown): result is ApiError {
 
 export async function fetchEntities(): Promise<OntologyEntity[] | ApiError> {
   const cacheKey = "entities";
-  const cached = getCached<OntologyEntity[]>(cacheKey);
+  const cached = cache.get(cacheKey) as OntologyEntity[] | undefined;
   if (cached) return cached;
 
   const result = await fetchJson<OntologyEntity[]>("/api/ontology/entities");
   if (!isApiError(result)) {
-    setCache(cacheKey, result);
+    cache.set(cacheKey, result);
   }
   return result;
 }
@@ -73,14 +51,14 @@ export async function fetchRelationships(): Promise<
   OntologyRelationship[] | ApiError
 > {
   const cacheKey = "relationships";
-  const cached = getCached<OntologyRelationship[]>(cacheKey);
+  const cached = cache.get(cacheKey) as OntologyRelationship[] | undefined;
   if (cached) return cached;
 
   const result = await fetchJson<OntologyRelationship[]>(
     "/api/ontology/relationships"
   );
   if (!isApiError(result)) {
-    setCache(cacheKey, result);
+    cache.set(cacheKey, result);
   }
   return result;
 }
@@ -90,14 +68,14 @@ export async function fetchEntityDetail(
   entityId: string
 ): Promise<OntologyEntity | ApiError> {
   const cacheKey = `entity:${entityType}:${entityId}`;
-  const cached = getCached<OntologyEntity>(cacheKey);
+  const cached = cache.get(cacheKey) as OntologyEntity | undefined;
   if (cached) return cached;
 
   const result = await fetchJson<OntologyEntity>(
     `/api/ontology/entities/${entityType}/${entityId}`
   );
   if (!isApiError(result)) {
-    setCache(cacheKey, result);
+    cache.set(cacheKey, result);
   }
   return result;
 }
@@ -110,14 +88,14 @@ export async function searchEntities(
   }
 
   const cacheKey = `search:${query}`;
-  const cached = getCached<OntologyEntity[]>(cacheKey);
+  const cached = cache.get(cacheKey) as OntologyEntity[] | undefined;
   if (cached) return cached;
 
   const result = await fetchJson<OntologyEntity[]>(
     `/api/ontology/entities/search?q=${encodeURIComponent(query)}`
   );
   if (!isApiError(result)) {
-    setCache(cacheKey, result);
+    cache.set(cacheKey, result);
   }
   return result;
 }

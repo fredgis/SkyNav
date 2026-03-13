@@ -32,7 +32,8 @@ function telemetryReducer(
   }
 }
 
-const POLL_INTERVAL = 5000; // 5 seconds
+const BASE_DELAY_MS = 5000;  // 5 seconds
+const MAX_DELAY_MS = 60000;  // 1 minute cap
 
 export function useTelemetry() {
   const [state, dispatch] = useReducer(telemetryReducer, {
@@ -42,9 +43,11 @@ export function useTelemetry() {
   });
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const retryDelayRef = useRef<number>(BASE_DELAY_MS);
+  const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    let intervalId: NodeJS.Timeout;
+    let cancelled = false;
 
     async function fetchTelemetry() {
       // Cancel previous request if still pending
@@ -65,24 +68,36 @@ export function useTelemetry() {
 
         const data = await response.json();
         dispatch({ type: "UPDATE", payload: data.balloons || [] });
+
+        // Success — reset backoff to base delay
+        retryDelayRef.current = BASE_DELAY_MS;
       } catch (error) {
         // Ignore abort errors (expected on cleanup)
         if (error instanceof Error && error.name !== "AbortError") {
           console.error("Failed to fetch telemetry:", error);
           dispatch({ type: "ERROR" });
+
+          // Exponential backoff — double delay, cap at MAX_DELAY_MS
+          retryDelayRef.current = Math.min(retryDelayRef.current * 2, MAX_DELAY_MS);
         }
+      }
+
+      // Schedule next poll with the current (possibly backed-off) delay
+      if (!cancelled) {
+        timeoutIdRef.current = setTimeout(fetchTelemetry, retryDelayRef.current);
       }
     }
 
     // Initial fetch
     fetchTelemetry();
 
-    // Set up polling
-    intervalId = setInterval(fetchTelemetry, POLL_INTERVAL);
-
     // Cleanup
     return () => {
-      clearInterval(intervalId);
+      cancelled = true;
+      if (timeoutIdRef.current != null) {
+        clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = null;
+      }
       if (abortControllerRef.current) {
         abortControllerRef.current.abort();
       }

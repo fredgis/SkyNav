@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { CopilotSDKAgent } from "./copilot-sdk-agent";
+import { CopilotSDKAgent } from "../../../../Backend/src/agents/copilot-sdk-agent";
 import { EventType } from "@ag-ui/client";
 
 // Mock @github/copilot-sdk

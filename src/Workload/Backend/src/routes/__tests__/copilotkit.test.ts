@@ -6,7 +6,7 @@ import { Observable } from "rxjs";
 import { EventType } from "@ag-ui/client";
 
 // Mock the CopilotSDKAgent
-vi.mock("../../../../Frontend/src/lib/copilot-sdk-agent", () => ({
+vi.mock("../../agents/copilot-sdk-agent", () => ({
   CopilotSDKAgent: vi.fn().mockImplementation(() => ({
     initialState: {
       selectedBalloonId: null,
@@ -96,7 +96,7 @@ describe("CopilotKit SSE Endpoint", () => {
 
   it("should handle errors gracefully", async () => {
     // Mock an error
-    const { CopilotSDKAgent } = await import("../../../../Frontend/src/lib/copilot-sdk-agent");
+    const { CopilotSDKAgent } = await import("../../agents/copilot-sdk-agent");
     vi.mocked(CopilotSDKAgent).mockImplementationOnce(() => {
       return {
         initialState: {},

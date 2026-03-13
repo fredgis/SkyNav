@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { KqlExecutor } from "../kql-executor.js";
+import { validateBalloonId } from "../kql-sanitizer.js";
 
 export const getActiveAlertsSchema = z.object({
   balloon_id: z
@@ -23,7 +24,7 @@ export async function getActiveAlerts(
   input: z.infer<typeof getActiveAlertsSchema>
 ): Promise<{ alerts: FlightAlert[] }> {
   const balloonFilter = input.balloon_id
-    ? `| where balloon_id == "${input.balloon_id}"`
+    ? `| where balloon_id == "${validateBalloonId(input.balloon_id)}"`
     : "";
 
   const kql = `

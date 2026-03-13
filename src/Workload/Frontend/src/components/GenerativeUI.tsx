@@ -1,4 +1,5 @@
-import { useCopilotAction } from "@copilotkit/react-core";
+import { useCallback } from "react";
+import { useCopilotAction, useCopilotChat } from "@copilotkit/react-core";
 import { FLIGHT_PHASE_COLORS } from "../lib/types";
 import type { BalloonTelemetry, FlightPlan, FlightAlert } from "../lib/types";
 import { useFleetState } from "../hooks/useFleetState";
@@ -85,6 +86,33 @@ interface FlightPlanCardProps {
 }
 
 export function FlightPlanCard({ plan }: FlightPlanCardProps) {
+  let appendMessage: ((msg: { role: string; content: string }) => void) | null = null;
+  try {
+    // useCopilotChat may not be available in all render contexts
+    const chat = useCopilotChat();
+    appendMessage = chat.appendMessage ?? null;
+  } catch {
+    // gracefully degrade — buttons will fall back to window.alert
+  }
+
+  const handleAcceptPlan = useCallback(() => {
+    const message = `Accept flight plan ${plan.id}`;
+    if (appendMessage) {
+      appendMessage({ role: "user", content: message });
+    } else {
+      window.alert(message);
+    }
+  }, [plan.id, appendMessage]);
+
+  const handleModifyPlan = useCallback(() => {
+    const message = `Modify flight plan ${plan.id}`;
+    if (appendMessage) {
+      appendMessage({ role: "user", content: message });
+    } else {
+      window.alert(message);
+    }
+  }, [plan.id, appendMessage]);
+
   const scoreColor =
     plan.flyability_score >= 80 ? "#10b981" : plan.flyability_score >= 60 ? "#f59e0b" : "#ef4444";
 
@@ -144,6 +172,7 @@ export function FlightPlanCard({ plan }: FlightPlanCardProps) {
       </div>
       <div style={{ marginTop: "12px", display: "flex", gap: "8px" }}>
         <button
+          onClick={handleAcceptPlan}
           style={{
             flex: 1,
             padding: "8px 16px",
@@ -158,6 +187,7 @@ export function FlightPlanCard({ plan }: FlightPlanCardProps) {
           Accept Plan
         </button>
         <button
+          onClick={handleModifyPlan}
           style={{
             flex: 1,
             padding: "8px 16px",
@@ -184,6 +214,23 @@ interface AlertCardProps {
 
 export function AlertCard({ alert }: AlertCardProps) {
   const { selectBalloon } = useFleetState();
+
+  let appendMessage: ((msg: { role: string; content: string }) => void) | null = null;
+  try {
+    const chat = useCopilotChat();
+    appendMessage = chat.appendMessage ?? null;
+  } catch {
+    // gracefully degrade
+  }
+
+  const handleRecommendAction = useCallback(() => {
+    const message = `Recommend action for alert on ${alert.balloon_id}`;
+    if (appendMessage) {
+      appendMessage({ role: "user", content: message });
+    } else {
+      window.alert(message);
+    }
+  }, [alert.balloon_id, appendMessage]);
 
   const severityConfig = {
     critical: { color: "#ef4444", label: "CRITICAL" },
@@ -243,6 +290,7 @@ export function AlertCard({ alert }: AlertCardProps) {
           Show on Map
         </button>
         <button
+          onClick={handleRecommendAction}
           style={{
             flex: 1,
             padding: "8px 16px",

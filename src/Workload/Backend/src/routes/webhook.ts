@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { broadcastAlert } from "../session-registry.js";
 
 export const webhookRouter = Router();
 
@@ -15,8 +16,14 @@ webhookRouter.post("/activator", (req, res) => {
     `[Activator] Alert received: ${rule_name} on ${balloon_id} (${severity})`
   );
 
-  // TODO: Dispatch to connected agent sessions via SSE push
-  // This will be implemented when the AG-UI bridge is ready
+  const sentCount = broadcastAlert({
+    balloon_id,
+    rule_name,
+    severity,
+    payload,
+    timestamp: new Date().toISOString(),
+  });
+  console.log(`[Activator] Broadcasted to ${sentCount} sessions`);
 
   res.json({
     status: "received",

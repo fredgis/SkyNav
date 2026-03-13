@@ -41,6 +41,9 @@ const entityConfig: Record<
   WeatherWindow: { icon: "🌤️", color: "#06B6D4" },
 };
 
+/** Target ~30 fps: minimum ms between React re-renders */
+const FRAME_INTERVAL_MS = 1000 / 30;
+
 export function OntologyGraph({
   entities,
   relationships,
@@ -50,8 +53,18 @@ export function OntologyGraph({
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const simulationRef = useRef<Simulation<GraphNode, GraphLink> | null>(null);
-  const [nodes, setNodes] = useState<GraphNode[]>([]);
-  const [links, setLinks] = useState<GraphLink[]>([]);
+
+  // Keep node/link data in refs to avoid per-tick re-renders
+  const nodesRef = useRef<GraphNode[]>([]);
+  const linksRef = useRef<GraphLink[]>([]);
+
+  // A simple counter state – incrementing this is the only thing that triggers a React re-render
+  const [renderTick, setRenderTick] = useState(0);
+
+  // RAF handle + last-render timestamp for throttling
+  const frameRequestRef = useRef<number | null>(null);
+  const lastRenderTimeRef = useRef(0);
+
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const draggedNodeRef = useRef<GraphNode | null>(null);
 
@@ -106,8 +119,11 @@ export function OntologyGraph({
       });
     });
 
-    setNodes(graphNodes);
-    setLinks(graphLinks);
+    // Store in refs (no re-render yet)
+    nodesRef.current = graphNodes;
+    linksRef.current = graphLinks;
+    // Trigger one initial render so the SVG shows the nodes
+    setRenderTick((t) => t + 1);
 
     const simulation = forceSimulation(graphNodes)
       .force(
@@ -120,16 +136,35 @@ export function OntologyGraph({
       .force("center", forceCenter(dimensions.width / 2, dimensions.height / 2))
       .force("collide", forceCollide<GraphNode>(50))
       .on("tick", () => {
-        setNodes([...graphNodes]);
-        setLinks([...graphLinks]);
+        // d3 mutates graphNodes/graphLinks in place — refs already point to them.
+        // Schedule a React re-render via rAF, throttled to ~30 fps.
+        if (frameRequestRef.current != null) return; // already scheduled
+        frameRequestRef.current = requestAnimationFrame(() => {
+          frameRequestRef.current = null;
+          const now = performance.now();
+          if (now - lastRenderTimeRef.current >= FRAME_INTERVAL_MS) {
+            lastRenderTimeRef.current = now;
+            setRenderTick((t) => t + 1);
+          }
+        });
       });
 
     simulationRef.current = simulation;
 
     return () => {
       simulation.stop();
+      if (frameRequestRef.current != null) {
+        cancelAnimationFrame(frameRequestRef.current);
+        frameRequestRef.current = null;
+      }
     };
   }, [entities, relationships, dimensions]);
+
+  // Read from refs on every render triggered by renderTick
+  const nodes = nodesRef.current;
+  const links = linksRef.current;
+  // Keep renderTick referenced so the linter doesn't strip it
+  void renderTick;
 
   const handleNodeClick = useCallback(
     (node: GraphNode) => {

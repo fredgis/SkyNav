@@ -161,6 +161,8 @@ export function WindLayer({ vectors, visible }: WindLayerProps) {
         canvas.parentNode.removeChild(canvas);
       }
       canvasRef.current = null;
+      // Clear stale particles so fresh ones are created when the layer is re-enabled
+      particlesRef.current = [];
     };
   }, [map, vectors, visible]);
 

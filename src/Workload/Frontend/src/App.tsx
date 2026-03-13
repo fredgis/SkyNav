@@ -1,22 +1,44 @@
-import { useState } from "react";
-import { FluentProvider, webLightTheme, Tab, TabList } from "@fluentui/react-components";
+import { useState, useEffect } from "react";
+import { Tab, TabList } from "@fluentui/react-components";
 import { FleetMap } from "./components/FleetMap";
 import { BalloonDetail } from "./components/BalloonDetail";
 import { StatusBar } from "./components/StatusBar";
 import { MapToolbar } from "./components/MapToolbar";
+import { OntologyViewer } from "./components/OntologyViewer";
 import { useTelemetry } from "./hooks/useTelemetry";
+import { useFleetState } from "./hooks/useFleetState";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, type FlightPhase } from "@/lib/types";
 
 function App() {
-  const { balloons, lastUpdate, isConnected } = useTelemetry();
-  const [selectedBalloonId, setSelectedBalloonId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>("map");
+  // Agent-managed state (primary data source — populated via STATE_DELTA from agent)
+  const {
+    state,
+    selectedBalloon,
+    effectiveMapCenter,
+    effectiveMapZoom,
+    selectBalloon,
+    setMapView,
+    setActiveTab,
+    updateFleetData,
+    updateActiveAlerts,
+  } = useFleetState();
+
+  // Telemetry polling fallback — feeds into agent state when data arrives
+  const { balloons: polledBalloons, lastUpdate, isConnected } = useTelemetry();
+
+  // UI-only local state (not shared with agent)
   const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
-  const [mapCenter, setMapCenter] = useState(DEFAULT_MAP_CENTER);
-  const [mapZoom, setMapZoom] = useState(DEFAULT_MAP_ZOOM);
 
-  const selectedBalloon = balloons.find((b) => b.balloon_id === selectedBalloonId) || null;
+  // Feed polled telemetry into agent state as a fallback data source
+  useEffect(() => {
+    if (polledBalloons.length > 0) {
+      updateFleetData(polledBalloons);
+    }
+  }, [polledBalloons, updateFleetData]);
+
+  // Use agent state as the source of truth for balloons
+  const balloons = state.fleetData;
 
   // Filter balloons by phase and search query
   const filteredBalloons = balloons.filter((balloon) => {
@@ -42,74 +64,66 @@ function App() {
   }
 
   function handleCenterFleet() {
-    setMapCenter(DEFAULT_MAP_CENTER);
-    setMapZoom(DEFAULT_MAP_ZOOM);
-    setSelectedBalloonId(null);
+    setMapView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
+    selectBalloon(null);
   }
 
   return (
-    <FluentProvider theme={webLightTheme}>
-      <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-        {/* Top Tab Bar */}
-        <div style={{ borderBottom: "1px solid #E5E7EB" }}>
-          <TabList
-            selectedValue={activeTab}
-            onTabSelect={(_, data) => setActiveTab(data.value as string)}
-          >
-            <Tab value="map">Map View</Tab>
-            <Tab value="ontology">Ontology View</Tab>
-          </TabList>
-        </div>
-
-        {/* Main Content */}
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          {activeTab === "map" && (
-            <>
-              <MapToolbar
-                activeFilters={activeFilters}
-                onFilterToggle={handleFilterToggle}
-                searchQuery={searchQuery}
-                onSearchChange={setSearchQuery}
-                onCenterFleet={handleCenterFleet}
-              />
-
-              <div style={{ flex: 1, position: "relative" }}>
-                {/* Map Area */}
-                <div style={{ position: "absolute", inset: 0 }}>
-                  <FleetMap
-                    balloons={filteredBalloons}
-                    selectedBalloonId={selectedBalloonId}
-                    onBalloonClick={setSelectedBalloonId}
-                    mapCenter={mapCenter}
-                    mapZoom={mapZoom}
-                  />
-                </div>
-
-                {/* Detail Panel (slides in from right) */}
-                {selectedBalloon && (
-                  <BalloonDetail
-                    balloon={selectedBalloon}
-                    onClose={() => setSelectedBalloonId(null)}
-                  />
-                )}
-              </div>
-            </>
-          )}
-
-          {activeTab === "ontology" && (
-            <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <div style={{ textAlign: "center", color: "#6B7280" }}>
-                <h2>Ontology View</h2>
-                <p>Entity graph and relationships will be displayed here (Phase 2)</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Status Bar */}
-        <StatusBar balloons={balloons} alerts={[]} lastUpdate={lastUpdate} />
+    <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+      {/* Top Tab Bar */}
+      <div style={{ borderBottom: "1px solid #E5E7EB" }}>
+        <TabList
+          selectedValue={state.activeTab}
+          onTabSelect={(_, data) => setActiveTab(data.value as "map" | "ontology")}
+        >
+          <Tab value="map">Map View</Tab>
+          <Tab value="ontology">Ontology View</Tab>
+        </TabList>
       </div>
-    </FluentProvider>
+
+      {/* Main Content */}
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        {state.activeTab === "map" && (
+          <>
+            <MapToolbar
+              activeFilters={activeFilters}
+              onFilterToggle={handleFilterToggle}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              onCenterFleet={handleCenterFleet}
+            />
+
+            <div style={{ flex: 1, position: "relative" }}>
+              {/* Map Area */}
+              <div style={{ position: "absolute", inset: 0 }}>
+                <FleetMap
+                  balloons={filteredBalloons}
+                  selectedBalloonId={state.selectedBalloonId}
+                  onBalloonClick={selectBalloon}
+                  mapCenter={effectiveMapCenter}
+                  mapZoom={effectiveMapZoom}
+                />
+              </div>
+
+              {/* Detail Panel (slides in from right) */}
+              {selectedBalloon && (
+                <BalloonDetail
+                  balloon={selectedBalloon}
+                  onClose={() => selectBalloon(null)}
+                />
+              )}
+            </div>
+          </>
+        )}
+
+        {state.activeTab === "ontology" && (
+          <OntologyViewer visible={state.activeTab === "ontology"} />
+        )}
+      </div>
+
+      {/* Status Bar */}
+      <StatusBar balloons={balloons} alerts={state.activeAlerts} lastUpdate={lastUpdate} />
+    </div>
   );
 }
 

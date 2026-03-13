@@ -1,10 +1,13 @@
 import { Router, Request, Response } from "express";
-import { CopilotSDKAgent } from "../../../Frontend/src/lib/copilot-sdk-agent";
+import { CopilotSDKAgent } from "../agents/copilot-sdk-agent.js";
+import { registerSession, unregisterSession } from "../session-registry.js";
+import { INITIAL_AGENT_STATE } from "../../../../shared/types";
 
 export const copilotKitRouter = Router();
 
 // AG-UI SSE endpoint — streams CopilotKit events from Copilot SDK
 copilotKitRouter.post("/", async (req: Request, res: Response) => {
+  const sessionId = crypto.randomUUID();
   try {
     const { message, threadId, state } = req.body;
 
@@ -19,6 +22,11 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders();
 
+    const resolvedThreadId = threadId || crypto.randomUUID();
+
+    // Register this SSE connection for webhook alert broadcasting
+    registerSession(sessionId, res, resolvedThreadId);
+
     // Create/reuse agent instance
     const agent = new CopilotSDKAgent({
       agentId: "skynav_agent",
@@ -28,9 +36,9 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
     // Prepare run input
     const runInput = {
       messages: [{ role: "user" as const, content: message }],
-      threadId: threadId || crypto.randomUUID(),
+      threadId: resolvedThreadId,
       runId: crypto.randomUUID(),
-      state: state || agent.initialState,
+      state: state || INITIAL_AGENT_STATE,
     };
 
     // Subscribe to event stream
@@ -46,6 +54,7 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
       error: (err) => {
         console.error("[CopilotKit SSE] Error:", err);
         completed = true;
+        unregisterSession(sessionId);
         const errorEvent = {
           type: "RUN_ERROR",
           message: err instanceof Error ? err.message : String(err),
@@ -58,6 +67,7 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
       complete: () => {
         console.log("[CopilotKit SSE] Stream complete");
         completed = true;
+        unregisterSession(sessionId);
         res.end();
       },
     });
@@ -66,10 +76,12 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
     req.on("close", () => {
       console.log("[CopilotKit SSE] Client disconnected");
       completed = true;
+      unregisterSession(sessionId);
       try { subscription.unsubscribe(); } catch { /* already closed */ }
     });
   } catch (err) {
     console.error("[CopilotKit SSE] Fatal error:", err);
+    unregisterSession(sessionId);
     if (!res.headersSent) {
       res.status(500).json({
         error: "Internal server error",

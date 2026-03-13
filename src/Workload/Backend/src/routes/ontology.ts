@@ -9,10 +9,40 @@ router.use(fabricAuthMiddleware);
 const ONTOLOGY_API_URL = process.env.SKYNAV_ONTOLOGY_API_URL ?? "";
 const ONTOLOGY_NAME = process.env.SKYNAV_ONTOLOGY_NAME ?? "skynav";
 
+// --- Input validation helpers ---
+
+const VALID_ENTITY_TYPES = [
+  "Balloon",
+  "Pilot",
+  "Flight",
+  "Site",
+  "RestrictedZone",
+  "WeatherWindow",
+] as const;
+
+const ENTITY_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+function isValidEntityType(value: string): value is (typeof VALID_ENTITY_TYPES)[number] {
+  return (VALID_ENTITY_TYPES as readonly string[]).includes(value);
+}
+
+function isValidEntityId(value: string): boolean {
+  return ENTITY_ID_PATTERN.test(value);
+}
+
 // GET /api/ontology/entities?type={type}
 router.get("/entities", async (req: Request, res: Response): Promise<void> => {
   try {
     const entityType = req.query.type as string | undefined;
+
+    if (entityType !== undefined && !isValidEntityType(entityType)) {
+      res.status(400).json({
+        error: "Bad request",
+        message: `Invalid entity type "${entityType}". Must be one of: ${VALID_ENTITY_TYPES.join(", ")}`,
+      });
+      return;
+    }
+
     const token = req.fabricContext?.token ?? "";
 
     const url = entityType
@@ -50,6 +80,24 @@ router.get(
   async (req: Request, res: Response): Promise<void> => {
     try {
       const { entityType, entityId } = req.params;
+
+      if (!entityType || !isValidEntityType(entityType)) {
+        res.status(400).json({
+          error: "Bad request",
+          message: `Invalid entity type "${entityType ?? ""}". Must be one of: ${VALID_ENTITY_TYPES.join(", ")}`,
+        });
+        return;
+      }
+
+      if (!entityId || !isValidEntityId(entityId)) {
+        res.status(400).json({
+          error: "Bad request",
+          message:
+            "Invalid entity ID. Must contain only alphanumeric characters, hyphens, and underscores.",
+        });
+        return;
+      }
+
       const token = req.fabricContext?.token ?? "";
 
       const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities/${entityType}/${entityId}`;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { KqlExecutor } from "../kql-executor.js";
+import { validateBalloonId, validatePositiveNumber } from "../kql-sanitizer.js";
 
 export const getFlightHistorySchema = z.object({
   balloon_id: z.string().describe("Unique balloon identifier (e.g., B-001)"),
@@ -17,10 +18,13 @@ export async function getFlightHistory(
   executor: KqlExecutor,
   input: z.infer<typeof getFlightHistorySchema>
 ): Promise<{ positions: Position[] }> {
+  const balloonId = validateBalloonId(input.balloon_id);
+  const hours = validatePositiveNumber(input.hours, "hours");
+
   const kql = `
     balloon_telemetry
-    | where balloon_id == "${input.balloon_id}"
-    | where timestamp > ago(${input.hours}h)
+    | where balloon_id == "${balloonId}"
+    | where timestamp > ago(${hours}h)
     | project latitude, longitude, altitude_m, timestamp
     | order by timestamp asc
   `;

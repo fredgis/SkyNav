@@ -22,14 +22,21 @@ import { AbstractAgent, EventType } from "@ag-ui/client";
 import type { RunAgentInput, BaseEvent } from "@ag-ui/core";
 import { Observable } from "rxjs";
 import { CopilotClient, approveAll } from "@github/copilot-sdk";
-import type { SkyNavAgentState } from "./types";
+import type { SkyNavAgentState } from "../../../Frontend/src/lib/types";
+import { INITIAL_AGENT_STATE } from "../../../Frontend/src/lib/types";
 import { readFileSync } from "fs";
-import { join } from "path";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
+
+// ── ESM path resolution ─────────────────────────────────────────────────────
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 // ── SkyNav System Prompt ────────────────────────────────────────────────────
 
 const SKYNAV_SYSTEM_PROMPT = readFileSync(
-  join(process.cwd(), "src", "AGENTS.md"),
+  join(__dirname, "..", "..", "..", "..", "AGENTS.md"),
   "utf-8"
 );
 
@@ -41,10 +48,13 @@ interface MCPServerConfig {
   env?: Record<string, string>;
 }
 
+let _mcpServersCache: Record<string, MCPServerConfig> | null = null;
+
 function loadMCPServers(): Record<string, MCPServerConfig> {
-  const mcpConfigPath = join(process.cwd(), "src", "mcp.json");
-  const mcpConfig = JSON.parse(readFileSync(mcpConfigPath, "utf-8"));
-  return mcpConfig.mcpServers as Record<string, MCPServerConfig>;
+  if (_mcpServersCache) return _mcpServersCache;
+  const mcpConfigPath = join(__dirname, "..", "..", "..", "..", "mcp.json");
+  _mcpServersCache = JSON.parse(readFileSync(mcpConfigPath, "utf-8")).mcpServers as Record<string, MCPServerConfig>;
+  return _mcpServersCache;
 }
 
 // ── Module-level CopilotClient singleton ────────────────────────────────────
@@ -78,11 +88,12 @@ async function getSharedClient(): Promise<CopilotClient> {
   return _clientPromise;
 }
 
-// Track already-processed messages with size cap to prevent unbounded memory growth
+// Track already-processed messages per thread to prevent cross-user collisions
 const MAX_PROCESSED_MESSAGES = 1000;
 const _processedMessages = new Set<string>();
 
-function trackProcessedMessage(msg: string): void {
+function trackProcessedMessage(threadId: string, msg: string): void {
+  const key = `${threadId}:${msg}`;
   if (_processedMessages.size >= MAX_PROCESSED_MESSAGES) {
     // Evict oldest entries (Set iterates in insertion order)
     const iter = _processedMessages.values();
@@ -91,7 +102,7 @@ function trackProcessedMessage(msg: string): void {
       if (val !== undefined) _processedMessages.delete(val);
     }
   }
-  _processedMessages.add(msg);
+  _processedMessages.add(key);
 }
 
 // ── CopilotSDKAgent — custom AG-UI agent ────────────────────────────────────
@@ -118,20 +129,7 @@ export class CopilotSDKAgent extends AbstractAgent {
     super({
       agentId: config.agentId ?? "skynav_agent",
       description: "SkyNav 🎈 — Loire Valley balloon fleet manager powered by GitHub Copilot SDK",
-      initialState: {
-        selectedBalloonId: null,
-        fleetData: [],
-        activeAlerts: [],
-        mapCenter: null,
-        mapZoom: null,
-        weatherLayers: {
-          radar: false,
-          wind: false,
-          temperature: false,
-          clouds: false,
-        },
-        activeTab: "map",
-      } as SkyNavAgentState,
+      initialState: INITIAL_AGENT_STATE,
     });
     this.providerConfig = config.provider;
     this.modelName = config.model ?? "gpt-4o-mini";
@@ -147,7 +145,7 @@ export class CopilotSDKAgent extends AbstractAgent {
       // Skip suggestion requests and duplicate/already-processed messages
       const shouldSkip =
         userMsg.startsWith("Suggest what the user could say next") ||
-        _processedMessages.has(userMsg);
+        _processedMessages.has(`${threadId}:${userMsg}`);
 
       if (shouldSkip) {
         console.log(`[CopilotSDKAgent] Skipping: "${userMsg.slice(0, 50)}…"`);
@@ -169,8 +167,8 @@ export class CopilotSDKAgent extends AbstractAgent {
         return;
       }
 
-      // Mark as processed before running
-      trackProcessedMessage(userMsg);
+      // Mark as processed before running (scoped by threadId)
+      trackProcessedMessage(threadId, userMsg);
 
       this.runCopilotSession(input, subscriber).catch((err) => {
         console.error("[CopilotSDKAgent] Fatal error:", err);
