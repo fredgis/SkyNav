@@ -1,4 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+import type { JWTPayload, JWTVerifyGetKey } from "jose";
 
 export interface FabricContext {
   workspaceId: string;
@@ -14,28 +16,89 @@ declare global {
   }
 }
 
+// ---------------------------------------------------------------------------
+// JWKS configuration — cached per tenant so the key set is fetched once and
+// then refreshed automatically by jose when keys rotate.
+// ---------------------------------------------------------------------------
+let cachedJWKS: JWTVerifyGetKey | undefined;
+
+function getJWKS(): JWTVerifyGetKey {
+  if (cachedJWKS) return cachedJWKS;
+
+  const tenantId = process.env.SKYNAV_AAD_TENANT_ID;
+  if (!tenantId) {
+    throw new Error(
+      "SKYNAV_AAD_TENANT_ID environment variable is not configured"
+    );
+  }
+
+  const jwksUrl = new URL(
+    `https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`
+  );
+
+  cachedJWKS = createRemoteJWKSet(jwksUrl);
+  return cachedJWKS;
+}
+
+/** Valid issuers for the configured tenant. */
+function getExpectedIssuers(tenantId: string): string[] {
+  return [
+    `https://login.microsoftonline.com/${tenantId}/v2.0`,
+    `https://sts.windows.net/${tenantId}/`,
+  ];
+}
+
+/**
+ * Extract the workspace ID from JWT claims, falling back to the
+ * `x-fabric-workspace-id` request header if not present in the token.
+ */
+function extractWorkspaceId(
+  payload: JWTPayload,
+  req: Request
+): string | undefined {
+  const fromClaims =
+    (payload["fabric_workspace_id"] as string | undefined) ??
+    (payload["workspaceId"] as string | undefined);
+
+  if (fromClaims) return fromClaims;
+
+  const fromHeader = req.headers["x-fabric-workspace-id"];
+  if (typeof fromHeader === "string" && fromHeader.length > 0) {
+    return fromHeader;
+  }
+
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Middleware
+// ---------------------------------------------------------------------------
+
 /**
  * Fabric token validation middleware.
  *
- * SECURITY: In production, tokens MUST be validated cryptographically against
- * Azure AD / Entra ID JWKS endpoint. The current implementation only decodes
- * claims — it does NOT verify signatures. This is acceptable ONLY because:
- * 1. The workload runs inside a Fabric iframe with Fabric-issued tokens
- * 2. The backend is only accessible from the Fabric frontend (CORS-restricted)
- * 3. Full JWKS validation will be added before public deployment
+ * In production the incoming Bearer token is cryptographically verified
+ * against the Azure AD / Entra ID JWKS endpoint — signature, issuer,
+ * audience, and expiry are all validated by `jose.jwtVerify()`.
  *
- * TODO: Replace parseJwt with `jose` library jwtVerify() against
- * https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys
+ * In development (`NODE_ENV !== 'production'`) a permissive stub context is
+ * injected so that local development works without real tokens. A warning is
+ * logged on every request to make this visible.
  */
 export function fabricAuthMiddleware(
   req: Request,
   res: Response,
   next: NextFunction
 ): void {
-  // Skip validation in development mode
-  if (process.env.NODE_ENV === "development") {
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(
+      "[fabric-auth] ⚠️  Development mode — skipping JWT verification. " +
+        "Do NOT use this in production."
+    );
     req.fabricContext = {
-      workspaceId: "dev-workspace-id",
+      workspaceId:
+        (req.headers["x-fabric-workspace-id"] as string | undefined) ??
+        "dev-workspace-id",
       userId: "dev-user-id",
       token: "dev-token",
     };
@@ -55,56 +118,45 @@ export function fabricAuthMiddleware(
 
   const token = authHeader.substring(7);
 
-  try {
-    // WARNING: This only decodes — does NOT verify signature.
-    // See TODO above for production-ready implementation.
-    const claims = parseJwt(token);
+  // Perform async JWT verification inside an IIFE so Express middleware
+  // signature stays synchronous (`void` return).
+  void (async () => {
+    try {
+      const tenantId = process.env.SKYNAV_AAD_TENANT_ID;
+      if (!tenantId) {
+        res.status(500).json({
+          error: "Server configuration error",
+          message: "SKYNAV_AAD_TENANT_ID is not configured",
+        });
+        return;
+      }
 
-    if (!claims.workspaceId || !claims.oid) {
-      res.status(401).json({
-        error: "Unauthorized",
-        message: "Invalid token claims: missing workspaceId or oid",
+      const JWKS = getJWKS();
+      const expectedIssuers = getExpectedIssuers(tenantId);
+
+      const { payload } = await jwtVerify(token, JWKS, {
+        issuer: expectedIssuers,
+        audience: process.env.SKYNAV_AAD_CLIENT_ID,
       });
-      return;
+
+      const workspaceId = extractWorkspaceId(payload, req);
+      const userId = payload["oid"] as string | undefined;
+
+      if (!workspaceId || !userId) {
+        res.status(401).json({
+          error: "Unauthorized",
+          message:
+            "Invalid token claims: missing workspace ID or user object ID (oid)",
+        });
+        return;
+      }
+
+      req.fabricContext = { workspaceId, userId, token };
+      next();
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to validate token";
+      res.status(401).json({ error: "Unauthorized", message });
     }
-
-    // Validate token expiry
-    if (typeof claims.exp === "number" && claims.exp * 1000 < Date.now()) {
-      res.status(401).json({
-        error: "Unauthorized",
-        message: "Token has expired",
-      });
-      return;
-    }
-
-    req.fabricContext = {
-      workspaceId: claims.workspaceId as string,
-      userId: claims.oid as string,
-      token,
-    };
-
-    next();
-  } catch {
-    res.status(401).json({
-      error: "Unauthorized",
-      message: "Failed to validate token",
-    });
-  }
-}
-
-function parseJwt(token: string): Record<string, unknown> {
-  const parts = token.split(".");
-  if (parts.length !== 3) {
-    throw new Error("Invalid JWT format: expected 3 parts");
-  }
-  const base64Url = parts[1]!;
-  const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-  const jsonPayload = decodeURIComponent(
-    Buffer.from(base64, "base64")
-      .toString()
-      .split("")
-      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-      .join("")
-  );
-  return JSON.parse(jsonPayload) as Record<string, unknown>;
+  })();
 }

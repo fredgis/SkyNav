@@ -584,6 +584,15 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 
 See `code-review.md` for full adversarial analysis and resolution details.
 
+### Phase 7 — Production Hardening (4 fixes) ✅ COMPLETED
+
+| ID | Fix | Files |
+|----|-----|-------|
+| `H1` | **jose JWKS validation** — Replace base64 JWT decode with `createRemoteJWKSet` + `jwtVerify` (RS256 signature, issuer, audience). No client secret needed. | `fabric-auth.ts`, `fabric-auth.test.ts` |
+| `H2` | **Rate limiting** — `express-rate-limit` on `/api/copilotkit` (10/min) + `/api/webhook` (30/min) | `index.ts` |
+| `H3` | **Deep health check** — `/health` checks KQL, Fabric IQ, MCP config, env vars. Returns structured JSON with per-component status. | `routes/health.ts`, `index.ts` |
+| `H4` | **Auth on ontology** — Added `fabricAuthMiddleware` to `/api/ontology` (was unprotected) | `index.ts` |
+
 ---
 
 ## Phase Dependencies
@@ -596,6 +605,7 @@ Phase 0 (Scaffolding) ──▶ Phase 1a (Map & UI)    ──┐
                        ──▶ Phase 3 (Fabric)       ──┘
 Phase 5 (Specs & Docs) runs in parallel throughout
 Phase 6 (Optimization) runs after adversarial code review ✅ DONE
+Phase 7 (Hardening) runs after optimization ✅ DONE
 Quality Gates (review + tests + icons) run on EVERY task completion
 ```
 
@@ -639,4 +649,5 @@ Quality Gates (review + tests + icons) run on EVERY task completion
 7. **Dynamic ontology**: Ontology viewer reads Fabric IQ entities at runtime via API — no hardcoded entity definitions.
 8. **Clean separation**: `/src/mcp-servers` for MCP logic, `/src/Workload` for Fabric workload (Frontend/Backend/Manifest), `/src/shared` for cross-cutting types and utilities, `/specs` for specifications.
 9. **Shared utilities**: `src/shared/types.ts` (canonical BalloonTelemetry, AgentState, INITIAL_AGENT_STATE) + `src/shared/ttl-cache.ts` (bounded TTLCache with maxSize) — imported by Frontend, Backend, and MCP servers.
-10. **Defense in depth**: KQL sanitization (`kql-sanitizer.ts`), JWT auth middleware, CORS restriction, webhook HMAC, scoped dedup — 5 security layers.
+10. **Zero-secret auth**: JWT validated via JWKS public keys (jose library), KQL via Managed Identity (`DefaultAzureCredential`) — no `SKYNAV_AAD_CLIENT_SECRET` needed. Only secret is `SKYNAV_WEBHOOK_SECRET` for Fabric Activator HMAC.
+11. **Defense in depth**: 6 security layers — jose JWKS validation, CORS restriction, KQL sanitizer, webhook HMAC, rate limiting (`express-rate-limit`), scoped dedup.

@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import { healthRouter } from "./routes/health.js";
 import { copilotKitRouter } from "./routes/copilotkit.js";
 import { telemetryRouter } from "./routes/telemetry.js";
@@ -22,12 +23,36 @@ app.use(
 );
 app.use(express.json());
 
+// ---------------------------------------------------------------------------
+// Rate limiters
+// ---------------------------------------------------------------------------
+
+/** CopilotKit — 10 req / min per IP (burns LLM tokens). */
+const copilotRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many requests" },
+});
+
+/** Webhook — 30 req / min per IP. */
+const webhookRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many requests" },
+});
+
+// ---------------------------------------------------------------------------
 // Routes
+// ---------------------------------------------------------------------------
 app.use("/health", healthRouter);
-app.use("/api/copilotkit", fabricAuthMiddleware, copilotKitRouter);
+app.use("/api/copilotkit", copilotRateLimiter, fabricAuthMiddleware, copilotKitRouter);
 app.use("/api/telemetry", fabricAuthMiddleware, telemetryRouter);
-app.use("/api/webhook", webhookAuthMiddleware, webhookRouter);
-app.use("/api/ontology", ontologyRouter);
+app.use("/api/webhook", webhookRateLimiter, webhookAuthMiddleware, webhookRouter);
+app.use("/api/ontology", fabricAuthMiddleware, ontologyRouter);
 
 app.listen(PORT, () => {
   console.log(`SkyNav Backend running on port ${PORT}`);

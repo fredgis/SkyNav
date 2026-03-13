@@ -15,8 +15,11 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **Agent in Backend** | `copilot-sdk-agent.ts` lives in Backend (uses Node.js `fs`/`path`), not Frontend |
 | **State bridge** | `App.tsx` consumes `useFleetState()` → agent STATE_DELTA reaches the map |
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
-| **Auth on all routes** | `fabricAuthMiddleware` on copilotkit/telemetry, `webhookAuthMiddleware` on webhook |
+| **Auth on all routes** | `fabricAuthMiddleware` (jose JWKS) on copilotkit/telemetry/ontology, `webhookAuthMiddleware` on webhook |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
+| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity — zero secrets for auth |
+| **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (10/min) and `/api/webhook` (30/min) |
+| **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
 
 ### Color Legend (all diagrams)
 
@@ -95,7 +98,7 @@ graph TB
             Health["/health"]
         end
         
-        FabricAuth["🔐 fabric-auth.ts<br/>(JWT middleware)"]
+        FabricAuth["🔐 fabric-auth.ts<br/>(jose JWKS validation)"]
         WebhookAuth["🔑 webhook-auth.ts<br/>(HMAC secret)"]
         SessionRegistry["📡 session-registry.ts<br/>(SSE broadcast)"]
         CopilotSDKAgent["🤖 copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
@@ -157,6 +160,7 @@ graph TB
 
     FabricAuth --> CopilotKit
     FabricAuth --> Telemetry
+    FabricAuth --> OntologyProxy
     WebhookAuth --> Webhook
     SessionRegistry --> CopilotKit
     SessionRegistry --> Webhook
@@ -425,8 +429,8 @@ graph TB
 | `SKYNAV_EVENTHOUSE_DATABASE` | Fabric workspace | skynav-data-mcp, Backend /api/telemetry |
 | `SKYNAV_ONTOLOGY_API_URL` | Fabric workspace | skynav-ontology-mcp, Backend /api/ontology |
 | `SKYNAV_ONTOLOGY_NAME` | Fabric workspace | skynav-ontology-mcp, Backend /api/ontology |
-| `SKYNAV_AAD_CLIENT_ID` | Entra ID | Frontend auth, Backend JWT validation |
-| `SKYNAV_AAD_TENANT_ID` | Entra ID | Backend JWT validation |
+| `SKYNAV_AAD_CLIENT_ID` | Entra ID | Frontend auth, Backend JWKS audience validation |
+| `SKYNAV_AAD_TENANT_ID` | Entra ID | Backend JWKS endpoint + issuer validation |
 | `SKYNAV_WEBHOOK_SECRET` | Infra (secret) | Backend webhook-auth.ts (HMAC validation) |
 | `SKYNAV_DOMAIN` | DNS | Fabric Manifest, Static Web App |
 | `PORT` | Infra | Backend Express (default: 5002) |

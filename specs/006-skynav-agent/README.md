@@ -161,9 +161,7 @@ The Managed Identity of the App Service needs read access to the KQL Eventhouse 
    az ad app permission admin-consent --id $APP_ID
    ```
 
-4. **Create a Client Secret** (for Backend JWT validation)
-   - Go to Certificates & Secrets → New client secret
-   - Note the **Secret value** — this becomes `SKYNAV_AAD_CLIENT_SECRET`
+4. **No client secret needed** — JWT tokens are validated using JWKS public keys (jose library) fetched from Azure AD. The Backend uses `DefaultAzureCredential` (Managed Identity) for KQL access. No `SKYNAV_AAD_CLIENT_SECRET` required.
 
 ### Step 4: Configure Custom Domain
 
@@ -223,9 +221,8 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 | `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | KQL database name (e.g. `skynav_telemetry`) |
 | `SKYNAV_ONTOLOGY_API_URL` | ✅ | Fabric IQ REST API endpoint |
 | `SKYNAV_ONTOLOGY_NAME` | ✅ | Ontology name (e.g. `SkyNav_Fleet_Ontology`) |
-| `SKYNAV_AAD_CLIENT_ID` | ✅ | Entra ID app client ID |
-| `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID |
-| `SKYNAV_AAD_CLIENT_SECRET` | ✅ | Entra ID app secret (for JWT validation) |
+| `SKYNAV_AAD_CLIENT_ID` | ✅ | Entra ID app client ID (JWKS audience validation) |
+| `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID (JWKS endpoint + issuer) |
 | `SKYNAV_WEBHOOK_SECRET` | ✅ | HMAC secret for Fabric Activator webhook authentication |
 | `SKYNAV_DOMAIN` | ✅ | `skynav.fredgis.com` |
 
@@ -245,12 +242,11 @@ az webapp config appsettings set `
     SKYNAV_AAD_TENANT_ID="your-tenant-id" `
     SKYNAV_DOMAIN="skynav.fredgis.com"
 
-# Set secrets separately (not in scripts for security)
+# Set webhook secret separately (not in scripts for security)
 az webapp config appsettings set `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
   --settings `
-    SKYNAV_AAD_CLIENT_SECRET="your-client-secret" `
     SKYNAV_WEBHOOK_SECRET="your-hmac-secret"
 
 # Build and deploy Backend
@@ -396,9 +392,11 @@ const token = await workloadClient.auth.acquireFrontendAccessToken({
   scopes: ['https://api.fabric.microsoft.com/.default']
 });
 
-// Backend: Validate JWT from Fabric iframe
-// fabric-auth.ts middleware extracts and validates the token
-// Then forwards authenticated requests to MCP servers
+// Backend: Validate JWT via JWKS public keys (jose library)
+// fabric-auth.ts fetches JWKS from:
+//   https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys
+// Validates: signature (RS256), issuer, audience (SKYNAV_AAD_CLIENT_ID), expiry
+// No client secret needed — uses public key cryptography
 ```
 
 ### Data Flow
@@ -636,15 +634,16 @@ SkyNav/
 
 ## ⚠️ Production Hardening Checklist
 
-| Priority | Area | Issue | What to do |
-|----------|------|-------|------------|
-| 🔴 Critical | **JWT Validation** | `fabric-auth.ts` decodes JWT without JWKS validation | Replace with `jose` library + Entra ID JWKS endpoint validation |
-| 🟠 High | **Rate Limiting** | No rate limiter on any endpoint | Add `express-rate-limit` on `/api/copilotkit` (burns LLM tokens) and `/api/webhook` |
-| 🟠 High | **MCP Server Auth** | MCP servers trust the Backend process (stdio) but don't validate caller identity | Add Azure Managed Identity token forwarding from Backend to MCP |
-| 🟡 Medium | **Monitoring** | No Application Insights or structured logging | Add `applicationinsights` SDK to Backend, Winston for structured logs |
-| 🟡 Medium | **Health Check** | `/health` endpoint exists but is minimal | Add deep health check: KQL reachable, MCP servers spawnable, Fabric IQ accessible |
-| 🟢 Low | **CI/CD** | No GitHub Actions workflow | Add build → test → lint → package pipeline |
-| 🟢 Low | **E2E Tests** | Only unit/integration tests exist | Add Playwright E2E tests for the 4 demo scenarios |
+| Priority | Area | Status | Detail |
+|----------|------|--------|--------|
+| ~~🔴 Critical~~ | **JWT Validation** | ✅ Implemented | `jose` JWKS validation against Entra ID, RS256 signature + issuer + audience |
+| ~~🟠 High~~ | **Rate Limiting** | ✅ Implemented | `express-rate-limit` on `/api/copilotkit` (10/min) + `/api/webhook` (30/min) |
+| ~~🟡 Medium~~ | **Health Check** | ✅ Implemented | Deep `/health` checks KQL, Fabric IQ, MCP config, env vars — returns 200/503 |
+| ~~🟡 Medium~~ | **Ontology Auth** | ✅ Implemented | `fabricAuthMiddleware` added to `/api/ontology` route |
+| ~~🟡 Medium~~ | **No Client Secrets** | ✅ Implemented | JWT via JWKS public keys, KQL via Managed Identity — `SKYNAV_AAD_CLIENT_SECRET` removed |
+| 🟡 Medium | **Monitoring** | ⏳ Pending | Add Application Insights SDK + Winston structured logging |
+| 🟢 Low | **CI/CD** | ⏳ Pending | Add GitHub Actions: build → test → lint → package |
+| 🟢 Low | **E2E Tests** | ⏳ Pending | Add Playwright E2E tests for the 4 demo scenarios |
 
 ---
 
