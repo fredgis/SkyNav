@@ -198,17 +198,25 @@ Même pattern que `foot-agui-sample/src/lib/copilot-sdk-agent.ts` :
 | `backend-init` | Initialiser le Backend | Express + TypeScript + routes placeholder (health, copilotkit, telemetry) |
 | `types-shared` | Définir les types partagés | TypeScript interfaces alignées sur le contrat telemetry-payload.md (14 champs) |
 
-### Phase 1 — Carte Interactive
+### Phase 1 — Carte Interactive & UI Riche
 
 | ID | Titre | Description |
 |----|-------|-------------|
 | `map-component` | Composant carte Leaflet/MapLibre | FleetMap.tsx avec fond de carte OSM centré Loire Valley, zoom adaptatif |
 | `balloon-markers` | Marqueurs montgolfières | BalloonMarker.tsx : icône orientée (heading), couleur par phase de vol, popup résumé |
+| `animated-markers` | Marqueurs animés | Rotation SVG selon heading, pulse CSS pour alertes actives, trail d'ombre direction, transitions smooth |
 | `balloon-detail` | Panel détails montgolfière | BalloonDetail.tsx : clic sur marqueur → panel latéral avec toutes les 14 infos + historique |
+| `detail-tabs` | Panel détails 4 onglets | Onglets : Infos (14 champs), Historique (sparkline altitude), Alertes (timeline), Météo (Open-Meteo) |
 | `flight-path` | Tracé trajectoire | FlightPath.tsx : polyline colorée par altitude, animation du trajet |
 | `alert-overlay` | Overlay alertes carte | Zones alertes (vent fort, zone restreinte) affichées comme polygones translucides |
+| `toolbar-map` | Toolbar carte interactive | Filtres phase de vol (chips), toggle alertes/zones, recherche ballon nom/ID, bouton centrer flotte |
+| `hover-popups` | Popups riches au survol | Fluent UI popup avec mini-sparklines, phase badge, propane gauge, wind indicator. Délai 200ms |
+| `sparkline-charts` | Sparklines temps réel | Mini-graphiques altitude, propane, vitesse (recharts/visx). Données KQL 5-min rolling window |
+| `status-bar` | Barre de statut globale | Header : compteurs ballons vol/sol/alertes, dernière MAJ, indicateur connexion KQL, badges animés |
 | `kql-client` | Client KQL | kql-client.ts : requêtes Eventhouse (positions courantes, historique, alertes) |
 | `realtime-hook` | Hook temps réel | useTelemetry.ts : polling KQL toutes les 5s ou SSE pour mise à jour continue |
+| `theme-fabric` | Thème Fluent UI Fabric | Dark/light sync Fabric, tokens couleurs phases (vert/orange/rouge), CSS variables cohérentes |
+| `resizable-layout` | Layout redimensionnable | Split carte 70% + sidebar agent 30% avec drag handle, collapse fullscreen, responsive tablet |
 
 ### Phase 2 — Agent IA (AG-UI + Copilot SDK)
 
