@@ -6,6 +6,30 @@ SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon f
 
 The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them.
 
+### Key Design Decisions (post code-review)
+
+| Decision | Rationale |
+|----------|-----------|
+| **Single source of truth** for types | `src/shared/types.ts` — imported by Frontend, Backend, and MCP servers |
+| **Unified TTL cache** | `src/shared/ttl-cache.ts` — replaces 3 separate cache implementations, max 200 entries |
+| **Agent in Backend** | `copilot-sdk-agent.ts` lives in Backend (uses Node.js `fs`/`path`), not Frontend |
+| **State bridge** | `App.tsx` consumes `useFleetState()` → agent STATE_DELTA reaches the map |
+| **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
+| **Auth on all routes** | `fabricAuthMiddleware` on copilotkit/telemetry, `webhookAuthMiddleware` on webhook |
+| **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
+
+### Color Legend (all diagrams)
+
+| Color | Hex | Meaning | Used for |
+|-------|-----|---------|----------|
+| 🟦 Dark blue | `#1565c0` | **Fabric / Data** | Fabric portal, Eventhouse, Admin |
+| 🟩 Green | `#2ea44f` | **Frontend** | React, Leaflet map, UI hooks |
+| 🟧 Orange | `#e36209` | **Backend** | Express, routes, CopilotSDKAgent |
+| 🟪 Purple | `#8957e5` | **MCP / AI** | 4 MCP servers, Copilot SDK |
+| 🟫 Indigo | `#6e5494` | **External APIs** | Open-Meteo, OSM, NOAA |
+| 🔴 Red | `#d73a49` | **Alerts** | Fabric Activator, alerts |
+| 🟢 Teal | `#0d9488` | **Shared packages** | types.ts, ttl-cache.ts |
+
 ---
 
 ## System Architecture
@@ -53,8 +77,11 @@ graph TB
             FleetState["useFleetState.ts<br/>(useCoAgent)"]
             ChatSuggestions["useChatSuggestions.ts"]
         end
+    end
 
-        CopilotSDKAgent["copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
+    subgraph SharedPkg["📦 src/shared"]
+        SharedTypes["types.ts<br/>(BalloonTelemetry, SkyNavAgentState)"]
+        TTLCache["ttl-cache.ts<br/>(bounded cache utility)"]
     end
 
     subgraph Backend["🟧 Backend — :5002"]
@@ -69,6 +96,9 @@ graph TB
         end
         
         FabricAuth["🔐 fabric-auth.ts<br/>(JWT middleware)"]
+        WebhookAuth["🔑 webhook-auth.ts<br/>(HMAC secret)"]
+        SessionRegistry["📡 session-registry.ts<br/>(SSE broadcast)"]
+        CopilotSDKAgent["🤖 copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
     end
 
     subgraph MCP["🟪 MCP Servers (stdio)"]
@@ -125,7 +155,15 @@ graph TB
     CopilotSDKAgent -->|stdio| WindMCP
     CopilotSDKAgent -->|stdio| MeteoMCP
 
-    FabricAuth --> Routes
+    FabricAuth --> CopilotKit
+    FabricAuth --> Telemetry
+    WebhookAuth --> Webhook
+    SessionRegistry --> CopilotKit
+    SessionRegistry --> Webhook
+
+    SharedTypes -.->|imports| FleetState
+    SharedTypes -.->|imports| DataMCP
+    TTLCache -.->|imports| OntologyMCP
 
     DataMCP -->|KQL| Eventhouse
     DataMCP -->|HTTP| NOTAM
@@ -141,25 +179,29 @@ graph TB
 
     Rules -->|POST webhook| Webhook
 
-    style Fabric fill:#4078c0,stroke:#2b5ea0,color:#fff
+    style Fabric fill:#1565c0,stroke:#0d47a1,color:#fff
     style Frontend fill:#2ea44f,stroke:#238636,color:#fff
     style Backend fill:#e36209,stroke:#c24e00,color:#fff
     style MCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style External fill:#6e5494,stroke:#553c7b,color:#fff
     style Activator fill:#d73a49,stroke:#b31d28,color:#fff
+    style SharedPkg fill:#0d9488,stroke:#0f766e,color:#fff
 
-    style ReactApp fill:#61dafb22,stroke:#61dafb
-    style MapComponents fill:#10b98122,stroke:#10b981
-    style WeatherLayers fill:#f59e0b22,stroke:#f59e0b
-    style OntologyComponents fill:#8b5cf622,stroke:#8b5cf6
-    style AgentUI fill:#ec489922,stroke:#ec4899
+    style ReactApp fill:#2ea44f22,stroke:#2ea44f
+    style MapComponents fill:#2ea44f22,stroke:#10b981
+    style WeatherLayers fill:#2ea44f22,stroke:#f59e0b
+    style OntologyComponents fill:#2ea44f22,stroke:#8b5cf6
+    style AgentUI fill:#2ea44f22,stroke:#ec4899
 
-    style Eventhouse fill:#0078d4,stroke:#005a9e,color:#fff
-    style FabricIQ fill:#0078d4,stroke:#005a9e,color:#fff
-    style DataMCP fill:#a855f7,stroke:#7c3aed,color:#fff
-    style OntologyMCP fill:#a855f7,stroke:#7c3aed,color:#fff
-    style WindMCP fill:#a855f7,stroke:#7c3aed,color:#fff
-    style MeteoMCP fill:#a855f7,stroke:#7c3aed,color:#fff
+    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
+    style FabricIQ fill:#1565c0,stroke:#0d47a1,color:#fff
+    style DataMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OntologyMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style MeteoMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style CopilotSDKAgent fill:#e36209,stroke:#c24e00,color:#fff
+    style SharedTypes fill:#0d9488,stroke:#0f766e,color:#fff
+    style TTLCache fill:#0d9488,stroke:#0f766e,color:#fff
 ```
 
 ---
@@ -168,18 +210,19 @@ graph TB
 
 ```mermaid
 sequenceDiagram
-    box rgb(240,248,255) User Interface
+    autonumber
+    box rgb(30,136,229) User Interface
         participant User
         participant React as React Frontend
     end
-    box rgb(255,243,224) Backend
+    box rgb(230,126,34) Backend
         participant Backend as Express Backend
     end
-    box rgb(243,232,255) AI Layer
+    box rgb(142,68,173) AI Layer
         participant Agent as Copilot SDK Agent
         participant MCP as MCP Servers
     end
-    box rgb(224,242,255) Data Sources
+    box rgb(21,101,192) Data Sources
         participant KQL as Eventhouse (KQL)
         participant IQ as Fabric IQ
         participant Wind as Open-Meteo
@@ -226,17 +269,18 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    box rgb(255,230,230) Alert Source
+    autonumber
+    box rgb(211,47,47) Alert Source
         participant Activator as 🔔 Fabric Activator
     end
-    box rgb(255,243,224) Backend
+    box rgb(230,126,34) Backend
         participant Backend as Express Backend
     end
-    box rgb(243,232,255) AI Layer
+    box rgb(142,68,173) AI Layer
         participant Agent as Copilot SDK Agent
         participant MCP as MCP Servers
     end
-    box rgb(240,248,255) User Interface
+    box rgb(30,136,229) User Interface
         participant React as React Frontend
     end
 
@@ -316,13 +360,13 @@ graph LR
     M4 --> NOM
     M5 --> SS
 
-    style skynav-data fill:#dbeafe,stroke:#3b82f6,color:#1e3a5f
-    style skynav-ontology fill:#ede9fe,stroke:#8b5cf6,color:#3b1f7e
-    style skynav-wind fill:#d1fae5,stroke:#10b981,color:#064e3b
-    style open-meteo fill:#fef3c7,stroke:#f59e0b,color:#78350f
-    style KQL fill:#0078d4,stroke:#005a9e,color:#fff
-    style IQ fill:#8b5cf6,stroke:#6d28d9,color:#fff
-    style OM fill:#10b981,stroke:#059669,color:#fff
+    style skynav-data fill:#dbeafe,stroke:#1565c0,color:#0d47a1
+    style skynav-ontology fill:#ede9fe,stroke:#8957e5,color:#3b1f7e
+    style skynav-wind fill:#d1fae5,stroke:#2ea44f,color:#064e3b
+    style open-meteo fill:#fef3c7,stroke:#e36209,color:#78350f
+    style KQL fill:#1565c0,stroke:#0d47a1,color:#fff
+    style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OM fill:#2ea44f,stroke:#238636,color:#fff
 ```
 
 ---
@@ -359,18 +403,18 @@ graph TB
     AAD -->|auth| SWA
     AAD -->|auth| AppSvc
 
-    style Azure fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style Fabric fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    style EntraID fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style SWA fill:#4fc3f7,stroke:#0288d1,color:#fff
-    style AppSvc fill:#ff8a65,stroke:#e64a19,color:#fff
-    style EH fill:#0078d4,stroke:#005a9e,color:#fff
-    style IQ fill:#8b5cf6,stroke:#6d28d9,color:#fff
-    style Act fill:#ef5350,stroke:#c62828,color:#fff
+    style Azure fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    style Fabric fill:#1565c0,stroke:#0d47a1,color:#fff
+    style EntraID fill:#2ea44f22,stroke:#2ea44f,color:#1b5e20
+    style SWA fill:#2ea44f,stroke:#238636,color:#fff
+    style AppSvc fill:#e36209,stroke:#c24e00,color:#fff
+    style EH fill:#1565c0,stroke:#0d47a1,color:#fff
+    style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
+    style Act fill:#d73a49,stroke:#b31d28,color:#fff
     style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
     style Admin fill:#1565c0,stroke:#0d47a1,color:#fff
-    style AAD fill:#66bb6a,stroke:#2e7d32,color:#fff
-    style NuGet fill:#ff7043,stroke:#d84315,color:#fff
+    style AAD fill:#2ea44f,stroke:#238636,color:#fff
+    style NuGet fill:#e36209,stroke:#c24e00,color:#fff
 ```
 
 ### Environment Variables
@@ -383,6 +427,7 @@ graph TB
 | `SKYNAV_ONTOLOGY_NAME` | Fabric workspace | skynav-ontology-mcp, Backend /api/ontology |
 | `SKYNAV_AAD_CLIENT_ID` | Entra ID | Frontend auth, Backend JWT validation |
 | `SKYNAV_AAD_TENANT_ID` | Entra ID | Backend JWT validation |
+| `SKYNAV_WEBHOOK_SECRET` | Infra (secret) | Backend webhook-auth.ts (HMAC validation) |
 | `SKYNAV_DOMAIN` | DNS | Fabric Manifest, Static Web App |
 | `PORT` | Infra | Backend Express (default: 5002) |
 
@@ -485,9 +530,9 @@ Bounding box: Loire Valley (lat 47.0–47.5, lon 0.5–1.5).
 
 ```mermaid
 stateDiagram-v2
-    classDef stateStyle fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef agentFlow fill:#ede9fe,stroke:#8b5cf6,color:#3b1f7e
-    classDef uiFlow fill:#d1fae5,stroke:#10b981,color:#064e3b
+    classDef stateStyle fill:#1565c0,stroke:#0d47a1,color:#fff
+    classDef agentFlow fill:#8957e5,stroke:#6e40c9,color:#fff
+    classDef uiFlow fill:#2ea44f,stroke:#238636,color:#fff
 
     state SkyNavAgentState {
         selectedBalloonId: string|null

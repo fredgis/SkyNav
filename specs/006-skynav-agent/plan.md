@@ -532,7 +532,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 |----|-------|-------------|
 | `build-scripts` | Build scripts | build-nuget.ps1 for NuGet packaging |
 | `deploy-scripts` | Deploy scripts | deploy.ps1: Azure resources + deploy to `skynav.fredgis.com` |
-| `azure-config` | Azure config | .env.example with all variables: AAD app, `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE`, `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME`, domain `skynav.fredgis.com` |
+| `azure-config` | Azure config | .env.example with all variables: AAD app, `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE`, `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME`, `SKYNAV_WEBHOOK_SECRET`, domain `skynav.fredgis.com` |
 | `nuget-package` | NuGet package | .nupkg assembly for Fabric Admin Portal upload |
 
 ### Phase 5 — Specs & Documentation (6)
@@ -554,6 +554,36 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `regression-test-suite` | Non-regression test suite | Vitest + RTL + MSW regression tests for every component and MCP tool. Snapshot tests for UI, integration tests for multi-tool chains, E2E tests for 4 demo scenarios. CI blocks merge on failure |
 | `balloon-icons-svg` | Custom SVG balloon icons | 4 icon variants (airborne/grounded/alert/descending) as inline SVG React components. L.divIcon, zoom-adaptive 24–48px, CSS transitions, hover tooltip. See Quality Gates section |
 
+### Phase 6 — Code Review & Optimization (22 fixes) ✅ COMPLETED
+
+3-agent adversarial code review (Advocate/Skeptic/Architect) found 3 Critical + 6 High + 8 Medium/Low issues. All 22 fixes applied:
+
+| ID | Priority | Fix | Files |
+|----|----------|-----|-------|
+| `A1` | Critical | KQL auth: `withTokenCredential` replaces broken `withAadApplicationCredentialAuthentication` | `kql-executor.ts` |
+| `A2` | Critical | Schema unification: single source of truth in `src/shared/types.ts` (14 fields) | `types.ts` + all consumers |
+| `A3` | Critical | State bridge: `App.tsx` reads from `useFleetState()`, agent STATE_DELTA reaches the map | `App.tsx` |
+| `B1` | High | KQL injection: `kql-sanitizer.ts` with regex validation + string escaping | `kql-sanitizer.ts`, `get-balloon-detail.ts`, `get-active-alerts.ts`, `get-flight-history.ts` |
+| `B2` | High | CORS restricted: only `skynav.fredgis.com` + `*.fabric.microsoft.com` in prod | `index.ts` |
+| `B3` | High | Auth on routes: `fabricAuthMiddleware` on copilotkit + telemetry endpoints | `index.ts` |
+| `B4` | High | Webhook auth: HMAC secret validation via `webhookAuthMiddleware` | `webhook-auth.ts`, `index.ts` |
+| `C1` | Medium | Move agent: `copilot-sdk-agent.ts` from Frontend to Backend (uses Node.js APIs) | `Backend/src/agents/` |
+| `C2` | Medium | Fix paths: ESM `import.meta.url` for `__dirname` replacement | `copilot-sdk-agent.ts` |
+| `C3` | Medium | Scoped dedup: `${threadId}:${message}` key prevents cross-user drops | `copilot-sdk-agent.ts` |
+| `C4` | Medium | Shared initial state: `INITIAL_AGENT_STATE` constant replaces 3 inline copies | `types.ts` |
+| `C5` | Medium | TTL cache utility: `src/shared/ttl-cache.ts` with maxSize (200) + half-eviction | `ttl-cache.ts` |
+| `D1` | Medium | OntologyGraph perf: `useRef` + rAF batch (300 setState → ~10 re-renders) | `OntologyGraph.tsx` |
+| `D2` | Low | WindLayer particles: `Float32Array` + efficient memory management | `WindLayer.tsx` |
+| `D3` | Medium | Stale closure: `useFleetState` uses `useRef` + `useCallback` pattern | `useFleetState.ts` |
+| `E2` | Low | Ontology tab: wired into `App.tsx` tab navigation | `App.tsx` |
+| `E3` | Low | Webhook dispatch: `session-registry.ts` for broadcast to active SSE clients | `session-registry.ts` |
+| `E4` | Low | Button handlers: GenerativeUI cards wired to `setSelectedBalloon`, `setShowFlightPlan` | `GenerativeUI.tsx` |
+| `E5` | Low | FluentProvider: removed from child components (only in root) | `AgentSidebar.tsx` |
+| `E6` | Low | Session destroy: wrapped in try-catch to handle race conditions | `copilot-sdk-agent.ts` |
+| `E7` | Low | Backoff: reconnection with exponential backoff on WebSocket/SSE failures | `useTelemetry.ts` |
+
+See `code-review.md` for full adversarial analysis and resolution details.
+
 ---
 
 ## Phase Dependencies
@@ -565,12 +595,14 @@ Phase 0 (Scaffolding) ──▶ Phase 1a (Map & UI)    ──┐
                        ──▶ Phase 2 (Agent & MCP)  ──┤
                        ──▶ Phase 3 (Fabric)       ──┘
 Phase 5 (Specs & Docs) runs in parallel throughout
+Phase 6 (Optimization) runs after adversarial code review ✅ DONE
 Quality Gates (review + tests + icons) run on EVERY task completion
 ```
 
 - Phases 1a, 1b, 1c, 2, and 3 can run **in parallel** after Phase 0
 - Phase 4 requires convergence of all previous phases
 - Phase 5 runs continuously in parallel
+- Phase 6 (22 optimization fixes) completed after 3-agent adversarial review
 - **Code review gate** runs after each task — blocks `done` status on failure
 - **Regression tests** accumulate with each task — CI runs full suite on every change
 
@@ -601,8 +633,10 @@ Quality Gates (review + tests + icons) run on EVERY task completion
 1. **All-MCP architecture**: Copilot SDK has zero custom tools — all calls dispatched to 4 MCP servers. Cleaner, testable, independently deployable.
 2. **Dedicated wind MCP**: `skynav-wind-mcp` provides gridded wind data (u/v vectors) for map particle animation and altitude-level profiles for flight planning. Separate from open-meteo which handles temperature/precipitation/air quality.
 3. **FabricPRA pattern**: Workload uses `FERemote` → Frontend at `skynav.fredgis.com`, displayed in Fabric via iframe.
-4. **foot-agui-sample pattern**: `CopilotSDKAgent` bridge translates Copilot SDK events → AG-UI for CopilotKit React hooks.
+4. **foot-agui-sample pattern**: `CopilotSDKAgent` bridge translates Copilot SDK events → AG-UI for CopilotKit React hooks. Lives in **Backend** (not Frontend) because it requires Node.js `fs`/`path` APIs.
 5. **KQL as source of truth**: All real-time fleet data from Eventhouse `balloon_telemetry` via KQL queries inside skynav-data MCP.
-6. **Frozen telemetry contract**: 14-field IoT payload is immutable — TypeScript types aligned (Constitution Principle III).
+6. **Frozen telemetry contract**: 14-field IoT payload is immutable — single source of truth in `src/shared/types.ts`.
 7. **Dynamic ontology**: Ontology viewer reads Fabric IQ entities at runtime via API — no hardcoded entity definitions.
-8. **Clean separation**: `/src/mcp-servers` for MCP logic, `/src/Workload` for Fabric workload (Frontend/Backend/Manifest), `/specs` for specifications, `/docs` for documentation.
+8. **Clean separation**: `/src/mcp-servers` for MCP logic, `/src/Workload` for Fabric workload (Frontend/Backend/Manifest), `/src/shared` for cross-cutting types and utilities, `/specs` for specifications.
+9. **Shared utilities**: `src/shared/types.ts` (canonical BalloonTelemetry, AgentState, INITIAL_AGENT_STATE) + `src/shared/ttl-cache.ts` (bounded TTLCache with maxSize) — imported by Frontend, Backend, and MCP servers.
+10. **Defense in depth**: KQL sanitization (`kql-sanitizer.ts`), JWT auth middleware, CORS restriction, webhook HMAC, scoped dedup — 5 security layers.

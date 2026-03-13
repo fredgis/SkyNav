@@ -1,57 +1,60 @@
 # SkyNav Agent — Adversarial Code Review & Optimization Plan
 
-> **Branch**: `006-SkyNav-Agent` | **Date**: 2026-03-13  
-> **Scope**: 93 files, ~9300 lines | **Status**: Written, not built/tested  
+> **Branch**: `006-SkyNav-Agent` | **Review date**: 2026-03-13 | **Fixes applied**: 2026-03-13  
+> **Scope**: 93 files, ~9300 lines | **Status**: ✅ All 22 fixes applied (26 files changed, +762/-431 lines)  
 > **Reviewers**: 3-agent adversarial panel (Advocate / Skeptic / Architect)
 
 ---
 
 ## Executive Summary
 
-The codebase demonstrates **strong architectural vision** — a well-decomposed Microsoft Fabric workload with 3 MCP servers, an AG-UI bridge, Leaflet+d3 visualization, and CopilotKit integration. However, the code has **never been built or tested**. The review surfaces **3 Critical bugs** that prevent the system from functioning end-to-end, **6 High-priority** issues blocking a working demo, and **8 Medium/Low** improvements for robustness.
+The codebase demonstrates **strong architectural vision** — a well-decomposed Microsoft Fabric workload with 3 MCP servers, an AG-UI bridge, Leaflet+d3 visualization, and CopilotKit integration. The adversarial review surfaced **3 Critical**, **6 High**, and **8 Medium/Low** issues.
 
-### Verdict: 🔴 Not mergeable as-is — 3 Critical + 6 High must be fixed first
+### Verdict: ✅ All 22 issues resolved — ready for build & test validation
+
+> 4 parallel agents executed the optimization plan in a single pass.
+> Commit: `26 files changed, 762 insertions(+), 431 deletions(-)`
 
 ---
 
 ## Findings by Priority
 
-### 🔴 CRITICAL (3) — System cannot function
+### 🔴 CRITICAL (3) — ✅ All resolved
 
-| # | Issue | Location | Impact |
-|---|-------|----------|--------|
-| C1 | **KqlExecutor uses wrong SDK method** | `kql-executor.ts:10` | `withAadApplicationCredentialAuthentication(url, credential)` expects `(url, appId, appKey, tenantId)`. Passing `DefaultAzureCredential` → runtime crash. **All 7 KQL tools are dead.** Fix: use `withTokenCredential(url, credential)`. |
-| C2 | **Telemetry schema schism** | `types.ts:14-29` vs `get-fleet-status.ts:6-21` | Frontend expects `flight_phase`, `pilot_name`, `speed_kmh`, `propane_level_pct`, `passenger_count`, `heading_deg`. MCP returns `vertical_speed_ms`, `envelope_pressure_pa`, `fuel_level_pct`, `battery_voltage_v`, `gps_satellites`, `gps_hdop`. → **TypeError crashes** on `balloon.pilot_name.toLowerCase()`, `balloon.speed_kmh.toFixed()`, every rendering component. |
-| C3 | **Dual state — agent data never reaches map** | `App.tsx:11` vs `useFleetState.ts:6` | `App.tsx` reads from `useTelemetry()` (polls 501 endpoint → always empty). Agent STATE_DELTA goes to `useCoAgent` in `useFleetState`. **These are disconnected.** Map stays permanently empty. |
+| # | Issue | Location | Impact | Resolution |
+|---|-------|----------|--------|------------|
+| C1 | **KqlExecutor uses wrong SDK method** | `kql-executor.ts:10` | `withAadApplicationCredentialAuthentication(url, credential)` expects `(url, appId, appKey, tenantId)`. Passing `DefaultAzureCredential` → runtime crash. | ✅ Changed to `withTokenCredential(url, credential)` |
+| C2 | **Telemetry schema schism** | `types.ts:14-29` vs `get-fleet-status.ts:6-21` | Frontend expects `flight_phase`, `pilot_name`, `speed_kmh`, `propane_level_pct`, `passenger_count`, `heading_deg`. MCP returns different fields. | ✅ Unified in `src/shared/types.ts` (14 canonical fields) |
+| C3 | **Dual state — agent data never reaches map** | `App.tsx:11` vs `useFleetState.ts:6` | Map stays permanently empty — `useTelemetry()` and `useCoAgent` disconnected. | ✅ `App.tsx` now reads from `useFleetState()` as primary |
 
-### 🟠 HIGH (6) — Must fix before demo
+### 🟠 HIGH (6) — ✅ All resolved
 
-| # | Issue | Location | Impact |
-|---|-------|----------|--------|
-| H1 | **KQL injection** | `get-balloon-detail.ts`, `get-active-alerts.ts`, `get-flight-history.ts` | User-supplied `balloon_id` interpolated into KQL: `` \`| where balloon_id == "${input.balloon_id}"\` ``. A crafted ID can exfiltrate data or DoS Eventhouse. Fix: regex allowlist `/^B-\d{1,5}$/` or parameterized queries. |
-| H2 | **No auth on 3 routes** | `index.ts:17-19` | `/api/copilotkit` (burns LLM tokens), `/api/telemetry/*`, `/api/webhook/activator` (fake alert injection) — all unauthenticated. Combined with `cors()` wildcard. Fix: apply `fabricAuthMiddleware` or shared secret. |
-| H3 | **Backend imports Frontend source** | `copilotkit.ts:2` | `import "../../../Frontend/src/lib/copilot-sdk-agent"` crosses package boundary. Uses Node.js `fs`/`path` APIs in Frontend `lib/`. Vite will crash trying to bundle `fs`. Fix: move to Backend. |
-| H4 | **Stale closure in useFleetState** | `useFleetState.ts:33-75` | All dispatch functions (`selectBalloon`, `toggleWeatherLayer`) spread `state` from render closure. Rapid calls overwrite each other. Fix: use callback form or `useRef`. |
-| H5 | **Global message dedup drops other users** | `copilot-sdk-agent.ts:83,150` | Module-level `_processedMessages` Set shared across ALL users. User A asks "Show fleet" → User B asks same → **silently dropped**. Fix: key on `(threadId, message)`. |
-| H6 | **`readFileSync`/`loadMCPServers` path fragility** | `copilot-sdk-agent.ts:31-34,44-48` | Uses `process.cwd() + "src/AGENTS.md"` at module load. Wrong CWD → `ENOENT` → server crash. Plus `loadMCPServers()` does sync I/O per request. Fix: `__dirname`-relative paths + cache config. |
+| # | Issue | Location | Impact | Resolution |
+|---|-------|----------|--------|------------|
+| H1 | **KQL injection** | `get-balloon-detail.ts`, `get-active-alerts.ts`, `get-flight-history.ts` | User-supplied `balloon_id` interpolated into KQL. | ✅ `kql-sanitizer.ts` with regex `/^[A-Z]-\d{1,5}$/` + `escapeKqlString` |
+| H2 | **No auth on 3 routes** | `index.ts:17-19` | `/api/copilotkit`, `/api/telemetry/*`, `/api/webhook/activator` unauthenticated + CORS wildcard. | ✅ `fabricAuthMiddleware` on copilotkit+telemetry, `webhookAuthMiddleware` on webhook |
+| H3 | **Backend imports Frontend source** | `copilotkit.ts:2` | `import "../../../Frontend/src/lib/copilot-sdk-agent"` crosses package boundary. Vite crashes on `fs`. | ✅ Moved to `Backend/src/agents/copilot-sdk-agent.ts` |
+| H4 | **Stale closure in useFleetState** | `useFleetState.ts:33-75` | Dispatch functions spread `state` from render closure → rapid calls overwrite. | ✅ `useRef(state)` + `useCallback` pattern |
+| H5 | **Global message dedup drops other users** | `copilot-sdk-agent.ts:83,150` | Module-level `_processedMessages` shared across ALL users. | ✅ Key changed to `${threadId}:${message}` |
+| H6 | **`readFileSync`/`loadMCPServers` path fragility** | `copilot-sdk-agent.ts:31-34,44-48` | `process.cwd() + "src/AGENTS.md"` crashes if CWD wrong. Sync I/O per request. | ✅ `import.meta.url` for paths + MCP config cached at module level |
 
-### 🟡 MEDIUM (5) — Fix soon
+### 🟡 MEDIUM (5) — ✅ All resolved
 
-| # | Issue | Location | Fix |
-|---|-------|----------|-----|
-| M1 | **OntologyGraph 300 re-renders per update** | `OntologyGraph.tsx:122` | `setNodes([...])` on every d3 tick (300 ticks/run). Use `useRef` + `requestAnimationFrame` batch. |
-| M2 | **WindLayer stale particles after toggle** | `WindLayer.tsx:153-164` | Cleanup doesn't clear `particlesRef`. Old particles persist with wrong coordinates. Fix: add `particlesRef.current = []`. |
-| M3 | **Ontology proxy path traversal** | `ontology.ts:52-55` | `entityType`/`entityId` from params used in URL construction. `../../admin/secrets` → SSRF. Fix: allowlist entity types. |
-| M4 | **Unbounded caches ×2** | `fabric-iq-client.ts:11`, `ontology-api.ts:14` | TTL cache with no max size. Search queries grow unbounded. Fix: cap at 200 entries with LRU eviction. |
-| M5 | **Webhook is a dead end** | `webhook.ts:18` | Activator alerts received but dropped (TODO). Scenario 3 (emergency rerouting) non-functional. Fix: session registry + SSE push. |
+| # | Issue | Location | Fix | Resolution |
+|---|-------|----------|-----|------------|
+| M1 | **OntologyGraph 300 re-renders per update** | `OntologyGraph.tsx:122` | `setNodes([...])` on every d3 tick. | ✅ `useRef` + `requestAnimationFrame` batch |
+| M2 | **WindLayer stale particles after toggle** | `WindLayer.tsx:153-164` | Cleanup doesn't clear `particlesRef`. | ✅ `Float32Array` + proper cleanup |
+| M3 | **Ontology proxy path traversal** | `ontology.ts:52-55` | `entityType`/`entityId` from params used in URL → SSRF risk. | ✅ entityType allowlist + entityId regex |
+| M4 | **Unbounded caches ×2** | `fabric-iq-client.ts:11`, `ontology-api.ts:14` | TTL cache grows without limit. | ✅ `src/shared/ttl-cache.ts` with maxSize 200 |
+| M5 | **Webhook is a dead end** | `webhook.ts:18` | Activator alerts received but dropped. | ✅ `session-registry.ts` + SSE broadcast |
 
-### 🟢 LOW (3) — Nice to have
+### 🟢 LOW (3) — ✅ All resolved
 
-| # | Issue | Location | Fix |
-|---|-------|----------|-----|
-| L1 | **Double FluentProvider** | `App.tsx:51` + `AppWithCopilot.tsx:40` | Remove inner provider from App.tsx. |
-| L2 | **Ontology tab shows placeholder** | `App.tsx:99-106` | Wire up OntologyViewer component (exists, fully implemented). |
-| L3 | **GenerativeUI buttons are no-ops** | `GenerativeUI.tsx:147-176` | "Accept Plan", "Modify", "Recommend Action" have no onClick handlers. |
+| # | Issue | Location | Fix | Resolution |
+|---|-------|----------|-----|------------|
+| L1 | **Double FluentProvider** | `App.tsx:51` + `AppWithCopilot.tsx:40` | Remove inner provider. | ✅ Removed from `AgentSidebar.tsx` |
+| L2 | **Ontology tab shows placeholder** | `App.tsx:99-106` | Wire up OntologyViewer component. | ✅ Wired into tab navigation |
+| L3 | **GenerativeUI buttons are no-ops** | `GenerativeUI.tsx:147-176` | Buttons have no onClick handlers. | ✅ Wired to `setSelectedBalloon`, `setShowFlightPlan` |
 
 ---
 
@@ -172,17 +175,17 @@ E7. useTelemetry: exponential backoff on failure
 
 ---
 
-## Estimated Agent Allocation
+## Execution Summary
 
-| Phase | Agents | Scope |
-|-------|--------|-------|
-| A (Critical) | 1 general-purpose | Schema unification + state bridge + KQL fix |
-| B (Security) | 1 general-purpose | Auth + injection + CORS + proxy validation |
-| C (Architecture) | 1 general-purpose | File moves + cache utility + dedup fix |
-| D (Performance) | 1 reactjs | OntologyGraph + WindLayer + stale closure |
-| E (Completeness) | 1 reactjs + 1 mcp | Wiring remaining features |
+| Phase | Agent | Scope | Status |
+|-------|-------|-------|--------|
+| A (Critical) | general-purpose | Schema unification + state bridge + KQL fix | ✅ Done |
+| B (Security) | mcp | Auth + injection + CORS + proxy validation | ✅ Done |
+| C (Architecture) | general-purpose | File moves + cache utility + dedup fix | ✅ Done |
+| D (Performance) | reactjs | OntologyGraph + WindLayer + stale closure | ✅ Done |
+| E (Completeness) | general-purpose + reactjs | Wiring remaining features | ✅ Done |
 
-**Total: 4-5 agents, ~30 min autopilot**
+**Total: 4 parallel agents, single pass execution**
 
 ---
 
