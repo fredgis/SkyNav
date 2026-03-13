@@ -1,303 +1,437 @@
-# 🎈 SkyNav Agent — Plan de Développement Complet
+# 🎈 SkyNav Agent — Complete Development Plan
 
-## Problème & Objectif
+**Feature**: 006-skynav-agent
+**Branch**: `006-SkyNav-Agent`
+**Domain**: `skynav.fredgis.com`
 
-Créer le **workload Microsoft Fabric "SkyNav Agent"** (feature 006) qui intègre :
-1. Une **carte interactive** affichant en temps réel les montgolfières (positions, trajets, statuts) depuis la télémétrie KQL
-2. Un **agent IA conversationnel** (sidebar) pour interroger la flotte, planifier des vols, gérer les alertes
-3. Le tout packagé comme un **workload Fabric** avec Extensibility Toolkit (pattern FabricPRA)
+## Problem & Objective
 
-**Repos de référence :**
-- `fredgis/SkyNav` — projet principal, plan global, specs, simulateur IoT
-- `fredgis/foot-agui-sample` — pattern AG-UI + Copilot SDK + MCP (architecture agent)
-- `fredgis/FabricPRA` — pattern workload Fabric (Frontend/Backend/Manifest + NuGet + Azure deploy)
+Build the **Microsoft Fabric "SkyNav Agent" workload** (feature 006) integrating:
+1. An **interactive fleet map** displaying real-time balloon positions, trajectories, and statuses from KQL telemetry, with weather overlays (animated wind particles, precipitation radar, temperature heatmap, cloud cover)
+2. A **conversational AI agent** (sidebar) to query the fleet, plan flights, and manage alerts — all tool calls via 4 MCP servers
+3. An **ontology viewer** showing Fabric IQ entities (Balloon, Pilot, Flight, Site, RestrictedZone, WeatherWindow) as an interactive force-directed graph, read dynamically via API
+4. Everything packaged as a **Fabric workload** with the Extensibility Toolkit, deployed to `skynav.fredgis.com`
+
+**Reference repositories:**
+- `fredgis/SkyNav` — main project, master plan, specs, IoT simulator
+- `fredgis/foot-agui-sample` — AG-UI + Copilot SDK + MCP pattern (agent architecture)
+- `fredgis/FabricPRA` — Fabric workload pattern (Frontend/Backend/Manifest + NuGet + Azure deploy)
 
 ---
 
-## Architecture Cible
+## All-MCP Architecture
+
+All agent tool calls go through MCP servers — zero custom tools in Copilot SDK.
 
 ```
-SkyNav Fabric Workload
-├── Workload/
-│   ├── Frontend/          (Vite + React 18 + Fluent UI + Leaflet/MapLibre + CopilotKit)
-│   │   ├── src/
-│   │   │   ├── index.ui.tsx           → Point d'entrée Fabric iframe
-│   │   │   ├── index.worker.ts        → Worker Fabric SDK
-│   │   │   ├── App.tsx                → Layout principal (carte + sidebar agent)
-│   │   │   ├── components/
-│   │   │   │   ├── FleetMap.tsx        → Carte interactive Leaflet (positions, trajets)
-│   │   │   │   ├── BalloonMarker.tsx   → Marqueur montgolfière avec popup
-│   │   │   │   ├── BalloonDetail.tsx   → Panel détails complet d'une montgolfière
-│   │   │   │   ├── FlightPath.tsx      → Tracé de trajectoire historique
-│   │   │   │   ├── AlertPanel.tsx      → Panneau d'alertes actives
-│   │   │   │   └── AgentSidebar.tsx    → CopilotSidebar avec actions génératives
-│   │   │   ├── lib/
-│   │   │   │   ├── types.ts            → Types TypeScript (TelemetryPayload, AgentState)
-│   │   │   │   ├── kql-client.ts       → Client KQL pour Eventhouse
-│   │   │   │   └── copilot-sdk-agent.ts → Bridge AG-UI ↔ Copilot SDK (pattern foot-agui)
-│   │   │   ├── hooks/
-│   │   │   │   ├── useTelemetry.ts     → Hook temps réel KQL polling/SSE
-│   │   │   │   ├── useFleetState.ts    → useCoAgent pour état partagé agent↔carte
-│   │   │   │   └── useFabricContext.ts → Hook contexte Fabric (workspace, item)
-│   │   │   ├── services/
-│   │   │   │   └── fabric-api.ts       → Service API Fabric (OneLake, workspaces)
-│   │   │   └── context/
-│   │   │       └── WorkloadContext.tsx  → Context provider Fabric
-│   │   ├── package.json
-│   │   └── vite.config.ts
+User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
+                                               │
+                              ┌────────────────┼────────────────┐
+                              ▼                ▼                ▼
+                       skynav-data      skynav-ontology    skynav-wind
+                         (MCP)             (MCP)             (MCP)
+                           │                 │                 │
+                           ▼                 ▼                 ▼
+                       Eventhouse        Fabric IQ      Open-Meteo GFS/ICON
+                         (KQL)           (REST)         (Pressure Levels)
+                              │
+                              ▼
+                          open-meteo (MCP)
+                              │
+                              ▼
+                     Open-Meteo API + RainViewer
+```
+
+### 4 MCP Servers
+
+| Server | Tools | Data Source |
+|--------|-------|-------------|
+| **skynav-data-mcp** | `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight` | KQL Eventhouse |
+| **skynav-ontology-mcp** | `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ REST API |
+| **skynav-wind-mcp** | `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level API (GFS/ICON) |
+| **open-meteo** | `get_weather`, `get_forecast`, `get_air_quality` | Open-Meteo API + RainViewer |
+
+---
+
+## Project Structure
+
+```
+006-skynav-agent/
+├── src/
+│   ├── mcp-servers/                    ← 3 custom MCP servers (TypeScript)
+│   │   ├── skynav-data/                ← Fleet data from KQL Eventhouse
+│   │   │   ├── index.ts                   Server entry point
+│   │   │   ├── tools/
+│   │   │   │   ├── get-fleet-status.ts
+│   │   │   │   ├── get-balloon-detail.ts
+│   │   │   │   ├── get-flight-history.ts
+│   │   │   │   ├── get-active-alerts.ts
+│   │   │   │   ├── recommend-landing-site.ts
+│   │   │   │   └── plan-flight.ts
+│   │   │   └── kql-executor.ts            KQL query client (Azure Data Explorer SDK)
+│   │   │
+│   │   ├── skynav-ontology/            ← Fabric IQ ontology
+│   │   │   ├── index.ts
+│   │   │   └── tools/
+│   │   │       ├── get-entities.ts
+│   │   │       ├── get-entity-detail.ts
+│   │   │       ├── get-relationships.ts
+│   │   │       ├── search-ontology.ts
+│   │   │       └── check-restricted-zones.ts
+│   │   │
+│   │   └── skynav-wind/                ← Wind & atmospheric data
+│   │       ├── index.ts
+│   │       └── tools/
+│   │           ├── get-wind-grid.ts       Gridded u/v vectors for map particles
+│   │           ├── get-wind-at-altitude.ts  Wind profile by altitude level
+│   │           └── get-wind-forecast.ts   24h wind evolution
 │   │
-│   ├── Backend/           (Node.js Express + AG-UI endpoint + MCP)
-│   │   ├── src/
-│   │   │   ├── index.ts               → Express server
-│   │   │   ├── routes/
-│   │   │   │   ├── copilotkit.ts       → POST /api/copilotkit (AG-UI SSE)
-│   │   │   │   ├── telemetry.ts        → GET /api/telemetry (KQL proxy)
-│   │   │   │   └── health.ts           → GET /health
-│   │   │   ├── services/
-│   │   │   │   ├── kql-service.ts      → Queries KQL Eventhouse
-│   │   │   │   └── agent-tools.ts      → 8 custom tools pour l'agent
-│   │   │   ├── middleware/
-│   │   │   │   └── fabric-auth.ts      → Auth Fabric token validation
-│   │   │   └── types/
-│   │   │       └── index.ts            → Types partagés
-│   │   ├── package.json
-│   │   └── tsconfig.json
+│   ├── Workload/
+│   │   ├── Frontend/                   ← Vite + React 18 + Fluent UI + Leaflet + CopilotKit
+│   │   │   ├── src/
+│   │   │   │   ├── index.ui.tsx           Fabric iframe entry point
+│   │   │   │   ├── index.worker.ts        Fabric SDK worker
+│   │   │   │   ├── App.tsx                Main layout (map + sidebar + ontology tab)
+│   │   │   │   ├── components/
+│   │   │   │   │   ├── FleetMap.tsx           Interactive Leaflet map
+│   │   │   │   │   ├── BalloonMarker.tsx      Animated balloon marker
+│   │   │   │   │   ├── BalloonDetail.tsx      Balloon detail panel (4 tabs)
+│   │   │   │   │   ├── FlightPath.tsx         Trajectory polyline
+│   │   │   │   │   ├── AlertPanel.tsx         Active alerts panel
+│   │   │   │   │   ├── StatusBar.tsx          Global status bar
+│   │   │   │   │   ├── AgentSidebar.tsx       CopilotSidebar + generative UI
+│   │   │   │   │   ├── WeatherOverlays.tsx    Wind particles, radar, heatmap, clouds
+│   │   │   │   │   ├── WeatherToolbar.tsx     Weather layer toggles
+│   │   │   │   │   ├── WeatherLegend.tsx      Dynamic legend
+│   │   │   │   │   ├── OntologyViewer.tsx     Force-directed entity graph
+│   │   │   │   │   └── OntologyDetail.tsx     Entity detail panel
+│   │   │   │   ├── lib/
+│   │   │   │   │   ├── types.ts               Shared TypeScript types
+│   │   │   │   │   ├── kql-client.ts          KQL client for Eventhouse
+│   │   │   │   │   └── copilot-sdk-agent.ts   AG-UI ↔ Copilot SDK bridge
+│   │   │   │   ├── hooks/
+│   │   │   │   │   ├── useTelemetry.ts        Real-time KQL polling hook
+│   │   │   │   │   ├── useFleetState.ts       useCoAgent bidirectional state
+│   │   │   │   │   └── useFabricContext.ts    Fabric workspace context
+│   │   │   │   ├── services/
+│   │   │   │   │   └── fabric-api.ts          Fabric API service
+│   │   │   │   └── context/
+│   │   │   │       └── WorkloadContext.tsx     Fabric context provider
+│   │   │   ├── package.json
+│   │   │   └── vite.config.ts
+│   │   │
+│   │   ├── Backend/                    ← Node.js Express + AG-UI endpoint
+│   │   │   ├── src/
+│   │   │   │   ├── index.ts               Express server
+│   │   │   │   ├── routes/
+│   │   │   │   │   ├── copilotkit.ts      POST /api/copilotkit (AG-UI SSE)
+│   │   │   │   │   ├── telemetry.ts       GET /api/telemetry (KQL proxy)
+│   │   │   │   │   └── health.ts          GET /health
+│   │   │   │   ├── middleware/
+│   │   │   │   │   └── fabric-auth.ts     Fabric token validation
+│   │   │   │   └── types/
+│   │   │   │       └── index.ts
+│   │   │   ├── package.json
+│   │   │   └── tsconfig.json
+│   │   │
+│   │   └── Manifest/                   ← Fabric Extensibility Toolkit
+│   │       ├── WorkloadManifest.xml       Workload: Org.SkyNavAgent, endpoint: skynav.fredgis.com
+│   │       ├── Product.json               Product metadata
+│   │       ├── items/
+│   │       │   └── SkyNavDashboard/
+│   │       │       ├── SkyNavDashboardItem.json
+│   │       │       └── SkyNavDashboardItem.xml
+│   │       └── assets/
+│   │           └── icon.png
 │   │
-│   └── Manifest/          (Fabric Extensibility Toolkit)
-│       ├── WorkloadManifest.xml        → Config workload (nom, AAD app, endpoint)
-│       ├── Product.json                → Metadata produit (nom, description, icône)
-│       ├── items/
-│       │   └── SkyNavDashboard/
-│       │       ├── SkyNavDashboardItem.json  → Item type definition
-│       │       └── SkyNavDashboardItem.xml   → Item XML config
-│       └── assets/
-│           └── icon.png                → Icône workload
+│   └── mcp.json                        ← MCP servers configuration (4 servers)
+│
+├── specs/
+│   └── 006-skynav-agent/
+│       ├── spec.md                        Functional specification
+│       ├── plan.md                        This development plan
+│       ├── tasks.md                       Squad tasks
+│       └── contracts/
+│           ├── skynav-data-mcp.contract.md
+│           ├── skynav-ontology-mcp.contract.md
+│           ├── skynav-wind-mcp.contract.md
+│           ├── agent-state.contract.md
+│           └── backend-api.contract.md
+│
+├── docs/
+│   ├── architecture.md                    Architecture overview + diagrams
+│   ├── deployment.md                      Azure + Fabric deployment guide
+│   └── mcp-servers.md                     MCP servers documentation
 │
 ├── build/
 │   └── scripts/
-│       ├── build-nuget.ps1             → Script packaging NuGet
-│       └── deploy.ps1                  → Script déploiement Azure
+│       ├── build-nuget.ps1                NuGet packaging script
+│       └── deploy.ps1                     Azure deployment script
 │
-├── mcp.json                            → Config MCP servers (weather, NOTAM, geocoding)
-├── AGENTS.md                           → Instructions agent SkyNav
-└── specs/006-skynav-agent/
-    ├── spec.md                         → Spécification fonctionnelle complète
-    ├── plan.md                         → Ce plan de développement
-    ├── tasks.md                        → Tâches Squad détaillées
-    └── contracts/
-        ├── agent-tools.contract.md     → Contrat des 8 tools de l'agent
-        └── agent-state.contract.md     → Contrat état partagé AG-UI
+├── AGENTS.md                              SkyNav agent persona instructions
+└── .env.example                           Environment variables template
 ```
 
 ---
 
-## Sources de données
+## Data Sources
 
-### Source principale : KQL Eventhouse (`balloon_telemetry`)
+### Primary: KQL Eventhouse (`balloon_telemetry`)
 
-14 champs par enregistrement, émis toutes les 5s par montgolfière :
+14 fields per record, emitted every 5s per balloon:
 
-| Champ | Type | Description |
+| Field | Type | Description |
 |-------|------|-------------|
-| `balloon_id` | string | ID unique flotte (ex: "B-001") |
-| `timestamp` | datetime | Heure capture UTC ISO 8601 |
-| `latitude` | float | Latitude GPS décimale |
-| `longitude` | float | Longitude GPS décimale |
-| `altitude_m` | float | Altitude en mètres |
-| `heading_deg` | float | Cap compas en degrés |
-| `speed_kmh` | float | Vitesse sol km/h |
-| `wind_speed_kmh` | float | Vitesse vent à altitude courante |
-| `wind_direction_deg` | float | Direction vent |
-| `temperature_c` | float | Température ambiante °C |
-| `propane_level_pct` | float | Niveau propane % |
-| `passenger_count` | int | Nombre de passagers |
+| `balloon_id` | string | Unique fleet identifier (e.g., "B-001") |
+| `timestamp` | datetime | UTC capture time ISO 8601 |
+| `latitude` | float | GPS latitude in decimal degrees |
+| `longitude` | float | GPS longitude in decimal degrees |
+| `altitude_m` | float | Altitude in meters above sea level |
+| `heading_deg` | float | Compass heading in degrees |
+| `speed_kmh` | float | Ground speed in km/h |
+| `wind_speed_kmh` | float | Wind speed at current altitude |
+| `wind_direction_deg` | float | Wind direction at current altitude |
+| `temperature_c` | float | Ambient temperature in Celsius |
+| `propane_level_pct` | float | Remaining propane as percentage |
+| `passenger_count` | int | Current passenger count |
 | `flight_phase` | enum | preflight/ascending/cruising/descending/landed |
-| `pilot_name` | string | Nom du pilote |
+| `pilot_name` | string | Assigned pilot display name |
 
-**Bounding box** : Loire Valley (lat 47.0–47.5, lon 0.5–1.5)
+**Bounding box**: Loire Valley (lat 47.0–47.5, lon 0.5–1.5)
 
-### Sources externes (via MCP) :
-- **Open-Meteo** : météo temps réel + prévisions
-- **NOTAM/SIA** : zones aériennes restreintes
-- **OSM/Nominatim** : géocodage
-- **Éphémérides** : lever/coucher de soleil
+### Fabric IQ Ontology (6 entities, dynamic API access)
 
----
+| Entity | Key Properties | Relationships |
+|--------|---------------|---------------|
+| **Balloon** | id, name, model, envelope_volume_m3, max_passengers, status | → Flight (1:N), ↔ Pilot (N:N) |
+| **Pilot** | id, name, license_number, certifications, total_flight_hours, status | ↔ Balloon (N:N), → Flight (1:N) |
+| **Flight** | id, planned_date, passenger_count, status, route_geojson | → Balloon, → Pilot, → Site, → WeatherWindow |
+| **Site** | id, name, type (launch/landing/both), lat/lon, max_balloons | ↔ RestrictedZone (N:N) |
+| **RestrictedZone** | id, name, zone_type (CTR/TMA/prohibited), geometry_geojson, floor/ceiling | ↔ Site (N:N) |
+| **WeatherWindow** | id, date, window_start/end, wind_speed, cloud_cover_pct, flyability_score | → Flight (conditions) |
 
-## Pattern d'Intégration Agent (issu de foot-agui-sample)
+### Wind Data (via skynav-wind-mcp)
 
-### Les 4 couches
+| Tool | Input | Output | Used By |
+|------|-------|--------|---------|
+| `get_wind_grid` | bbox, altitude_m, resolution (0.25°) | 2D array of {lat, lon, u, v, speed_kmh, direction_deg} | Wind particle animation layer |
+| `get_wind_at_altitude` | latitude, longitude | Array of {altitude_m, speed_kmh, direction_deg, gust_kmh} at 200/500/800/1200m | Flight planning, balloon detail |
+| `get_wind_forecast` | latitude, longitude, altitude_m | 24h time series of {timestamp, speed_kmh, direction_deg} | Flight planning, weather panel |
 
-| Couche | Technologie | Rôle dans SkyNav |
-|--------|-------------|------------------|
-| **Frontend Fabric** | React 18 + Vite + Fluent UI + CopilotKit | Carte interactive + sidebar agent dans iframe Fabric |
-| **AG-UI Protocol** | SSE (Server-Sent Events) | Communication streaming agent ↔ frontend |
-| **GitHub Copilot SDK** | `@github/copilot-sdk` Node.js runtime | Agent IA avec tools custom, zero API key |
-| **MCP Servers** | Model Context Protocol | Météo, NOTAM, géocodage en plug-and-play |
-
-### Bridge AG-UI ↔ Copilot SDK
-
-Même pattern que `foot-agui-sample/src/lib/copilot-sdk-agent.ts` :
-- `CopilotSDKAgent` extends `AbstractAgent` de `@ag-ui/client`
-- Traduit les events Copilot SDK → events AG-UI
-- 8 custom tools (vs 6 dans foot-agui)
-- `useCoAgent<SkyNavAgentState>` pour état bidirectionnel carte ↔ agent
-
-### 8 Custom Tools de l'Agent SkyNav
-
-| Tool | Type | Description |
-|------|------|-------------|
-| `get_fleet_status` | Server → STATE_DELTA | Récupère toutes les positions courantes → met à jour la carte |
-| `get_balloon_detail` | Server + Generative UI | Détails complets d'une montgolfière (carte info dans le chat) |
-| `get_flight_history` | Server → STATE_DELTA | Historique trajectoire d'un vol → affiche trace sur la carte |
-| `get_active_alerts` | Server + Generative UI | Alertes actives (Activator) → carte alertes dans le chat |
-| `plan_flight` | Server + Generative UI | Planification de vol (météo + ontologie) → fiche de vol |
-| `get_weather_at_position` | MCP (Open-Meteo) | Météo temps réel à une position GPS |
-| `check_restricted_zones` | Server (KQL + Ontology) | Vérifier zones restreintes sur un trajet |
-| `recommend_landing_site` | Server (Ontology) | Recommander un site d'atterrissage optimal |
+### External Sources (via open-meteo MCP)
+- **Open-Meteo**: temperature, precipitation, cloud cover, air quality
+- **RainViewer**: animated precipitation radar tiles
+- **NOTAM/SIA**: restricted airspace zones (via ontology MCP)
 
 ---
 
-## Pattern Workload Fabric (issu de FabricPRA)
+## MCP Tool Inventory (All 4 Servers)
 
-### Infrastructure Azure
+| MCP Server | Tool | Type | Description |
+|------------|------|------|-------------|
+| **skynav-data** | `get_fleet_status` | STATE_DELTA | All current balloon positions → update map |
+| **skynav-data** | `get_balloon_detail` | Generative UI | Full balloon details → info card in chat |
+| **skynav-data** | `get_flight_history` | STATE_DELTA | Flight trajectory → draw trace on map |
+| **skynav-data** | `get_active_alerts` | Generative UI | Active Activator alerts → alert card in chat |
+| **skynav-data** | `recommend_landing_site` | Generative UI | Optimal landing site recommendation |
+| **skynav-data** | `plan_flight` | Generative UI | Flight planning (KQL + ontology + wind + weather) |
+| **skynav-ontology** | `get_entities` | JSON | List all ontology entities with properties |
+| **skynav-ontology** | `get_entity_detail` | JSON | Entity detail (properties, relations, measures) |
+| **skynav-ontology** | `get_relationships` | JSON | Entity relationship graph |
+| **skynav-ontology** | `search_ontology` | JSON | Search entities by name/property |
+| **skynav-ontology** | `check_restricted_zones` | JSON | Route vs restricted zones intersection |
+| **skynav-wind** | `get_wind_grid` | JSON | Gridded wind vectors for map particle animation |
+| **skynav-wind** | `get_wind_at_altitude` | JSON | Wind profile across altitude levels |
+| **skynav-wind** | `get_wind_forecast` | JSON | 24h wind evolution at a point |
+| **open-meteo** | `get_weather` | JSON | Current weather at GPS position |
+| **open-meteo** | `get_forecast` | JSON | Multi-day forecast |
+| **open-meteo** | `get_air_quality` | JSON | PM2.5, PM10, AQI |
 
-| Ressource | Usage |
-|-----------|-------|
-| **Azure Static Web App** | Héberge le Frontend (iframe dans Fabric) |
-| **Azure App Service** | Héberge le Backend (Express + AG-UI endpoint) |
-| **CosmosDB** (optionnel) | Stockage config workload / sessions agent |
-| **Entra ID App Registration** | Auth AAD pour le workload |
+---
 
-### Manifest Fabric
+## Agent Integration Pattern (from foot-agui-sample)
 
-- `WorkloadManifest.xml` : déclare `Org.SkyNavAgent`, type `FERemote`, AAD app, endpoint frontend
-- `Product.json` : metadata (nom "SkyNav Fleet Manager", catégorie "IoT & Analytics")
-- `items/SkyNavDashboard/` : définition de l'item type Fabric
+### The 4 Layers
 
-### Packaging & Déploiement
+| Layer | Technology | Role in SkyNav |
+|-------|-----------|----------------|
+| **Fabric Frontend** | React 18 + Vite + Fluent UI + CopilotKit | Map + agent sidebar + ontology viewer in Fabric iframe |
+| **AG-UI Protocol** | SSE (Server-Sent Events) | Streaming agent ↔ frontend communication |
+| **GitHub Copilot SDK** | `@github/copilot-sdk` Node.js runtime | AI agent runtime, zero API key, dispatches to 4 MCP servers |
+| **MCP Servers** | Model Context Protocol (4 servers) | ALL tool calls: fleet data, ontology, wind, weather |
+
+### AG-UI ↔ Copilot SDK Bridge
+
+Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
+- `CopilotSDKAgent` extends `AbstractAgent` from `@ag-ui/client`
+- Translates Copilot SDK events → AG-UI events
+- All tools served by 4 MCP servers (zero custom tools in SDK)
+- `useCoAgent<SkyNavAgentState>` for bidirectional map ↔ agent state
+
+---
+
+## Fabric Workload Pattern (from FabricPRA)
+
+### Azure Infrastructure
+
+| Resource | Purpose |
+|----------|---------|
+| **Azure Static Web App** | Hosts Frontend at `skynav.fredgis.com` (iframe inside Fabric) |
+| **Azure App Service** | Hosts Backend (Express + AG-UI + 3 MCP servers) |
+| **CosmosDB** (optional) | Workload config / agent session storage |
+| **Entra ID App Registration** | AAD auth for the workload |
+
+### Fabric Manifest
+
+- `WorkloadManifest.xml`: declares `Org.SkyNavAgent`, type `FERemote`, AAD app, endpoint `https://skynav.fredgis.com`
+- `Product.json`: metadata (name "SkyNav Fleet Manager", category "IoT & Analytics")
+- `items/SkyNavDashboard/`: Fabric item type definition
+
+### Packaging & Deployment
 
 1. `npm run build` (Frontend Vite → dist/)
 2. `npm run build` (Backend TypeScript → dist/)
 3. `nuget pack` (Manifest + Frontend dist → .nupkg)
 4. Upload NuGet → Fabric Admin Portal
 5. Deploy Backend → Azure App Service
-6. Deploy Frontend → Azure Static Web App
+6. Deploy Frontend → Azure Static Web App (`skynav.fredgis.com`)
 
 ---
 
-## Todos de Développement
+## Development Todos (60 total)
 
-### Phase 0 — Scaffolding & Configuration
+### Phase 0 — Scaffolding & Configuration (5)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `scaffold-workload` | Scaffolder la structure workload | Créer l'arborescence Workload/ (Frontend, Backend, Manifest) identique au pattern FabricPRA |
-| `manifest-config` | Configurer le Manifest Fabric | WorkloadManifest.xml, Product.json, item SkyNavDashboard adapté au domaine SkyNav |
-| `frontend-init` | Initialiser le Frontend | Vite + React 18 + TypeScript + Fluent UI + `@ms-fabric/workload-client` |
-| `backend-init` | Initialiser le Backend | Express + TypeScript + routes placeholder (health, copilotkit, telemetry) |
-| `types-shared` | Définir les types partagés | TypeScript interfaces alignées sur le contrat telemetry-payload.md (14 champs) |
+| `scaffold-workload` | Scaffold workload structure | Create full tree (src/mcp-servers, src/Workload/Frontend+Backend+Manifest, specs, docs, build) matching FabricPRA pattern |
+| `manifest-config` | Configure Fabric Manifest | WorkloadManifest.xml with `Org.SkyNavAgent`, endpoint `skynav.fredgis.com`, Product.json, SkyNavDashboard item |
+| `frontend-init` | Initialize Frontend | Vite + React 18 + TypeScript + Fluent UI + `@ms-fabric/workload-client` + Leaflet + CopilotKit |
+| `backend-init` | Initialize Backend | Express + TypeScript + placeholder routes (health, copilotkit, telemetry) |
+| `types-shared` | Define shared types | TypeScript interfaces aligned with telemetry-payload.md contract (14 fields) + OntologyEntity + AgentState |
 
-### Phase 1 — Carte Interactive & UI Riche
+### Phase 1a — Interactive Map & Rich UI (15)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `map-component` | Composant carte Leaflet/MapLibre | FleetMap.tsx avec fond de carte OSM centré Loire Valley, zoom adaptatif |
-| `balloon-markers` | Marqueurs montgolfières | BalloonMarker.tsx : icône orientée (heading), couleur par phase de vol, popup résumé |
-| `animated-markers` | Marqueurs animés | Rotation SVG selon heading, pulse CSS pour alertes actives, trail d'ombre direction, transitions smooth |
-| `balloon-detail` | Panel détails montgolfière | BalloonDetail.tsx : clic sur marqueur → panel latéral avec toutes les 14 infos + historique |
-| `detail-tabs` | Panel détails 4 onglets | Onglets : Infos (14 champs), Historique (sparkline altitude), Alertes (timeline), Météo (Open-Meteo) |
-| `flight-path` | Tracé trajectoire | FlightPath.tsx : polyline colorée par altitude, animation du trajet |
-| `alert-overlay` | Overlay alertes carte | Zones alertes (vent fort, zone restreinte) affichées comme polygones translucides |
-| `toolbar-map` | Toolbar carte interactive | Filtres phase de vol (chips), toggle alertes/zones, recherche ballon nom/ID, bouton centrer flotte |
-| `hover-popups` | Popups riches au survol | Fluent UI popup avec mini-sparklines, phase badge, propane gauge, wind indicator. Délai 200ms |
-| `sparkline-charts` | Sparklines temps réel | Mini-graphiques altitude, propane, vitesse (recharts/visx). Données KQL 5-min rolling window |
-| `status-bar` | Barre de statut globale | Header : compteurs ballons vol/sol/alertes, dernière MAJ, indicateur connexion KQL, badges animés |
-| `kql-client` | Client KQL | kql-client.ts : requêtes Eventhouse (positions courantes, historique, alertes) |
-| `realtime-hook` | Hook temps réel | useTelemetry.ts : polling KQL toutes les 5s ou SSE pour mise à jour continue |
-| `theme-fabric` | Thème Fluent UI Fabric | Dark/light sync Fabric, tokens couleurs phases (vert/orange/rouge), CSS variables cohérentes |
-| `resizable-layout` | Layout redimensionnable | Split carte 70% + sidebar agent 30% avec drag handle, collapse fullscreen, responsive tablet |
+| `map-component` | Leaflet/MapLibre map | FleetMap.tsx with OSM basemap centered on Loire Valley, adaptive zoom |
+| `balloon-markers` | Balloon markers | BalloonMarker.tsx: oriented icon (heading), color by flight phase, summary popup |
+| `animated-markers` | Animated markers | SVG rotation by heading, CSS pulse for alerts, shadow trail, smooth position transitions |
+| `balloon-detail` | Balloon detail panel | BalloonDetail.tsx: click marker → slide-in panel with all 14 fields |
+| `detail-tabs` | 4-tab detail panel | Tabs: Info (14 fields), History (altitude sparkline), Alerts (timeline), Weather (widget) |
+| `flight-path` | Trajectory trace | FlightPath.tsx: polyline colored by altitude, animated trail |
+| `alert-overlay` | Alert overlay | Alert zones (strong wind, restricted zone) as translucent polygons |
+| `toolbar-map` | Map toolbar | Flight phase filter chips, toggle alerts/zones, balloon search by name/ID, center fleet |
+| `hover-popups` | Rich hover popups | Fluent UI popup with mini-sparklines, phase badge, propane gauge, wind indicator |
+| `sparkline-charts` | Real-time sparklines | Mini-charts for altitude, propane, speed (recharts/visx). KQL 5-min rolling window |
+| `status-bar` | Global status bar | Balloon counters, last update, KQL connection indicator, animated badges |
+| `kql-client` | KQL client | kql-client.ts: Eventhouse queries (current positions, history, alerts) |
+| `realtime-hook` | Real-time hook | useTelemetry.ts: KQL polling every 5s or SSE for continuous updates |
+| `theme-fabric` | Fluent UI theme | Dark/light sync with Fabric, color tokens for phases (green/orange/red) |
+| `resizable-layout` | Resizable layout | Split map 70% + sidebar 30% with drag handle, fullscreen collapse, tablet responsive |
 
-### Phase 1b — Couches Météo Temps Réel (style radar US)
+### Phase 1b — Real-Time Weather Layers (6)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `weather-toolbar` | Toolbar couches météo | Groupe boutons toggle : 🌧️ Radar, 💨 Vent, 🌡️ Température, ☁️ Nuages. Icônes Fluent UI état actif/inactif |
-| `weather-radar-overlay` | Overlay radar précipitations | Couche tile RainViewer (radar pluie animé). Toggle on/off, opacité ajustable, animation loop 1h |
-| `wind-layer` | Couche vent animée (particules) | Visualisation style windy.com : particules animées direction + force. Palette couleur vitesse (vert < 10, jaune 10–20, rouge > 25 km/h) |
-| `temperature-heatmap` | Heatmap température | Overlay température en heatmap (bleu froid → rouge chaud). Données Open-Meteo interpolées Loire Valley |
-| `cloud-cover-overlay` | Overlay couverture nuageuse | Couche semi-transparente nébulosité. Gris gradué par %. Critique pour visibilité vol |
-| `weather-legend` | Légende météo dynamique | Panel légende contextuel adapté aux couches activées : échelle couleurs vent, temp, précipitations |
+| `weather-toolbar` | Weather toolbar | Toggle group: 🌧️ Radar, 💨 Wind, 🌡️ Temp, ☁️ Clouds. Fluent UI icons active/inactive |
+| `weather-radar-overlay` | Precipitation radar | RainViewer tile layer (animated). Toggle, adjustable opacity, 1h loop |
+| `wind-layer` | Animated wind particles | Windy.com-style: particles showing direction + force. Color by speed (green/yellow/red) |
+| `temperature-heatmap` | Temperature heatmap | Blue cold → red hot overlay. Open-Meteo data interpolated over Loire Valley |
+| `cloud-cover-overlay` | Cloud cover | Semi-transparent graduated gray layer. Critical for flight visibility |
+| `weather-legend` | Dynamic legend | Contextual legend adapting to active layers: color scales for wind, temp, precipitation |
 
-### Phase 2 — Agent IA (AG-UI + Copilot SDK)
+### Phase 1c — Ontology Viewer (6)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `agui-bridge` | Bridge AG-UI ↔ Copilot SDK | copilot-sdk-agent.ts adapté de foot-agui-sample, avec les 8 tools SkyNav |
-| `agent-tools` | Implémenter les 8 tools | get_fleet_status, get_balloon_detail, get_flight_history, get_active_alerts, plan_flight, get_weather_at_position, check_restricted_zones, recommend_landing_site |
-| `agent-sidebar` | Sidebar CopilotKit | AgentSidebar.tsx avec CopilotSidebar, actions génératives (cartes info dans le chat) |
-| `state-sync` | Synchronisation état agent↔carte | useCoAgent<SkyNavAgentState> : quand l'agent sélectionne un balloon, la carte zoome |
-| `generative-ui` | Cartes génératives dans le chat | useCopilotAction + render pour BalloonInfoCard, FlightPlanCard, AlertCard |
-| `mcp-integration` | Intégration MCP servers | mcp.json avec Open-Meteo, config dans session Copilot SDK |
-| `agent-persona` | System prompt & persona | AGENTS.md : persona "SkyNav" expert aérien Vallée de la Loire |
+| `ontology-tab` | Ontology viewer tab | Top-level tab: Map View / Ontology View. Fluent UI Pivot. State persists |
+| `ontology-graph` | Interactive entity graph | Force-directed graph (d3-force): 6 entities as nodes, relationship edges. Click, drag, zoom |
+| `ontology-api` | Fabric IQ API client | Read ontology dynamically from Fabric IQ API. Cache with TTL |
+| `ontology-entity-detail` | Entity detail panel | Click node → slide-in panel: properties table, relationships, measures. Fluent UI DetailsList |
+| `ontology-relationship-viz` | Relationship visualization | Edges colored by type (1:N blue, N:N orange). Hover → tooltip with cardinality |
+| `ontology-search` | Entity search & filter | Search bar filtering entities. Highlight matching nodes in graph |
 
-### Phase 3 — Intégration Fabric
+### Phase 2 — AI Agent & MCP Servers (13)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `fabric-entrypoints` | Entry points Fabric | index.ui.tsx + index.worker.ts pattern FabricPRA pour initialisation workload SDK |
-| `fabric-context` | Contexte Fabric | WorkloadContext.tsx + useFabricContext.ts : workspace ID, item ID, auth token |
-| `fabric-auth` | Auth middleware | fabric-auth.ts : validation token Fabric dans le backend pour requêtes sécurisées |
-| `api-routes` | Routes API backend | Routes Express : /api/copilotkit (AG-UI SSE), /api/telemetry (KQL proxy), /health |
-| `kql-service` | Service KQL backend | kql-service.ts : exécution requêtes KQL via Azure Data Explorer SDK |
+| `agui-bridge` | AG-UI ↔ Copilot SDK bridge | copilot-sdk-agent.ts adapted from foot-agui-sample, dispatching to 4 MCP servers |
+| `agent-tools` | skynav-data-mcp server | MCP server: get_fleet_status, get_balloon_detail, get_flight_history, get_active_alerts, recommend_landing_site. KQL backed |
+| `ontology-mcp` | skynav-ontology-mcp server | MCP server: get_entities, get_entity_detail, get_relationships, search_ontology, check_restricted_zones |
+| `wind-mcp` | skynav-wind-mcp server | MCP server: get_wind_grid, get_wind_at_altitude, get_wind_forecast. Open-Meteo pressure-level API |
+| `wind-grid-tool` | get_wind_grid tool | Gridded u/v wind vectors over bounding box for map particle animation |
+| `wind-altitude-tool` | get_wind_at_altitude tool | Wind profile at 200/500/800/1200m for flight planning |
+| `wind-forecast-tool` | get_wind_forecast tool | 24h wind evolution time series |
+| `mcp-flight-planning` | plan_flight tool | Orchestrates KQL + ontology + wind + weather for flight planning |
+| `mcp-restricted-zones` | check_restricted_zones tool | Route GeoJSON vs RestrictedZone ontology entities + NOTAM |
+| `agent-sidebar` | CopilotKit sidebar | AgentSidebar.tsx with generative actions (info cards in chat) |
+| `state-sync` | Agent ↔ map state sync | useCoAgent<SkyNavAgentState>: agent selects balloon → map zooms |
+| `generative-ui` | Generative UI cards | useCopilotAction + render for BalloonInfoCard, FlightPlanCard, AlertCard |
+| `mcp-integration` | MCP config (4 servers) | mcp.json declaring all 4 servers. Copilot SDK session config |
+| `agent-persona` | System prompt & persona | AGENTS.md: "SkyNav" — Loire Valley aerial expert |
 
-### Phase 4 — Build, Package & Deploy
+### Phase 3 — Fabric Integration (5)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `build-scripts` | Scripts de build | build-nuget.ps1 pour packaging NuGet (Manifest + Frontend dist) |
-| `deploy-scripts` | Scripts de déploiement | deploy.ps1 : création ressources Azure + déploiement Frontend/Backend |
-| `azure-config` | Configuration Azure | .env.example avec toutes les variables (AAD app, CosmosDB, Eventhouse endpoint) |
-| `nuget-package` | Package NuGet workload | Assembly du .nupkg prêt pour upload Fabric Admin Portal |
+| `fabric-entrypoints` | Fabric entry points | index.ui.tsx + index.worker.ts (FabricPRA pattern) |
+| `fabric-context` | Fabric context | WorkloadContext.tsx + useFabricContext.ts: workspace ID, item ID, auth token |
+| `fabric-auth` | Auth middleware | fabric-auth.ts: Fabric token validation in backend |
+| `api-routes` | Backend API routes | /api/copilotkit (AG-UI SSE), /api/telemetry (KQL proxy), /health |
+| `kql-service` | KQL executor (inside MCP) | Azure Data Explorer SDK client, SKYNAV_EVENTHOUSE_ENDPOINT |
 
-### Phase 5 — Specs & Documentation
+### Phase 4 — Build, Package & Deploy (4)
 
-| ID | Titre | Description |
+| ID | Title | Description |
 |----|-------|-------------|
-| `spec-006` | Rédiger spec.md | Spécification fonctionnelle complète (scénarios, acceptance criteria) |
-| `tasks-006` | Rédiger tasks.md | Tâches détaillées pour Squad Agent (Zephyr, Cumulus, Tornade, Mistral) |
-| `contracts-tools` | Contrat agent-tools | JSON Schema des 8 tools + exemples requête/réponse |
-| `contracts-state` | Contrat agent-state | Interface AgentState partagé AG-UI (selectedBalloon, fleetData, alerts) |
-| `agents-md` | AGENTS.md | Instructions persona agent SkyNav |
+| `build-scripts` | Build scripts | build-nuget.ps1 for NuGet packaging |
+| `deploy-scripts` | Deploy scripts | deploy.ps1: Azure resources + deploy to `skynav.fredgis.com` |
+| `azure-config` | Azure config | .env.example with all variables (AAD app, CosmosDB, Eventhouse, domain) |
+| `nuget-package` | NuGet package | .nupkg assembly for Fabric Admin Portal upload |
+
+### Phase 5 — Specs & Documentation (6)
+
+| ID | Title | Description |
+|----|-------|-------------|
+| `spec-006` | Full spec.md | Functional specification with scenarios and acceptance criteria |
+| `tasks-006` | tasks.md | Detailed Squad Agent tasks |
+| `contracts-tools` | MCP contracts | JSON Schema for all 4 MCP servers' tools + request/response examples |
+| `contracts-state` | Agent state contract | SkyNavAgentState interface (selectedBalloon, fleetData, alerts, ontology) |
+| `agents-md` | AGENTS.md | SkyNav agent persona instructions |
+| `docs-architecture` | Architecture docs | docs/architecture.md + docs/deployment.md + docs/mcp-servers.md |
 
 ---
 
-## Dépendances entre Phases
+## Phase Dependencies
 
 ```
-Phase 0 (Scaffolding) ──▶ Phase 1 (Carte) ──┐
-                      ──▶ Phase 2 (Agent) ──┤──▶ Phase 4 (Build & Deploy)
-                      ──▶ Phase 3 (Fabric) ──┘
-Phase 5 (Specs) peut être en parallèle de tout
+Phase 0 (Scaffolding) ──▶ Phase 1a (Map & UI)    ──┐
+                       ──▶ Phase 1b (Weather)     ──┤
+                       ──▶ Phase 1c (Ontology)    ──┤──▶ Phase 4 (Build & Deploy)
+                       ──▶ Phase 2 (Agent & MCP)  ──┤
+                       ──▶ Phase 3 (Fabric)       ──┘
+Phase 5 (Specs & Docs) runs in parallel throughout
 ```
 
-- Phase 1 et Phase 2 peuvent être développées **en parallèle** après Phase 0
-- Phase 3 peut démarrer après Phase 0 (indépendant de 1 et 2)
-- Phase 4 nécessite que 1, 2, 3 soient terminées
-- Phase 5 (specs/docs) se fait en parallèle continu
+- Phases 1a, 1b, 1c, 2, and 3 can run **in parallel** after Phase 0
+- Phase 4 requires convergence of all previous phases
+- Phase 5 runs continuously in parallel
 
 ---
 
-## Stack Technique
+## Tech Stack
 
-| Couche | Technologie | Version |
-|--------|-------------|---------|
+| Layer | Technology | Version |
+|-------|-----------|---------|
 | Frontend | Vite + React + TypeScript + Fluent UI | 5 + 18 + 5 + 9 |
-| Carte | Leaflet ou MapLibre GL | 1.9+ / 4+ |
+| Map | Leaflet or MapLibre GL | 1.9+ / 4+ |
+| Charts | Recharts or visx (sparklines) | latest |
+| Graph | d3-force or react-force-graph (ontology) | latest |
 | Chat UI | CopilotKit (Sidebar) | 1.50+ |
 | Protocol | AG-UI (SSE events) | 0.0.46+ |
 | Agent Runtime | GitHub Copilot SDK | 0.1.29+ |
-| MCP | Open-Meteo + custom servers | — |
+| MCP | @modelcontextprotocol/sdk (4 servers) | latest |
 | Backend | Express + TypeScript | 4.18 + 5.3 |
 | Fabric SDK | @ms-fabric/workload-client | 3.0+ |
 | KQL | Azure Data Explorer SDK | latest |
@@ -306,10 +440,13 @@ Phase 5 (Specs) peut être en parallèle de tout
 
 ---
 
-## Notes Importantes
+## Key Design Decisions
 
-1. **Pattern FabricPRA** : Le workload utilise `FERemote` (pas DevGateway local) → frontend hébergé sur Azure Static Web App, affiché dans Fabric via iframe
-2. **Pattern foot-agui-sample** : Le bridge `CopilotSDKAgent` est la pièce centrale — il traduit events Copilot SDK → AG-UI pour que CopilotKit React fonctionne
-3. **Source de vérité KQL** : Toutes les données temps réel viennent de l'Eventhouse `balloon_telemetry` via requêtes KQL
-4. **Contrat télémétrie** : Les 14 champs du payload IoT sont gelés (frozen contract) — les types TypeScript doivent être alignés
-5. **Squad Assignment** : Ce plan couvre le périmètre de Squad Agent (Zephyr, Cumulus, Tornade, Mistral) du feature-squads-plan.md
+1. **All-MCP architecture**: Copilot SDK has zero custom tools — all calls dispatched to 4 MCP servers. Cleaner, testable, independently deployable.
+2. **Dedicated wind MCP**: `skynav-wind-mcp` provides gridded wind data (u/v vectors) for map particle animation and altitude-level profiles for flight planning. Separate from open-meteo which handles temperature/precipitation/air quality.
+3. **FabricPRA pattern**: Workload uses `FERemote` → Frontend at `skynav.fredgis.com`, displayed in Fabric via iframe.
+4. **foot-agui-sample pattern**: `CopilotSDKAgent` bridge translates Copilot SDK events → AG-UI for CopilotKit React hooks.
+5. **KQL as source of truth**: All real-time fleet data from Eventhouse `balloon_telemetry` via KQL queries inside skynav-data MCP.
+6. **Frozen telemetry contract**: 14-field IoT payload is immutable — TypeScript types aligned (Constitution Principle III).
+7. **Dynamic ontology**: Ontology viewer reads Fabric IQ entities at runtime via API — no hardcoded entity definitions.
+8. **Clean separation**: `/src/mcp-servers` for MCP logic, `/src/Workload` for Fabric workload (Frontend/Backend/Manifest), `/specs` for specifications, `/docs` for documentation.
