@@ -69,13 +69,30 @@ async function getSharedClient(): Promise<CopilotClient> {
       await client.start();
       console.log("[CopilotSDKAgent] Copilot CLI client ready ✓");
       return client;
-    })();
+    })().catch((err) => {
+      // Reset on failure so next call retries instead of returning stale rejected promise
+      _clientPromise = null;
+      throw err;
+    });
   }
   return _clientPromise;
 }
 
-// Track already-processed message content to avoid re-answering
+// Track already-processed messages with size cap to prevent unbounded memory growth
+const MAX_PROCESSED_MESSAGES = 1000;
 const _processedMessages = new Set<string>();
+
+function trackProcessedMessage(msg: string): void {
+  if (_processedMessages.size >= MAX_PROCESSED_MESSAGES) {
+    // Evict oldest entries (Set iterates in insertion order)
+    const iter = _processedMessages.values();
+    for (let i = 0; i < MAX_PROCESSED_MESSAGES / 2; i++) {
+      const val = iter.next().value;
+      if (val !== undefined) _processedMessages.delete(val);
+    }
+  }
+  _processedMessages.add(msg);
+}
 
 // ── CopilotSDKAgent — custom AG-UI agent ────────────────────────────────────
 
@@ -153,7 +170,7 @@ export class CopilotSDKAgent extends AbstractAgent {
       }
 
       // Mark as processed before running
-      _processedMessages.add(userMsg);
+      trackProcessedMessage(userMsg);
 
       this.runCopilotSession(input, subscriber).catch((err) => {
         console.error("[CopilotSDKAgent] Fatal error:", err);

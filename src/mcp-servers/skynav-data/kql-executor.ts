@@ -27,7 +27,7 @@ export class KqlExecutor {
     for (const row of primaryResult.rows()) {
       const record: Record<string, unknown> = {};
       primaryResult.columns.forEach((col, idx) => {
-        record[col.name] = row[idx];
+        record[col.name] = idx < (row as unknown[]).length ? row[idx] : null;
       });
       rows.push(record);
     }

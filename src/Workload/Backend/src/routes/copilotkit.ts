@@ -35,14 +35,17 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
 
     // Subscribe to event stream
     const eventStream = agent.run(runInput);
+    let completed = false;
 
-    eventStream.subscribe({
+    const subscription = eventStream.subscribe({
       next: (event) => {
-        // Send each AG-UI event as SSE
-        res.write(`data: ${JSON.stringify(event)}\n\n`);
+        if (!completed) {
+          res.write(`data: ${JSON.stringify(event)}\n\n`);
+        }
       },
       error: (err) => {
         console.error("[CopilotKit SSE] Error:", err);
+        completed = true;
         const errorEvent = {
           type: "RUN_ERROR",
           message: err instanceof Error ? err.message : String(err),
@@ -54,6 +57,7 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
       },
       complete: () => {
         console.log("[CopilotKit SSE] Stream complete");
+        completed = true;
         res.end();
       },
     });
@@ -61,7 +65,8 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
     // Handle client disconnect
     req.on("close", () => {
       console.log("[CopilotKit SSE] Client disconnected");
-      eventStream.unsubscribe?.();
+      completed = true;
+      try { subscription.unsubscribe(); } catch { /* already closed */ }
     });
   } catch (err) {
     console.error("[CopilotKit SSE] Fatal error:", err);

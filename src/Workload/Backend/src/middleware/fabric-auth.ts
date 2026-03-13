@@ -14,6 +14,19 @@ declare global {
   }
 }
 
+/**
+ * Fabric token validation middleware.
+ *
+ * SECURITY: In production, tokens MUST be validated cryptographically against
+ * Azure AD / Entra ID JWKS endpoint. The current implementation only decodes
+ * claims — it does NOT verify signatures. This is acceptable ONLY because:
+ * 1. The workload runs inside a Fabric iframe with Fabric-issued tokens
+ * 2. The backend is only accessible from the Fabric frontend (CORS-restricted)
+ * 3. Full JWKS validation will be added before public deployment
+ *
+ * TODO: Replace parseJwt with `jose` library jwtVerify() against
+ * https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys
+ */
 export function fabricAuthMiddleware(
   req: Request,
   res: Response,
@@ -43,14 +56,23 @@ export function fabricAuthMiddleware(
   const token = authHeader.substring(7);
 
   try {
-    // In a real implementation, validate the JWT token against Azure AD / Entra ID
-    // For now, we'll extract basic claims from the token payload
+    // WARNING: This only decodes — does NOT verify signature.
+    // See TODO above for production-ready implementation.
     const claims = parseJwt(token);
 
     if (!claims.workspaceId || !claims.oid) {
       res.status(401).json({
         error: "Unauthorized",
-        message: "Invalid token claims",
+        message: "Invalid token claims: missing workspaceId or oid",
+      });
+      return;
+    }
+
+    // Validate token expiry
+    if (typeof claims.exp === "number" && claims.exp * 1000 < Date.now()) {
+      res.status(401).json({
+        error: "Unauthorized",
+        message: "Token has expired",
       });
       return;
     }
@@ -62,7 +84,7 @@ export function fabricAuthMiddleware(
     };
 
     next();
-  } catch (error) {
+  } catch {
     res.status(401).json({
       error: "Unauthorized",
       message: "Failed to validate token",
@@ -71,21 +93,18 @@ export function fabricAuthMiddleware(
 }
 
 function parseJwt(token: string): Record<string, unknown> {
-  try {
-    const base64Url = token.split(".")[1];
-    if (!base64Url) {
-      throw new Error("Invalid token format");
-    }
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-    const jsonPayload = decodeURIComponent(
-      Buffer.from(base64, "base64")
-        .toString()
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    );
-    return JSON.parse(jsonPayload) as Record<string, unknown>;
-  } catch (error) {
-    throw new Error("Failed to parse JWT");
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Invalid JWT format: expected 3 parts");
   }
+  const base64Url = parts[1]!;
+  const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+  const jsonPayload = decodeURIComponent(
+    Buffer.from(base64, "base64")
+      .toString()
+      .split("")
+      .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+      .join("")
+  );
+  return JSON.parse(jsonPayload) as Record<string, unknown>;
 }
