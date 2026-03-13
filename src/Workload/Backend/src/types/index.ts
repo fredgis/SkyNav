@@ -1,3 +1,13 @@
+/** Canonical list of required environment variables — single source of truth. */
+export const REQUIRED_ENV_KEYS = [
+  "SKYNAV_EVENTHOUSE_CLUSTER_URL",
+  "SKYNAV_EVENTHOUSE_DATABASE",
+  "SKYNAV_ONTOLOGY_API_URL",
+  "SKYNAV_ONTOLOGY_NAME",
+  "SKYNAV_AAD_CLIENT_ID",
+  "SKYNAV_AAD_TENANT_ID",
+] as const;
+
 export interface BackendConfig {
   readonly port: number;
   readonly eventhouseClusterUrl: string;

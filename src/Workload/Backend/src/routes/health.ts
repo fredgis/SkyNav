@@ -3,9 +3,23 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { REQUIRED_ENV_KEYS } from "../types/index.js";
+
 export const healthRouter = Router();
 
 const startTime = Date.now();
+const isProduction = process.env.NODE_ENV === "production";
+
+// Read version from package.json at startup
+const currentDir = dirname(fileURLToPath(import.meta.url));
+const pkgPath = resolve(currentDir, "..", "..", "package.json");
+let appVersion = "unknown";
+try {
+  const pkg = JSON.parse(readFileSync(pkgPath, "utf-8")) as { version?: string };
+  appVersion = pkg.version ?? "unknown";
+} catch {
+  // Fall through — version stays "unknown"
+}
 
 interface ComponentHealth {
   status: "healthy" | "degraded" | "unhealthy";
@@ -20,13 +34,6 @@ interface HealthResponse {
   version: string;
   components: Record<string, ComponentHealth>;
 }
-
-const REQUIRED_ENV_VARS = [
-  "SKYNAV_EVENTHOUSE_CLUSTER_URL",
-  "SKYNAV_EVENTHOUSE_DATABASE",
-  "SKYNAV_AAD_CLIENT_ID",
-  "SKYNAV_AAD_TENANT_ID",
-] as const;
 
 const HEALTH_TIMEOUT_MS = 5_000;
 
@@ -73,32 +80,39 @@ function checkFabricIqApi(): Promise<ComponentHealth> {
 }
 
 function checkMcpConfig(): ComponentHealth {
-  const currentDir = dirname(fileURLToPath(import.meta.url));
-  // Resolve from Backend project root → ../../mcp.json lands in src/
-  const mcpPath = resolve(currentDir, "..", "..", "..", "mcp.json");
+  const mcpConfigPath = process.env.SKYNAV_MCP_CONFIG_PATH;
+  const mcpPath = mcpConfigPath ?? resolve(currentDir, "..", "..", "..", "mcp.json");
   try {
     if (!existsSync(mcpPath)) {
-      return { status: "degraded", error: `mcp.json not found at ${mcpPath}` };
+      return {
+        status: "degraded",
+        error: isProduction ? "mcp.json not found" : `mcp.json not found at ${mcpPath}`,
+      };
     }
     JSON.parse(readFileSync(mcpPath, "utf-8"));
     return { status: "healthy" };
   } catch (err) {
     return {
       status: "degraded",
-      error: err instanceof Error ? err.message : "Failed to parse mcp.json",
+      error: isProduction
+        ? "Failed to parse mcp.json"
+        : err instanceof Error ? err.message : "Failed to parse mcp.json",
     };
   }
 }
 
 function checkEnvironment(): ComponentHealth {
-  const missing = REQUIRED_ENV_VARS.filter((v) => !process.env[v]);
+  const missing = REQUIRED_ENV_KEYS.filter((v) => !process.env[v]);
   if (missing.length === 0) {
     return { status: "healthy" };
   }
-  if (missing.length === REQUIRED_ENV_VARS.length) {
-    return { status: "unhealthy", error: `Missing all: ${missing.join(", ")}` };
+  const detail = isProduction
+    ? `${missing.length} required env var(s) missing`
+    : `Missing: ${missing.join(", ")}`;
+  if (missing.length === REQUIRED_ENV_KEYS.length) {
+    return { status: "unhealthy", error: detail };
   }
-  return { status: "unhealthy", error: `Missing: ${missing.join(", ")}` };
+  return { status: "unhealthy", error: detail };
 }
 
 function aggregateStatus(
@@ -135,7 +149,7 @@ healthRouter.get("/", async (_req, res) => {
     status,
     timestamp: new Date().toISOString(),
     uptime: Math.floor((Date.now() - startTime) / 1000),
-    version: "0.1.0",
+    version: appVersion,
     components,
   };
 

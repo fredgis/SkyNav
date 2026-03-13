@@ -23,6 +23,9 @@ app.use(
 );
 app.use(express.json());
 
+// Trust first proxy (Azure App Service / reverse proxy) for accurate req.ip
+app.set("trust proxy", 1);
+
 // ---------------------------------------------------------------------------
 // Rate limiters
 // ---------------------------------------------------------------------------

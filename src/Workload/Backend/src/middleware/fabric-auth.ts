@@ -19,6 +19,8 @@ declare global {
 // ---------------------------------------------------------------------------
 // JWKS configuration — cached per tenant so the key set is fetched once and
 // then refreshed automatically by jose when keys rotate.
+// NOTE: Changing SKYNAV_AAD_TENANT_ID requires a process restart — the
+// cached JWKS is bound to the tenant URL resolved on first request.
 // ---------------------------------------------------------------------------
 let cachedJWKS: JWTVerifyGetKey | undefined;
 
@@ -81,7 +83,7 @@ function extractWorkspaceId(
  * against the Azure AD / Entra ID JWKS endpoint — signature, issuer,
  * audience, and expiry are all validated by `jose.jwtVerify()`.
  *
- * In development (`NODE_ENV !== 'production'`) a permissive stub context is
+ * In development (`NODE_ENV === 'development'`) a permissive stub context is
  * injected so that local development works without real tokens. A warning is
  * logged on every request to make this visible.
  */
@@ -90,7 +92,7 @@ export function fabricAuthMiddleware(
   res: Response,
   next: NextFunction
 ): void {
-  if (process.env.NODE_ENV !== "production") {
+  if (process.env.NODE_ENV === "development") {
     console.warn(
       "[fabric-auth] ⚠️  Development mode — skipping JWT verification. " +
         "Do NOT use this in production."
@@ -131,12 +133,21 @@ export function fabricAuthMiddleware(
         return;
       }
 
+      const clientId = process.env.SKYNAV_AAD_CLIENT_ID;
+      if (!clientId) {
+        res.status(500).json({
+          error: "Server configuration error",
+          message: "SKYNAV_AAD_CLIENT_ID is not configured",
+        });
+        return;
+      }
+
       const JWKS = getJWKS();
       const expectedIssuers = getExpectedIssuers(tenantId);
 
       const { payload } = await jwtVerify(token, JWKS, {
         issuer: expectedIssuers,
-        audience: process.env.SKYNAV_AAD_CLIENT_ID,
+        audience: clientId,
       });
 
       const workspaceId = extractWorkspaceId(payload, req);

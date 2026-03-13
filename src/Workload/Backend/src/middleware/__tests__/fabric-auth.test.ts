@@ -158,6 +158,26 @@ describe("fabricAuthMiddleware", () => {
         })
       );
     });
+
+    it("returns 500 when SKYNAV_AAD_CLIENT_ID is missing", async () => {
+      delete process.env.SKYNAV_AAD_CLIENT_ID;
+      const req = createMockRequest({
+        headers: { authorization: "Bearer some.valid.token" },
+      }) as Request;
+      const res = createMockResponse() as Response;
+
+      fabricAuthMiddleware(req, res, mockNext);
+
+      await vi.waitFor(() => {
+        expect(res.status).toHaveBeenCalledWith(500);
+      });
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          error: "Server configuration error",
+          message: "SKYNAV_AAD_CLIENT_ID is not configured",
+        })
+      );
+    });
   });
 
   // -----------------------------------------------------------------------

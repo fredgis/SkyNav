@@ -1,10 +1,8 @@
 import express, { type Request, type Response } from "express";
-import { fabricAuthMiddleware } from "../middleware/fabric-auth.js";
 
 const router = express.Router();
 
-// Apply Fabric auth middleware to all ontology routes
-router.use(fabricAuthMiddleware);
+// Auth middleware applied in index.ts — do NOT duplicate here
 
 const ONTOLOGY_API_URL = process.env.SKYNAV_ONTOLOGY_API_URL ?? "";
 const ONTOLOGY_NAME = process.env.SKYNAV_ONTOLOGY_NAME ?? "skynav";
@@ -30,6 +28,12 @@ function isValidEntityId(value: string): boolean {
   return ENTITY_ID_PATTERN.test(value);
 }
 
+/** Sanitize downstream error — never forward raw Fabric IQ error bodies to clients. */
+function sanitizeUpstreamError(status: number, context: string): string {
+  if (process.env.NODE_ENV === "development") return context;
+  return `Upstream ${context} returned HTTP ${status}`;
+}
+
 // GET /api/ontology/entities?type={type}
 router.get("/entities", async (req: Request, res: Response): Promise<void> => {
   try {
@@ -43,7 +47,11 @@ router.get("/entities", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const token = req.fabricContext?.token ?? "";
+    const token = req.fabricContext?.token;
+    if (!token) {
+      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      return;
+    }
 
     const url = entityType
       ? `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities?type=${entityType}`
@@ -59,7 +67,7 @@ router.get("/entities", async (req: Request, res: Response): Promise<void> => {
     if (!response.ok) {
       res.status(response.status).json({
         error: "Failed to fetch entities",
-        message: await response.text(),
+        message: sanitizeUpstreamError(response.status, "entities"),
       });
       return;
     }
@@ -98,7 +106,11 @@ router.get(
         return;
       }
 
-      const token = req.fabricContext?.token ?? "";
+      const token = req.fabricContext?.token;
+      if (!token) {
+        res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+        return;
+      }
 
       const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities/${entityType}/${entityId}`;
 
@@ -112,7 +124,7 @@ router.get(
       if (!response.ok) {
         res.status(response.status).json({
           error: "Failed to fetch entity",
-          message: await response.text(),
+          message: sanitizeUpstreamError(response.status, "entity"),
         });
         return;
       }
@@ -131,7 +143,11 @@ router.get(
 // GET /api/ontology/relationships
 router.get("/relationships", async (req: Request, res: Response): Promise<void> => {
   try {
-    const token = req.fabricContext?.token ?? "";
+    const token = req.fabricContext?.token;
+    if (!token) {
+      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      return;
+    }
 
     const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/relationships`;
 
@@ -145,7 +161,7 @@ router.get("/relationships", async (req: Request, res: Response): Promise<void> 
     if (!response.ok) {
       res.status(response.status).json({
         error: "Failed to fetch relationships",
-        message: await response.text(),
+        message: sanitizeUpstreamError(response.status, "relationships"),
       });
       return;
     }
@@ -164,7 +180,11 @@ router.get("/relationships", async (req: Request, res: Response): Promise<void> 
 router.get("/search", async (req: Request, res: Response): Promise<void> => {
   try {
     const query = req.query.q as string | undefined;
-    const token = req.fabricContext?.token ?? "";
+    const token = req.fabricContext?.token;
+    if (!token) {
+      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      return;
+    }
 
     if (!query) {
       res.status(400).json({
@@ -186,7 +206,7 @@ router.get("/search", async (req: Request, res: Response): Promise<void> => {
     if (!response.ok) {
       res.status(response.status).json({
         error: "Failed to search entities",
-        message: await response.text(),
+        message: sanitizeUpstreamError(response.status, "search"),
       });
       return;
     }
