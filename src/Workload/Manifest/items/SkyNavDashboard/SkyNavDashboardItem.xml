@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ItemDefinition>
+  <ItemType>SkyNavDashboard</ItemType>
+  <DisplayName>SkyNav Dashboard</DisplayName>
+  <Description>Fleet management dashboard</Description>
+  <SupportedCapabilities>
+    <Capability>Read</Capability>
+    <Capability>Write</Capability>
+  </SupportedCapabilities>
+</ItemDefinition>

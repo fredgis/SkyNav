@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkloadManifest>
+  <WorkloadName>Org.SkyNavAgent</WorkloadName>
+  <DisplayName>SkyNav Fleet Manager</DisplayName>
+  <Version>1.0.0</Version>
+  <Description>Hot air balloon fleet management with interactive map, real-time telemetry, and conversational AI agent</Description>
+  <AADApp>
+    <AppId>{{SKYNAV_AAD_APP_ID}}</AppId>
+    <RedirectUri>https://skynav.fredgis.com</RedirectUri>
+  </AADApp>
+  <FERemote>
+    <Endpoint>https://skynav.fredgis.com</Endpoint>
+  </FERemote>
+  <BERemote>
+    <Endpoint>https://skynav-backend.azurewebsites.net</Endpoint>
+  </BERemote>
+  <Items>
+    <Item>
+      <Name>SkyNavDashboard</Name>
+      <DisplayName>SkyNav Dashboard</DisplayName>
+      <Description>Fleet map with balloon tracking, weather overlays, ontology viewer, and AI agent</Description>
+    </Item>
+  </Items>
+</WorkloadManifest>

@@ -1,0 +1,11 @@
+{
+  "name": "SkyNavDashboard",
+  "displayName": "SkyNav Dashboard",
+  "description": "Fleet management dashboard with interactive map, weather overlays, ontology viewer, and AI agent sidebar",
+  "type": "SkyNavDashboard",
+  "icon": "../../assets/icon.png",
+  "editor": {
+    "route": "/skynav-dashboard/:itemId",
+    "icon": "../../assets/icon.png"
+  }
+}

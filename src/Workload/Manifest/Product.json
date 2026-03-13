@@ -1,0 +1,10 @@
+{
+  "name": "SkyNav Fleet Manager",
+  "publisher": "SkyNav",
+  "version": "1.0.0",
+  "category": "IoT & Analytics",
+  "description": "Hot air balloon fleet management workload for Microsoft Fabric. Interactive map with real-time telemetry from KQL Eventhouse, weather overlays, Fabric IQ ontology viewer, and conversational AI agent powered by AG-UI + Copilot SDK + MCP.",
+  "supportUrl": "https://github.com/fredgis/SkyNav",
+  "privacyUrl": "https://github.com/fredgis/SkyNav",
+  "iconUrl": "assets/icon.png"
+}
