@@ -61,6 +61,7 @@ Balloons are represented with **rich custom SVG icons** — never plain dots or 
 ## All-MCP Architecture
 
 All agent tool calls go through MCP servers — zero custom tools in Copilot SDK.
+**KQL Eventhouse** and **Fabric IQ ontology** are external pre-existing resources provided by the Fabric workspace — this workload only reads from them via configuration parameters.
 
 ```
 User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
@@ -70,9 +71,15 @@ User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
                        skynav-data      skynav-ontology    skynav-wind
                          (MCP)             (MCP)             (MCP)
                            │                 │                 │
-                           ▼                 ▼                 ▼
-                       Eventhouse        Fabric IQ      Open-Meteo GFS/ICON
-                         (KQL)           (REST)         (Pressure Levels)
+                     ┌─────┘           ┌─────┘                 │
+                     ▼                 ▼                       ▼
+              ┌────────────┐   ┌────────────────┐    Open-Meteo GFS/ICON
+              │ Eventhouse │   │  Fabric IQ API │    (Pressure Levels)
+              │   (KQL)    │   │  (REST + name) │
+              └────────────┘   └────────────────┘
+              PROVIDED          PROVIDED
+              (cluster URL +    (API URL +
+               database name)    ontology name)
                               │
                               ▼
                           open-meteo (MCP)
@@ -81,14 +88,23 @@ User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
                      Open-Meteo API + RainViewer
 ```
 
+### External Data Sources (Provided, Not Created)
+
+| Resource | Connection Parameters | Environment Variables |
+|----------|----------------------|----------------------|
+| **KQL Eventhouse** | Cluster URL + Database name | `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE` |
+| **Fabric IQ Ontology** | API endpoint + Ontology name | `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME` |
+
+Both are deployed independently in the Fabric workspace. This workload connects to them as read-only consumers.
+
 ### 4 MCP Servers
 
-| Server | Tools | Data Source |
-|--------|-------|-------------|
-| **skynav-data-mcp** | `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight`, `get_notams` | KQL Eventhouse + SIA/ICAO NOTAM API |
-| **skynav-ontology-mcp** | `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ REST API |
-| **skynav-wind-mcp** | `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level API (GFS/ICON) |
-| **open-meteo** | `get_weather`, `get_forecast`, `get_air_quality`, `geocode_location`, `get_sunrise_sunset` | Open-Meteo API + RainViewer + Nominatim + sunrise-sunset.org |
+| Server | Tools | Data Source | Config Params |
+|--------|-------|-------------|---------------|
+| **skynav-data-mcp** | `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight`, `get_notams` | KQL Eventhouse (provided) + SIA/ICAO NOTAM API | `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE` |
+| **skynav-ontology-mcp** | `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ REST API (provided) | `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME` |
+| **skynav-wind-mcp** | `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level API (GFS/ICON) | None (public API) |
+| **open-meteo** | `get_weather`, `get_forecast`, `get_air_quality`, `geocode_location`, `get_sunrise_sunset` | Open-Meteo API + RainViewer + Nominatim + sunrise-sunset.org | None (public APIs) |
 
 **Total: 4 servers, 20 tools** (up from 17 — added `geocode_location`, `get_sunrise_sunset`, `get_notams` per demo scenario requirements)
 
@@ -284,7 +300,12 @@ The SkyNav master plan defines 4 demo scenarios. All 4 are now fully covered by 
 
 ## Data Sources
 
-### Primary: KQL Eventhouse (`balloon_telemetry`)
+### Primary: KQL Eventhouse (`balloon_telemetry`) — PROVIDED
+
+> ⚠️ The Eventhouse is a **pre-existing resource** deployed in the Fabric workspace.
+> This workload connects to it as a **read-only consumer** via two environment variables:
+> - `SKYNAV_EVENTHOUSE_CLUSTER_URL` — Cluster endpoint (e.g., `https://skynav-eh.westeurope.kusto.data.microsoft.com`)
+> - `SKYNAV_EVENTHOUSE_DATABASE` — Database name (e.g., `skynav_telemetry`)
 
 14 fields per record, emitted every 5s per balloon:
 
@@ -307,7 +328,12 @@ The SkyNav master plan defines 4 demo scenarios. All 4 are now fully covered by 
 
 **Bounding box**: Loire Valley (lat 47.0–47.5, lon 0.5–1.5)
 
-### Fabric IQ Ontology (6 entities, dynamic API access)
+### Fabric IQ Ontology (6 entities, dynamic API access) — PROVIDED
+
+> ⚠️ The ontology is a **pre-existing resource** deployed in the Fabric workspace.
+> This workload reads it dynamically via two environment variables:
+> - `SKYNAV_ONTOLOGY_API_URL` — Fabric IQ REST API endpoint
+> - `SKYNAV_ONTOLOGY_NAME` — Ontology name (e.g., `SkyNav_Fleet_Ontology`)
 
 | Entity | Key Properties | Relationships |
 |--------|---------------|---------------|
@@ -409,7 +435,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 
 ---
 
-## Development Todos (60 total)
+## Development Todos (70 total)
 
 ### Phase 0 — Scaffolding & Configuration (5)
 
@@ -439,7 +465,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `hover-popups` | Rich hover popups | Fluent UI popup with mini-sparklines, phase badge, propane gauge, wind indicator |
 | `sparkline-charts` | Real-time sparklines | Mini-charts for altitude, propane, speed (recharts/visx). KQL 5-min rolling window |
 | `status-bar` | Global status bar | Balloon counters, last update, KQL connection indicator, animated badges |
-| `kql-client` | KQL client | kql-client.ts: Eventhouse queries (current positions, history, alerts) |
+| `kql-client` | KQL client | kql-client.ts: connects to **provided** Eventhouse via `SKYNAV_EVENTHOUSE_CLUSTER_URL` + `SKYNAV_EVENTHOUSE_DATABASE`. Azure Data Explorer SDK. Read-only queries |
 | `realtime-hook` | Real-time hook | useTelemetry.ts: KQL polling every 5s or SSE for continuous updates |
 | `theme-fabric` | Fluent UI theme | Dark/light sync with Fabric, color tokens for phases (green/orange/red) |
 | `resizable-layout` | Resizable layout | Split map 70% + sidebar 30% with drag handle, fullscreen collapse, tablet responsive |
@@ -461,7 +487,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 |----|-------|-------------|
 | `ontology-tab` | Ontology viewer tab | Top-level tab: Map View / Ontology View. Fluent UI Pivot. State persists |
 | `ontology-graph` | Interactive entity graph | Force-directed graph (d3-force): 6 entities as nodes, relationship edges. Click, drag, zoom |
-| `ontology-api` | Fabric IQ API client | Read ontology dynamically from Fabric IQ API. Cache with TTL |
+| `ontology-api` | Fabric IQ API client | Connects to **provided** Fabric IQ ontology via `SKYNAV_ONTOLOGY_API_URL` + `SKYNAV_ONTOLOGY_NAME`. Read-only. Cache entities with TTL |
 | `ontology-entity-detail` | Entity detail panel | Click node → slide-in panel: properties table, relationships, measures. Fluent UI DetailsList |
 | `ontology-relationship-viz` | Relationship visualization | Edges colored by type (1:N blue, N:N orange). Hover → tooltip with cardinality |
 | `ontology-search` | Entity search & filter | Search bar filtering entities. Highlight matching nodes in graph |
@@ -498,7 +524,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `fabric-auth` | Auth middleware | fabric-auth.ts: Fabric token validation in backend |
 | `api-routes` | Backend API routes | /api/copilotkit (AG-UI SSE), /api/telemetry (KQL proxy), /health |
 | `activator-webhook` | Activator webhook handler | POST /api/webhook/activator: receives Fabric Activator alerts (balloon_id, rule_name, severity, payload). Dispatches to agent via SSE push. Powers Scenario 3 auto-rerouting |
-| `kql-service` | KQL executor (inside MCP) | Azure Data Explorer SDK client, SKYNAV_EVENTHOUSE_ENDPOINT |
+| `kql-service` | KQL executor (inside MCP) | Azure Data Explorer SDK client. Reads from **provided** Eventhouse via `SKYNAV_EVENTHOUSE_CLUSTER_URL` + `SKYNAV_EVENTHOUSE_DATABASE`. Fabric Managed Identity auth |
 
 ### Phase 4 — Build, Package & Deploy (4)
 
@@ -506,7 +532,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 |----|-------|-------------|
 | `build-scripts` | Build scripts | build-nuget.ps1 for NuGet packaging |
 | `deploy-scripts` | Deploy scripts | deploy.ps1: Azure resources + deploy to `skynav.fredgis.com` |
-| `azure-config` | Azure config | .env.example with all variables (AAD app, CosmosDB, Eventhouse, domain) |
+| `azure-config` | Azure config | .env.example with all variables: AAD app, `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE`, `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME`, domain `skynav.fredgis.com` |
 | `nuget-package` | NuGet package | .nupkg assembly for Fabric Admin Portal upload |
 
 ### Phase 5 — Specs & Documentation (6)
