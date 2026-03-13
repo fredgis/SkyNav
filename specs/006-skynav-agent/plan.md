@@ -46,10 +46,79 @@ User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
 
 | Server | Tools | Data Source |
 |--------|-------|-------------|
-| **skynav-data-mcp** | `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight` | KQL Eventhouse |
+| **skynav-data-mcp** | `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight`, `get_notams` | KQL Eventhouse + SIA/ICAO NOTAM API |
 | **skynav-ontology-mcp** | `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ REST API |
 | **skynav-wind-mcp** | `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level API (GFS/ICON) |
-| **open-meteo** | `get_weather`, `get_forecast`, `get_air_quality` | Open-Meteo API + RainViewer |
+| **open-meteo** | `get_weather`, `get_forecast`, `get_air_quality`, `geocode_location`, `get_sunrise_sunset` | Open-Meteo API + RainViewer + Nominatim + sunrise-sunset.org |
+
+**Total: 4 servers, 20 tools** (up from 17 — added `geocode_location`, `get_sunrise_sunset`, `get_notams` per demo scenario requirements)
+
+---
+
+## Demo Scenarios Coverage
+
+The SkyNav master plan defines 4 demo scenarios. All 4 are now fully covered by this plan's MCP tools, UI components, and backend routes.
+
+### Scenario 1: Flight Planning
+> User: *"I want to organize a flight for 6 passengers tomorrow morning departing from Chenonceau. Is it possible?"*
+
+| Required Capability | Coverage |
+|---------------------|----------|
+| Convert "Chenonceau" → GPS | `geocode_location` (open-meteo MCP) ✅ |
+| 7-day weather forecast | `get_forecast` (open-meteo MCP) ✅ |
+| Wind profile by altitude | `get_wind_at_altitude` (skynav-wind-mcp) ✅ |
+| Dawn/dusk flight window | `get_sunrise_sunset` (open-meteo MCP) ✅ |
+| Available balloons (capacity ≥ 6) | `get_entities` + `search_ontology` (skynav-ontology-mcp) ✅ |
+| Certified pilots | `search_ontology` (skynav-ontology-mcp) ✅ |
+| Active NOTAMs on route | `get_notams` (skynav-data-mcp) ✅ |
+| Composite flight plan + score | `plan_flight` (skynav-data-mcp) ✅ |
+| Map centers on Chenonceau | `state-sync` todo ✅ |
+| Flight plan card in chat | `generative-ui` todo ✅ |
+| Wind particles on map | `wind-layer` todo ✅ |
+
+### Scenario 2: Real-Time Monitoring
+> User: *"Where are our balloons in flight?"*
+
+| Required Capability | Coverage |
+|---------------------|----------|
+| All balloon positions + states | `get_fleet_status` (skynav-data-mcp) ✅ |
+| Full 14-field telemetry | `get_balloon_detail` (skynav-data-mcp) ✅ |
+| Balloon names from ontology | `get_entities` (skynav-ontology-mcp) ✅ |
+| Active Activator alerts | `get_active_alerts` (skynav-data-mcp) ✅ |
+| Animated heading-oriented markers | `animated-markers` + `balloon-markers` todos ✅ |
+| Color-coded by flight phase | `balloon-markers` todo ✅ |
+| Sparkline altitude/speed/propane | `sparkline-charts` todo ✅ |
+| Alert badges on map | `alert-overlay` todo ✅ |
+| Status bar (3 in flight, 1 alert) | `status-bar` todo ✅ |
+
+### Scenario 3: Activator-Triggered Rerouting (Multi-Tool)
+> Activator triggers: *"Wind > 25 km/h on BALLOON-003"*
+
+| Required Capability | Coverage |
+|---------------------|----------|
+| Receive Activator webhook | `activator-webhook` todo ✅ |
+| Current balloon telemetry | `get_balloon_detail` (skynav-data-mcp) ✅ |
+| Wind profile at lower altitudes | `get_wind_at_altitude` (skynav-wind-mcp) ✅ |
+| Recommend landing sites | `recommend_landing_site` (skynav-data-mcp) ✅ |
+| Check route clearance | `check_restricted_zones` (skynav-ontology-mcp) ✅ |
+| Projected descent path on map | `projected-path` todo ✅ |
+| Landing site markers (PRIMARY/SECONDARY) | `landing-site-markers` todo ✅ |
+| CRITICAL alert card in chat | `generative-ui` todo ✅ |
+| "Accept Recommendation" action button | `generative-ui` todo ✅ |
+| Balloon marker flashes red | `animated-markers` todo ✅ |
+
+### Scenario 4: Historical Analysis
+> User: *"What are our best flight time slots this week based on history and forecasted weather?"*
+
+| Required Capability | Coverage |
+|---------------------|----------|
+| Past 7 days flight data | `get_flight_history` (skynav-data-mcp) ✅ |
+| 7-day weather forecast | `get_forecast` (open-meteo MCP) ✅ |
+| Available pilots + balloons | `search_ontology` (skynav-ontology-mcp) ✅ |
+| Dawn/dusk windows per day | `get_sunrise_sunset` (open-meteo MCP) ✅ |
+| Flyability scoring table in chat | `generative-ui` todo ✅ |
+| "Schedule Flight" action buttons | `generative-ui` todo ✅ |
+| Follow-up suggestions | `chat-suggestions` todo ✅ |
 
 ---
 
@@ -246,6 +315,9 @@ User ↔ CopilotKit Sidebar ↔ AG-UI (SSE) ↔ Copilot SDK
 | **open-meteo** | `get_weather` | JSON | Current weather at GPS position |
 | **open-meteo** | `get_forecast` | JSON | Multi-day forecast |
 | **open-meteo** | `get_air_quality` | JSON | PM2.5, PM10, AQI |
+| **open-meteo** | `geocode_location` | JSON | Forward/reverse geocoding via Nominatim (place name → GPS) |
+| **open-meteo** | `get_sunrise_sunset` | JSON | Dawn/dusk/golden-hour times for a GPS position + date |
+| **skynav-data** | `get_notams` | JSON | Active NOTAMs for bbox + altitude range (SIA/ICAO API) |
 
 ---
 
@@ -310,7 +382,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `backend-init` | Initialize Backend | Express + TypeScript + placeholder routes (health, copilotkit, telemetry) |
 | `types-shared` | Define shared types | TypeScript interfaces aligned with telemetry-payload.md contract (14 fields) + OntologyEntity + AgentState |
 
-### Phase 1a — Interactive Map & Rich UI (15)
+### Phase 1a — Interactive Map & Rich UI (18)
 
 | ID | Title | Description |
 |----|-------|-------------|
@@ -320,6 +392,8 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `balloon-detail` | Balloon detail panel | BalloonDetail.tsx: click marker → slide-in panel with all 14 fields |
 | `detail-tabs` | 4-tab detail panel | Tabs: Info (14 fields), History (altitude sparkline), Alerts (timeline), Weather (widget) |
 | `flight-path` | Trajectory trace | FlightPath.tsx: polyline colored by altitude, animated trail |
+| `projected-path` | Projected flight path | FlightProjection.tsx: dashed polyline for predicted future trajectory (wind + descent rate). Used in Scenario 3 rerouting |
+| `landing-site-markers` | Landing site markers | LandingSiteMarker.tsx: ontology Site entities as green markers. PRIMARY/SECONDARY ranking from recommend_landing_site |
 | `alert-overlay` | Alert overlay | Alert zones (strong wind, restricted zone) as translucent polygons |
 | `toolbar-map` | Map toolbar | Flight phase filter chips, toggle alerts/zones, balloon search by name/ID, center fleet |
 | `hover-popups` | Rich hover popups | Fluent UI popup with mini-sparklines, phase badge, propane gauge, wind indicator |
@@ -352,26 +426,30 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `ontology-relationship-viz` | Relationship visualization | Edges colored by type (1:N blue, N:N orange). Hover → tooltip with cardinality |
 | `ontology-search` | Entity search & filter | Search bar filtering entities. Highlight matching nodes in graph |
 
-### Phase 2 — AI Agent & MCP Servers (13)
+### Phase 2 — AI Agent & MCP Servers (18)
 
 | ID | Title | Description |
 |----|-------|-------------|
 | `agui-bridge` | AG-UI ↔ Copilot SDK bridge | copilot-sdk-agent.ts adapted from foot-agui-sample, dispatching to 4 MCP servers |
-| `agent-tools` | skynav-data-mcp server | MCP server: get_fleet_status, get_balloon_detail, get_flight_history, get_active_alerts, recommend_landing_site. KQL backed |
+| `agent-tools` | skynav-data-mcp server | MCP server: get_fleet_status, get_balloon_detail, get_flight_history, get_active_alerts, recommend_landing_site, get_notams. KQL backed |
 | `ontology-mcp` | skynav-ontology-mcp server | MCP server: get_entities, get_entity_detail, get_relationships, search_ontology, check_restricted_zones |
 | `wind-mcp` | skynav-wind-mcp server | MCP server: get_wind_grid, get_wind_at_altitude, get_wind_forecast. Open-Meteo pressure-level API |
 | `wind-grid-tool` | get_wind_grid tool | Gridded u/v wind vectors over bounding box for map particle animation |
 | `wind-altitude-tool` | get_wind_at_altitude tool | Wind profile at 200/500/800/1200m for flight planning |
 | `wind-forecast-tool` | get_wind_forecast tool | 24h wind evolution time series |
-| `mcp-flight-planning` | plan_flight tool | Orchestrates KQL + ontology + wind + weather for flight planning |
+| `geocode-tool` | geocode_location tool | Forward/reverse geocoding via Nominatim. Scenario 1: "Chenonceau" → lat/lon. User-Agent header per policy |
+| `sunrise-sunset-tool` | get_sunrise_sunset tool | Dawn/dusk/golden-hour from sunrise-sunset.org. Scenario 1 + 4: flight window calculation |
+| `notam-tool` | get_notams tool | Active NOTAMs from SIA/ICAO API with bbox + altitude range. Different from ontology check_restricted_zones |
+| `mcp-flight-planning` | plan_flight tool | Orchestrates KQL + ontology + wind + weather + NOTAM + geocoding for flight planning |
 | `mcp-restricted-zones` | check_restricted_zones tool | Route GeoJSON vs RestrictedZone ontology entities + NOTAM |
 | `agent-sidebar` | CopilotKit sidebar | AgentSidebar.tsx with generative actions (info cards in chat) |
+| `chat-suggestions` | Follow-up suggestions | useCopilotChatSuggestions: contextual follow-ups after each scenario (fleet status → "Show weather for X") |
 | `state-sync` | Agent ↔ map state sync | useCoAgent<SkyNavAgentState>: agent selects balloon → map zooms |
-| `generative-ui` | Generative UI cards | useCopilotAction + render for BalloonInfoCard, FlightPlanCard, AlertCard |
+| `generative-ui` | Generative UI cards | useCopilotAction + render for BalloonInfoCard, FlightPlanCard, AlertCard, ScoringTable |
 | `mcp-integration` | MCP config (4 servers) | mcp.json declaring all 4 servers. Copilot SDK session config |
 | `agent-persona` | System prompt & persona | AGENTS.md: "SkyNav" — Loire Valley aerial expert |
 
-### Phase 3 — Fabric Integration (5)
+### Phase 3 — Fabric Integration (6)
 
 | ID | Title | Description |
 |----|-------|-------------|
@@ -379,6 +457,7 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `fabric-context` | Fabric context | WorkloadContext.tsx + useFabricContext.ts: workspace ID, item ID, auth token |
 | `fabric-auth` | Auth middleware | fabric-auth.ts: Fabric token validation in backend |
 | `api-routes` | Backend API routes | /api/copilotkit (AG-UI SSE), /api/telemetry (KQL proxy), /health |
+| `activator-webhook` | Activator webhook handler | POST /api/webhook/activator: receives Fabric Activator alerts (balloon_id, rule_name, severity, payload). Dispatches to agent via SSE push. Powers Scenario 3 auto-rerouting |
 | `kql-service` | KQL executor (inside MCP) | Azure Data Explorer SDK client, SKYNAV_EVENTHOUSE_ENDPOINT |
 
 ### Phase 4 — Build, Package & Deploy (4)
