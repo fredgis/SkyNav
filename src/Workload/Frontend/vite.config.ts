@@ -15,6 +15,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         ui: resolve(__dirname, "index.html"),
+        worker: resolve(__dirname, "src/index.worker.ts"),
       },
     },
   },

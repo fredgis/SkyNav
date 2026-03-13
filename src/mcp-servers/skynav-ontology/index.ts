@@ -16,12 +16,64 @@ if (!API_URL || !ONTOLOGY_NAME) {
   );
 }
 
-// Tools will be registered here by Phase 2 agents:
-// - get_entities
-// - get_entity_detail
-// - get_relationships
-// - search_ontology
-// - check_restricted_zones
+// Import tools
+import { FabricIqClient } from "./fabric-iq-client.js";
+import { getEntitiesSchema, getEntities } from "./tools/get-entities.js";
+import {
+  getEntityDetailSchema,
+  getEntityDetail,
+} from "./tools/get-entity-detail.js";
+import {
+  getRelationshipsSchema,
+  getRelationships,
+} from "./tools/get-relationships.js";
+import {
+  searchOntologySchema,
+  searchOntology,
+} from "./tools/search-ontology.js";
+import {
+  checkRestrictedZonesSchema,
+  checkRestrictedZones,
+} from "./tools/check-restricted-zones.js";
+
+// Initialize Fabric IQ client
+const client = new FabricIqClient(API_URL, ONTOLOGY_NAME);
+
+// Register tools
+server.tool("get_entities", getEntitiesSchema, async (input) => {
+  const result = await getEntities(client, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_entity_detail", getEntityDetailSchema, async (input) => {
+  const result = await getEntityDetail(client, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_relationships", getRelationshipsSchema, async (input) => {
+  const result = await getRelationships(client, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("search_ontology", searchOntologySchema, async (input) => {
+  const result = await searchOntology(client, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("check_restricted_zones", checkRestrictedZonesSchema, async (input) => {
+  const result = await checkRestrictedZones(client, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

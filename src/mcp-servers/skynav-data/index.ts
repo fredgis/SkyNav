@@ -16,14 +16,87 @@ if (!CLUSTER_URL || !DATABASE) {
   );
 }
 
-// Tools will be registered here by Phase 2 agents:
-// - get_fleet_status
-// - get_balloon_detail
-// - get_flight_history
-// - get_active_alerts
-// - recommend_landing_site
-// - plan_flight
-// - get_notams
+// Import tools
+import { KqlExecutor } from "./kql-executor.js";
+import {
+  getFleetStatusSchema,
+  getFleetStatus,
+} from "./tools/get-fleet-status.js";
+import {
+  getBalloonDetailSchema,
+  getBalloonDetail,
+} from "./tools/get-balloon-detail.js";
+import {
+  getFlightHistorySchema,
+  getFlightHistory,
+} from "./tools/get-flight-history.js";
+import {
+  getActiveAlertsSchema,
+  getActiveAlerts,
+} from "./tools/get-active-alerts.js";
+import {
+  recommendLandingSiteSchema,
+  recommendLandingSite,
+} from "./tools/recommend-landing-site.js";
+import { planFlightSchema, planFlight } from "./tools/plan-flight.js";
+import { getNotamsSchema, getNotams } from "./tools/get-notams.js";
+
+// Initialize KQL executor
+const executor = new KqlExecutor(CLUSTER_URL, DATABASE);
+
+// Register tools
+server.tool("get_fleet_status", getFleetStatusSchema, async () => {
+  const result = await getFleetStatus(executor);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_balloon_detail", getBalloonDetailSchema, async (input) => {
+  const result = await getBalloonDetail(executor, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_flight_history", getFlightHistorySchema, async (input) => {
+  const result = await getFlightHistory(executor, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_active_alerts", getActiveAlertsSchema, async (input) => {
+  const result = await getActiveAlerts(executor, input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool(
+  "recommend_landing_site",
+  recommendLandingSiteSchema,
+  async (input) => {
+    const result = await recommendLandingSite(input);
+    return {
+      content: [{ type: "text", text: JSON.stringify(result) }],
+    };
+  }
+);
+
+server.tool("plan_flight", planFlightSchema, async (input) => {
+  const result = await planFlight(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_notams", getNotamsSchema, async (input) => {
+  const result = await getNotams(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
 
 const transport = new StdioServerTransport();
 await server.connect(transport);

@@ -1,0 +1,55 @@
+.weather-legend {
+  position: absolute;
+  bottom: 24px;
+  left: 16px;
+  z-index: 1000;
+  background-color: rgba(255, 255, 255, 0.95);
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  max-width: 220px;
+}
+
+.weather-legend__title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  color: #1f2937;
+}
+
+.weather-legend__section {
+  margin-bottom: 12px;
+}
+
+.weather-legend__section:last-child {
+  margin-bottom: 0;
+}
+
+.weather-legend__label {
+  font-size: 12px;
+  font-weight: 500;
+  margin-bottom: 6px;
+  color: #374151;
+}
+
+.weather-legend__scale {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weather-legend__scale-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.weather-legend__color-box {
+  width: 20px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  flex-shrink: 0;
+}

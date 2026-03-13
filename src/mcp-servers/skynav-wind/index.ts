@@ -8,10 +8,38 @@ const server = new McpServer({
 
 // No config needed — uses public Open-Meteo pressure-level API
 
-// Tools will be registered here by Phase 2 agents:
-// - get_wind_grid
-// - get_wind_at_altitude
-// - get_wind_forecast
+// Import tools
+import { getWindGridSchema, getWindGrid } from "./tools/get-wind-grid.js";
+import {
+  getWindAtAltitudeSchema,
+  getWindAtAltitude,
+} from "./tools/get-wind-at-altitude.js";
+import {
+  getWindForecastSchema,
+  getWindForecast,
+} from "./tools/get-wind-forecast.js";
+
+// Register tools
+server.tool("get_wind_grid", getWindGridSchema, async (input) => {
+  const result = await getWindGrid(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_wind_at_altitude", getWindAtAltitudeSchema, async (input) => {
+  const result = await getWindAtAltitude(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
+server.tool("get_wind_forecast", getWindForecastSchema, async (input) => {
+  const result = await getWindForecast(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
