@@ -12,22 +12,22 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 
 ```mermaid
 graph TB
-    subgraph Fabric["Microsoft Fabric Portal"]
+    subgraph Fabric["🟦 Microsoft Fabric Portal"]
         FabricIframe["Fabric iframe"]
     end
 
-    subgraph Frontend["Frontend — skynav.fredgis.com"]
+    subgraph Frontend["🟩 Frontend — skynav.fredgis.com"]
         UI["index.ui.tsx"]
         Worker["index.worker.ts"]
         
         subgraph ReactApp["React 18 + Fluent UI"]
             App["App.tsx"]
-            MapTab["Map View"]
-            OntoTab["Ontology View"]
-            Sidebar["AgentSidebar"]
+            MapTab["🗺️ Map View"]
+            OntoTab["🧠 Ontology View"]
+            Sidebar["💬 AgentSidebar"]
         end
 
-        subgraph MapComponents["Map Components"]
+        subgraph MapComponents["🎈 Map Components"]
             FleetMap["FleetMap.tsx<br/>(Leaflet + OSM)"]
             BalloonMarker["BalloonMarker.tsx<br/>(SVG icons × 4 states)"]
             FlightPath["FlightPath.tsx"]
@@ -35,20 +35,20 @@ graph TB
             LandingSite["LandingSiteMarker.tsx"]
         end
 
-        subgraph WeatherLayers["Weather Overlays"]
+        subgraph WeatherLayers["🌦️ Weather Overlays"]
             WindLayer["WindLayer.tsx<br/>(Canvas 2000 particles)"]
             Radar["RadarOverlay.tsx<br/>(RainViewer tiles)"]
             TempHeat["TemperatureHeatmap.tsx"]
             Clouds["CloudCoverOverlay.tsx"]
         end
 
-        subgraph OntologyComponents["Ontology Viewer"]
+        subgraph OntologyComponents["🧬 Ontology Viewer"]
             OntologyGraph["OntologyGraph.tsx<br/>(d3-force SVG)"]
             OntologyDetail["OntologyDetail.tsx"]
             OntologySearch["OntologySearch.tsx"]
         end
 
-        subgraph AgentUI["Agent Integration"]
+        subgraph AgentUI["🤖 Agent Integration"]
             GenerativeUI["GenerativeUI.tsx<br/>(4 card types)"]
             FleetState["useFleetState.ts<br/>(useCoAgent)"]
             ChatSuggestions["useChatSuggestions.ts"]
@@ -57,7 +57,7 @@ graph TB
         CopilotSDKAgent["copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
     end
 
-    subgraph Backend["Backend — :5002"]
+    subgraph Backend["🟧 Backend — :5002"]
         Express["Express"]
         
         subgraph Routes["Routes"]
@@ -68,27 +68,27 @@ graph TB
             Health["/health"]
         end
         
-        FabricAuth["fabric-auth.ts<br/>(JWT middleware)"]
+        FabricAuth["🔐 fabric-auth.ts<br/>(JWT middleware)"]
     end
 
-    subgraph MCP["MCP Servers (stdio)"]
+    subgraph MCP["🟪 MCP Servers (stdio)"]
         DataMCP["skynav-data-mcp<br/>7 tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 tools"]
         WindMCP["skynav-wind-mcp<br/>3 tools"]
         MeteoMCP["open-meteo-mcp<br/>5 tools"]
     end
 
-    subgraph External["External Data Sources"]
-        Eventhouse["KQL Eventhouse<br/>(balloon_telemetry)"]
-        FabricIQ["Fabric IQ API<br/>(6 entity ontology)"]
-        OpenMeteo["Open-Meteo API<br/>(weather + pressure levels)"]
-        RainViewer["RainViewer API<br/>(radar tiles)"]
-        Nominatim["Nominatim<br/>(geocoding)"]
+    subgraph External["🟫 External Data Sources"]
+        Eventhouse[("KQL Eventhouse<br/>balloon_telemetry")]
+        FabricIQ[("Fabric IQ API<br/>6 entity ontology")]
+        OpenMeteo["Open-Meteo API"]
+        RainViewer["RainViewer API"]
+        Nominatim["Nominatim"]
         SunriseSunset["sunrise-sunset.org"]
-        NOTAM["SIA/ICAO<br/>(NOTAMs)"]
+        NOTAM["SIA/ICAO NOTAMs"]
     end
 
-    subgraph Activator["Fabric Activator"]
+    subgraph Activator["🔔 Fabric Activator"]
         Rules["Alert Rules<br/>(wind > 25 km/h, propane < 20%)"]
     end
 
@@ -139,7 +139,27 @@ graph TB
     OntologyProxy -->|REST| FabricIQ
     Telemetry -->|KQL| Eventhouse
 
-    Rules -->|POST /api/webhook/activator| Webhook
+    Rules -->|POST webhook| Webhook
+
+    style Fabric fill:#4078c0,stroke:#2b5ea0,color:#fff
+    style Frontend fill:#2ea44f,stroke:#238636,color:#fff
+    style Backend fill:#e36209,stroke:#c24e00,color:#fff
+    style MCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style External fill:#6e5494,stroke:#553c7b,color:#fff
+    style Activator fill:#d73a49,stroke:#b31d28,color:#fff
+
+    style ReactApp fill:#61dafb22,stroke:#61dafb
+    style MapComponents fill:#10b98122,stroke:#10b981
+    style WeatherLayers fill:#f59e0b22,stroke:#f59e0b
+    style OntologyComponents fill:#8b5cf622,stroke:#8b5cf6
+    style AgentUI fill:#ec489922,stroke:#ec4899
+
+    style Eventhouse fill:#0078d4,stroke:#005a9e,color:#fff
+    style FabricIQ fill:#0078d4,stroke:#005a9e,color:#fff
+    style DataMCP fill:#a855f7,stroke:#7c3aed,color:#fff
+    style OntologyMCP fill:#a855f7,stroke:#7c3aed,color:#fff
+    style WindMCP fill:#a855f7,stroke:#7c3aed,color:#fff
+    style MeteoMCP fill:#a855f7,stroke:#7c3aed,color:#fff
 ```
 
 ---
@@ -148,44 +168,52 @@ graph TB
 
 ```mermaid
 sequenceDiagram
-    participant User
-    participant React as React Frontend
-    participant Backend as Express Backend
-    participant Agent as Copilot SDK Agent
-    participant MCP as MCP Servers
-    participant KQL as Eventhouse (KQL)
-    participant IQ as Fabric IQ
-    participant Wind as Open-Meteo
+    box rgb(240,248,255) User Interface
+        participant User
+        participant React as React Frontend
+    end
+    box rgb(255,243,224) Backend
+        participant Backend as Express Backend
+    end
+    box rgb(243,232,255) AI Layer
+        participant Agent as Copilot SDK Agent
+        participant MCP as MCP Servers
+    end
+    box rgb(224,242,255) Data Sources
+        participant KQL as Eventhouse (KQL)
+        participant IQ as Fabric IQ
+        participant Wind as Open-Meteo
+    end
 
-    Note over User,Wind: Scenario 1 — Flight Planning
+    Note over User,Wind: 🎈 Scenario 1 — Flight Planning
 
     User->>React: "6 passengers from Chenonceau tomorrow"
     React->>Backend: POST /api/copilotkit (SSE)
     Backend->>Agent: run(message)
     
-    Agent->>MCP: geocode_location("Chenonceau")
+    Agent->>MCP: 📍 geocode_location("Chenonceau")
     MCP-->>Agent: {lat: 47.33, lon: 1.07}
     
-    Agent->>MCP: get_sunrise_sunset(47.33, 1.07)
+    Agent->>MCP: 🌅 get_sunrise_sunset(47.33, 1.07)
     MCP-->>Agent: {dawn: "06:45", dusk: "19:12"}
     
-    Agent->>MCP: get_wind_at_altitude(47.33, 1.07)
+    Agent->>MCP: 💨 get_wind_at_altitude(47.33, 1.07)
     MCP->>Wind: pressure-level API
     Wind-->>MCP: wind profiles
     MCP-->>Agent: [{200m: 6km/h NE}, {500m: 12km/h NE}]
     
-    Agent->>MCP: get_forecast(47.33, 1.07)
+    Agent->>MCP: 🌤️ get_forecast(47.33, 1.07)
     MCP-->>Agent: {temp: 14°C, clouds: 15%, precip: 0mm}
     
-    Agent->>MCP: search_ontology("capacity >= 6")
+    Agent->>MCP: 🔍 search_ontology("capacity >= 6")
     MCP->>IQ: GET /ontologies/SkyNav_Fleet_Ontology/entities
     IQ-->>MCP: matching balloons + pilots
     MCP-->>Agent: [{B-003: "L'Étoile de Loire", 8 seats}]
     
-    Agent->>MCP: get_notams(bbox, altitude)
+    Agent->>MCP: ✈️ get_notams(bbox, altitude)
     MCP-->>Agent: {notams: []}
     
-    Agent->>MCP: plan_flight(params)
+    Agent->>MCP: 📋 plan_flight(params)
     MCP->>KQL: composite query
     KQL-->>MCP: flight plan data
     MCP-->>Agent: {score: 82/100, balloon: B-003, pilot: Marie}
@@ -198,32 +226,40 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-    participant Activator as Fabric Activator
-    participant Backend as Express Backend
-    participant Agent as Copilot SDK Agent
-    participant MCP as MCP Servers
-    participant React as React Frontend
+    box rgb(255,230,230) Alert Source
+        participant Activator as 🔔 Fabric Activator
+    end
+    box rgb(255,243,224) Backend
+        participant Backend as Express Backend
+    end
+    box rgb(243,232,255) AI Layer
+        participant Agent as Copilot SDK Agent
+        participant MCP as MCP Servers
+    end
+    box rgb(240,248,255) User Interface
+        participant React as React Frontend
+    end
 
-    Note over Activator,React: Scenario 3 — Activator-Triggered Rerouting
+    Note over Activator,React: ⚠️ Scenario 3 — Activator-Triggered Rerouting
 
     Activator->>Backend: POST /api/webhook/activator<br/>{balloon_id: "B-003", wind: 28km/h}
     Backend->>Agent: dispatch alert to session
     
-    Agent->>MCP: get_balloon_detail("B-003")
+    Agent->>MCP: 🎈 get_balloon_detail("B-003")
     MCP-->>Agent: {alt: 520m, lat: 47.2, lon: 1.1}
     
-    Agent->>MCP: get_wind_at_altitude(47.2, 1.1)
+    Agent->>MCP: 💨 get_wind_at_altitude(47.2, 1.1)
     MCP-->>Agent: [{300m: 12km/h E}, {500m: 22km/h NE}]
     
-    Agent->>MCP: recommend_landing_site(47.2, 1.1, 300, 12)
+    Agent->>MCP: 🛬 recommend_landing_site(47.2, 1.1, 300, 12)
     MCP-->>Agent: [{Montlouis, 8km, 15min, PRIMARY}]
     
-    Agent->>MCP: check_restricted_zones(route, 300m)
-    MCP-->>Agent: {status: "CLEAR"}
+    Agent->>MCP: 🚫 check_restricted_zones(route, 300m)
+    MCP-->>Agent: {status: "CLEAR" ✅}
     
     Agent-->>React: STATE_DELTA (selectedBalloon, mapCenter)
     Agent-->>React: AlertCard + projected descent path
-    React->>React: Balloon B-003 flashes red, descent path shown
+    React->>React: Balloon B-003 flashes red 🔴, descent path shown
     React-->>React: "Accept Recommendation" button
 ```
 
@@ -233,7 +269,7 @@ sequenceDiagram
 
 ```mermaid
 graph LR
-    subgraph skynav-data["skynav-data-mcp (7 tools)"]
+    subgraph skynav-data["🗄️ skynav-data-mcp — 7 tools"]
         D1["get_fleet_status"]
         D2["get_balloon_detail"]
         D3["get_flight_history"]
@@ -243,7 +279,7 @@ graph LR
         D7["get_notams"]
     end
 
-    subgraph skynav-ontology["skynav-ontology-mcp (5 tools)"]
+    subgraph skynav-ontology["🧬 skynav-ontology-mcp — 5 tools"]
         O1["get_entities"]
         O2["get_entity_detail"]
         O3["get_relationships"]
@@ -251,13 +287,13 @@ graph LR
         O5["check_restricted_zones"]
     end
 
-    subgraph skynav-wind["skynav-wind-mcp (3 tools)"]
+    subgraph skynav-wind["💨 skynav-wind-mcp — 3 tools"]
         W1["get_wind_grid"]
         W2["get_wind_at_altitude"]
         W3["get_wind_forecast"]
     end
 
-    subgraph open-meteo["open-meteo-mcp (5 tools)"]
+    subgraph open-meteo["🌤️ open-meteo-mcp — 5 tools"]
         M1["get_weather"]
         M2["get_forecast"]
         M3["get_air_quality"]
@@ -265,18 +301,28 @@ graph LR
         M5["get_sunrise_sunset"]
     end
 
-    KQL[(KQL Eventhouse)]
-    IQ[(Fabric IQ)]
-    OM[(Open-Meteo API)]
-    NOM[(Nominatim)]
+    KQL[("🔵 KQL Eventhouse")]
+    IQ[("🟣 Fabric IQ")]
+    OM["🟢 Open-Meteo API"]
+    NOM["📍 Nominatim"]
+    SS["🌅 sunrise-sunset.org"]
+    NT["✈️ SIA/ICAO"]
 
     D1 & D2 & D3 & D4 & D5 & D6 --> KQL
-    D7 --> NOTAM[(SIA/ICAO)]
+    D7 --> NT
     O1 & O2 & O3 & O4 & O5 --> IQ
     W1 & W2 & W3 --> OM
     M1 & M2 & M3 --> OM
     M4 --> NOM
-    M5 --> SS[(sunrise-sunset.org)]
+    M5 --> SS
+
+    style skynav-data fill:#dbeafe,stroke:#3b82f6,color:#1e3a5f
+    style skynav-ontology fill:#ede9fe,stroke:#8b5cf6,color:#3b1f7e
+    style skynav-wind fill:#d1fae5,stroke:#10b981,color:#064e3b
+    style open-meteo fill:#fef3c7,stroke:#f59e0b,color:#78350f
+    style KQL fill:#0078d4,stroke:#005a9e,color:#fff
+    style IQ fill:#8b5cf6,stroke:#6d28d9,color:#fff
+    style OM fill:#10b981,stroke:#059669,color:#fff
 ```
 
 ---
@@ -285,24 +331,24 @@ graph LR
 
 ```mermaid
 graph TB
-    subgraph Azure["Azure"]
-        SWA["Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
-        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend + 3 MCP servers)"]
+    subgraph Azure["☁️ Azure"]
+        SWA["🌐 Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
+        AppSvc["⚙️ Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend + 3 MCP servers)"]
     end
 
-    subgraph Fabric["Microsoft Fabric"]
-        Portal["Fabric Portal"]
-        EH["Eventhouse<br/>skynav_telemetry"]
-        IQ["Fabric IQ<br/>SkyNav_Fleet_Ontology"]
-        Act["Activator<br/>(alert rules)"]
-        Admin["Admin Portal<br/>(NuGet upload)"]
+    subgraph Fabric["🟦 Microsoft Fabric"]
+        Portal["📊 Fabric Portal"]
+        EH[("🗄️ Eventhouse<br/>skynav_telemetry")]
+        IQ[("🧬 Fabric IQ<br/>SkyNav_Fleet_Ontology")]
+        Act["🔔 Activator<br/>(alert rules)"]
+        Admin["🔧 Admin Portal<br/>(NuGet upload)"]
     end
 
-    subgraph EntraID["Entra ID"]
-        AAD["AAD App Registration<br/>SKYNAV_AAD_CLIENT_ID"]
+    subgraph EntraID["🔐 Entra ID"]
+        AAD["🪪 AAD App Registration<br/>SKYNAV_AAD_CLIENT_ID"]
     end
 
-    NuGet["Org.SkyNavAgent.nupkg"]
+    NuGet["📦 Org.SkyNavAgent.nupkg"]
 
     Portal -->|iframe| SWA
     SWA -->|/api/*| AppSvc
@@ -312,6 +358,19 @@ graph TB
     NuGet -->|upload| Admin
     AAD -->|auth| SWA
     AAD -->|auth| AppSvc
+
+    style Azure fill:#e1f5fe,stroke:#0288d1,color:#01579b
+    style Fabric fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    style EntraID fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style SWA fill:#4fc3f7,stroke:#0288d1,color:#fff
+    style AppSvc fill:#ff8a65,stroke:#e64a19,color:#fff
+    style EH fill:#0078d4,stroke:#005a9e,color:#fff
+    style IQ fill:#8b5cf6,stroke:#6d28d9,color:#fff
+    style Act fill:#ef5350,stroke:#c62828,color:#fff
+    style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Admin fill:#1565c0,stroke:#0d47a1,color:#fff
+    style AAD fill:#66bb6a,stroke:#2e7d32,color:#fff
+    style NuGet fill:#ff7043,stroke:#d84315,color:#fff
 ```
 
 ### Environment Variables
@@ -342,7 +401,7 @@ erDiagram
     Site }o--o{ RestrictedZone : "near_zones"
 
     Balloon {
-        string balloon_id PK
+        string balloon_id PK "🎈"
         string name
         string model
         float envelope_volume_m3
@@ -351,7 +410,7 @@ erDiagram
     }
 
     Pilot {
-        string pilot_id PK
+        string pilot_id PK "👨‍✈️"
         string name
         string license_number
         float total_flight_hours
@@ -359,7 +418,7 @@ erDiagram
     }
 
     Flight {
-        string flight_id PK
+        string flight_id PK "🛫"
         date planned_date
         int passenger_count
         string status
@@ -367,7 +426,7 @@ erDiagram
     }
 
     Site {
-        string site_id PK
+        string site_id PK "📍"
         string name
         string type
         float latitude
@@ -376,7 +435,7 @@ erDiagram
     }
 
     RestrictedZone {
-        string zone_id PK
+        string zone_id PK "🚫"
         string name
         string zone_type
         json geometry_geojson
@@ -385,7 +444,7 @@ erDiagram
     }
 
     WeatherWindow {
-        string window_id PK
+        string window_id PK "🌤️"
         date date
         time window_start
         time window_end
@@ -426,6 +485,10 @@ Bounding box: Loire Valley (lat 47.0–47.5, lon 0.5–1.5).
 
 ```mermaid
 stateDiagram-v2
+    classDef stateStyle fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef agentFlow fill:#ede9fe,stroke:#8b5cf6,color:#3b1f7e
+    classDef uiFlow fill:#d1fae5,stroke:#10b981,color:#064e3b
+
     state SkyNavAgentState {
         selectedBalloonId: string|null
         fleetData: BalloonTelemetry[]
@@ -438,17 +501,21 @@ stateDiagram-v2
 
     [*] --> SkyNavAgentState
 
-    state "Agent → UI" as AgentToUI {
+    state "🤖 Agent → UI" as AgentToUI {
         state "get_balloon_detail result" as T1
         state "STATE_DELTA: selectedBalloonId + mapCenter" as T2
-        T1 --> T2: map zooms to balloon
+        T1 --> T2: 🗺️ map zooms to balloon
     }
 
-    state "UI → Agent" as UIToAgent {
+    state "👆 UI → Agent" as UIToAgent {
         state "User clicks balloon marker" as U1
         state "useCoAgent updates selectedBalloonId" as U2
-        U1 --> U2: agent sees selection
+        U1 --> U2: 🤖 agent sees selection
     }
+
+    class SkyNavAgentState stateStyle
+    class AgentToUI agentFlow
+    class UIToAgent uiFlow
 ```
 
 The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent and the React frontend. When the agent calls `get_balloon_detail`, a `STATE_DELTA` event updates `selectedBalloonId` and `mapCenter` — the map pans automatically. When the user clicks a balloon on the map, the state update flows back to the agent context.
