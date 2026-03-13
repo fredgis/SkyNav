@@ -1,164 +1,463 @@
-# SkyNav Agent — Deployment & Testing Guide
+# SkyNav Fleet Manager for Microsoft Fabric
 
-> **Branch**: `006-SkyNav-Agent` | **Domain**: `skynav.fredgis.com`  
-> **Workload type**: FERemote (Frontend on Static Web App, Backend on App Service)
+> **📘 Fabric Workload** — Built with the [Microsoft Fabric Extensibility Toolkit](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/extensibility-toolkit-overview). The frontend is hosted on Azure Static Web Apps, the backend on Azure App Service, and the workload is packaged as a NuGet and uploaded to the Fabric Admin Portal — the same workflow as [FabricPRA](https://github.com/fredgis/FabricPRA).
 
----
+**Version 1.0.0** | Branch: `006-SkyNav-Agent` | Author: [@fredgis](https://github.com/fredgis)
 
-## Prerequisites
-
-### Required Software
-
-| Tool | Version | Purpose |
-|------|---------|---------|
-| **Node.js** | ≥ 18.x LTS | Runtime for Frontend, Backend, MCP servers |
-| **npm** | ≥ 9.x | Package manager (comes with Node.js) |
-| **TypeScript** | ≥ 5.4 | Installed per-package via devDependencies |
-| **Azure CLI** | ≥ 2.60 | `az login`, resource creation, deployment |
-| **NuGet CLI** | ≥ 6.x | Packaging workload for Fabric Admin Portal |
-| **Git** | ≥ 2.40 | Version control |
-| **PowerShell** | ≥ 7.x | Build/deploy scripts |
-
-### Required Azure Resources
-
-| Resource | Purpose | How to get it |
-|----------|---------|---------------|
-| **Entra ID App Registration** | JWT auth for Fabric iframe | Azure Portal → Entra ID → App registrations |
-| **Azure Static Web App** | Host Frontend at `skynav.fredgis.com` | Created by `deploy.ps1` |
-| **Azure App Service** (Linux, Node 18) | Host Backend API | Created by `deploy.ps1` |
-| **DNS CNAME** | `skynav.fredgis.com` → Static Web App | Your DNS provider |
-
-### Required Fabric Resources (PROVIDED — not created by this workload)
-
-| Resource | Description | Env Var |
-|----------|-------------|---------|
-| **KQL Eventhouse** | Contains `balloon_telemetry`, `weather_observations`, `flight_alerts` tables | `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE` |
-| **Fabric IQ Ontology** | 6 entities: Balloon, Pilot, Flight, Site, RestrictedZone, WeatherWindow | `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME` |
+A Microsoft Fabric workload for hot air balloon fleet management over the Loire Valley — interactive map with real-time telemetry, weather overlays, ontology viewer, and conversational AI agent.
 
 ---
 
-## Quick Start (Local Development)
+## 🎯 Overview
 
-### 1. Clone and checkout
+SkyNav Fleet Manager enables operators to:
 
-```bash
+- **Track balloons in real time** on an interactive Leaflet map with custom SVG icons (airborne/grounded/alert/descending)
+- **Visualize weather layers** — wind particles (canvas), radar overlay, temperature heatmap, cloud cover
+- **Explore the Fabric IQ ontology** — graph view (d3-force) of Balloon, Pilot, Flight, Site, RestrictedZone, WeatherWindow entities
+- **Ask questions in natural language** via a conversational AI agent (CopilotKit sidebar)
+- **Receive Fabric Activator alerts** pushed in real time to connected sessions via SSE
+
+All AI agent tool calls are routed through **4 MCP servers** (20 tools). The Copilot SDK has zero custom tools.
+
+### Component Responsibilities
+
+| Component | Technology | Role |
+|-----------|------------|------|
+| **Frontend** | React + Leaflet + CopilotKit + Fluent UI v9 | Interactive map, weather layers, ontology viewer, agent chat sidebar. Hosted on Azure Static Web App at `skynav.fredgis.com`, loaded via iframe by Fabric. |
+| **Backend** | Node.js Express + TypeScript | AG-UI bridge (Copilot SDK → SSE), JWT auth, webhook handler, ontology proxy, session registry |
+| **MCP Servers** | 4 × stdio processes | skynav-data (7 KQL tools), skynav-ontology (5 Fabric IQ tools), skynav-wind (3 wind tools), open-meteo (5 weather tools) |
+| **KQL Eventhouse** | Microsoft Fabric (PROVIDED) | `balloon_telemetry`, `weather_observations`, `flight_alerts` tables — source of truth |
+| **Fabric IQ** | Microsoft Fabric (PROVIDED) | 6-entity ontology — read-only via REST API |
+| **Entra ID** | OAuth 2.0 | Authentication & authorization |
+
+---
+
+## 📦 Part 1: Installation
+
+### Prerequisites
+
+- **PowerShell 7+** (pwsh)
+- **Node.js 18+** and npm
+- **Azure subscription** with permissions to create resources
+- **Microsoft Fabric workspace** with Admin access
+- **Custom domain** verified in Microsoft Entra ID (required for Fabric workloads)
+- **NuGet CLI** for building workload packages
+- **Azure CLI** 2.60+ (`az login`)
+
+### Step 1: Clone and Build
+
+```powershell
+# Clone repository
 git clone https://github.com/fredgis/SkyNav.git
 cd SkyNav
 git checkout 006-SkyNav-Agent
-```
 
-### 2. Configure environment
-
-```bash
-cp src/.env.example src/.env
-```
-
-Edit `src/.env` with your values:
-
-```bash
-# External data sources (provided by Fabric workspace)
-SKYNAV_EVENTHOUSE_CLUSTER_URL=https://your-eventhouse.westeurope.kusto.data.microsoft.com
-SKYNAV_EVENTHOUSE_DATABASE=skynav_telemetry
-SKYNAV_ONTOLOGY_API_URL=https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/iq
-SKYNAV_ONTOLOGY_NAME=SkyNav_Fleet_Ontology
-
-# Entra ID
-SKYNAV_AAD_CLIENT_ID=your-aad-app-client-id
-SKYNAV_AAD_TENANT_ID=your-aad-tenant-id
-SKYNAV_AAD_CLIENT_SECRET=your-aad-client-secret
-
-# Webhook security
-SKYNAV_WEBHOOK_SECRET=your-hmac-secret
-
-# Deployment
-SKYNAV_DOMAIN=skynav.fredgis.com
-PORT=5002
-```
-
-### 3. Install dependencies (3 packages)
-
-```bash
-# Frontend
-cd src/Workload/Frontend && npm install && cd ../../..
-
-# Backend
-cd src/Workload/Backend && npm install && cd ../../..
-
-# MCP Servers
-cd src/mcp-servers && npm install && cd ..
-```
-
-### 4. Start development servers
-
-Open 2 terminals:
-
-**Terminal 1 — Backend (port 5002)**
-```bash
-cd src/Workload/Backend
-npm run dev
-```
-
-**Terminal 2 — Frontend (port 60006)**
-```bash
+# Install and build Frontend
 cd src/Workload/Frontend
-npm run dev
+npm install
+npm run build
+cd ../../..
+
+# Install and build Backend
+cd src/Workload/Backend
+npm install
+npm run build
+cd ../../..
+
+# Install and build MCP Servers
+cd src/mcp-servers
+npm install
+npm run build
+cd ../..
 ```
 
-The Vite dev server proxies `/api/*` to `http://localhost:5002` automatically.
-
-### 5. Open in browser
-
-```
-http://localhost:60006
-```
-
-> **Note**: Without a Fabric workspace, the iframe context won't be available. The map and agent will work, but `useFabricContext` will return defaults. For full Fabric integration, deploy to Azure and register as a workload.
-
----
-
-## Build
-
-### Type-check all packages
-
-```bash
-# Frontend
-cd src/Workload/Frontend && npm run typecheck
-
-# Backend
-cd src/Workload/Backend && npm run typecheck
-
-# MCP Servers
-cd src/mcp-servers && npm run typecheck
-```
-
-### Build for production
-
-```bash
-# Frontend (Vite → dist/)
-cd src/Workload/Frontend && npm run build
-
-# Backend (tsc → dist/)
-cd src/Workload/Backend && npm run build
-
-# MCP Servers (tsc → dist/)
-cd src/mcp-servers && npm run build
-```
-
-### Build NuGet package (for Fabric Admin Portal)
+### Step 2: Create Azure Resources
 
 ```powershell
-.\build\scripts\build-nuget.ps1 -Version "1.0.0"
+# Create resource group
+az group create --name rg-skynav-agent --location westeurope
+
+# Create Static Web App for Frontend (served via iframe in Fabric)
+az staticwebapp create `
+  --name skynav-agent-frontend `
+  --resource-group rg-skynav-agent `
+  --location westeurope `
+  --sku Standard
+
+# Create App Service for Backend (Node.js Express)
+az appservice plan create `
+  --name plan-skynav-agent `
+  --resource-group rg-skynav-agent `
+  --sku B1 --is-linux
+
+az webapp create `
+  --name skynav-agent-backend `
+  --resource-group rg-skynav-agent `
+  --plan plan-skynav-agent `
+  --runtime "NODE:18-lts"
+
+# Enable Managed Identity on the backend App Service
+az webapp identity assign --name skynav-agent-backend --resource-group rg-skynav-agent
 ```
 
-Output: `build/output/Org.SkyNavAgent.1.0.0.nupkg`
+> 💡 **Note**: The backend uses `DefaultAzureCredential` (Managed Identity) for KQL Eventhouse access — no keys needed for KQL. The Managed Identity must have **Viewer** role on the Eventhouse database.
+
+#### Grant KQL Eventhouse Access
+
+The Managed Identity of the App Service needs read access to the KQL Eventhouse database:
+
+```kql
+// Run in your Eventhouse database
+.add database skynav_telemetry viewers ('aadapp=<managed-identity-client-id>;{tenant-id}')
+```
+
+> You can find the Managed Identity client ID via:
+> ```powershell
+> az webapp identity show --name skynav-agent-backend --resource-group rg-skynav-agent --query principalId -o tsv
+> ```
+
+### Step 3: Configure Microsoft Entra ID Application
+
+1. **Register Application**
+   - Go to Azure Portal → Microsoft Entra ID → App registrations → New registration
+   - Name: `SkyNav Fleet Manager`
+   - Supported account types: **Multitenant**
+   - Note the **Application (client) ID** and **Tenant ID**
+
+2. **Configure Authentication (SPA Platform)**
+   - Go to Authentication → Add a platform → **Single-page application**
+   - Add Redirect URIs:
+     ```
+     http://localhost:60006/close
+     https://app.powerbi.com/workloadSignIn/{TENANT-ID}/Org.SkyNavAgent
+     https://app.fabric.microsoft.com/workloadSignIn/{TENANT-ID}/Org.SkyNavAgent
+     https://skynav.fredgis.com/close
+     ```
+   - Enable: ✅ Access tokens, ✅ ID tokens
+   - Allow public client flows: **Yes**
+
+3. **Configure API Permissions**
+   - Add **Power BI Service** delegated permissions:
+     - `Workspace.Read.All`
+     - `Item.Read.All`
+     - `Item.ReadWrite.All`
+   - Grant admin consent
+
+   ```powershell
+   # Add permissions via CLI (replace YOUR-APP-CLIENT-ID)
+   $APP_ID = "YOUR-APP-CLIENT-ID"
+   $PBI_API = "00000009-0000-0000-c000-000000000000"
+
+   # Get permission IDs from Power BI Service
+   $PERMS = az ad sp list --filter "displayName eq 'Power BI Service'" `
+     --query "[0].oauth2PermissionScopes" -o json | ConvertFrom-Json
+   $WS_READ = ($PERMS | Where-Object { $_.value -eq 'Workspace.Read.All' }).id
+   $ITEM_READ = ($PERMS | Where-Object { $_.value -eq 'Item.Read.All' }).id
+   $ITEM_RW = ($PERMS | Where-Object { $_.value -eq 'Item.ReadWrite.All' }).id
+
+   az ad app permission add --id $APP_ID --api $PBI_API `
+     --api-permissions "$WS_READ=Scope" "$ITEM_READ=Scope" "$ITEM_RW=Scope"
+   az ad app permission admin-consent --id $APP_ID
+   ```
+
+4. **Create a Client Secret** (for Backend JWT validation)
+   - Go to Certificates & Secrets → New client secret
+   - Note the **Secret value** — this becomes `SKYNAV_AAD_CLIENT_SECRET`
+
+### Step 4: Configure Custom Domain
+
+> ⚠️ **Required**: Fabric workloads require a verified custom domain for the frontend endpoint. Azure default URLs (`.azurestaticapps.net`) won't work.
+
+1. **Verify domain in Entra ID**
+   - Go to entra.microsoft.com → Identity → Settings → Domain names → Add custom domain
+   - Add TXT record to your DNS to verify ownership
+
+2. **Configure on Static Web App**
+   - Azure Portal → Static Web App → Custom domains → Add
+   - Add CNAME record: `skynav.fredgis.com` → `<app>.azurestaticapps.net`
+   - This URL is referenced in the `WorkloadManifest.xml` as the `Frontend` endpoint
+
+### Step 5: Update Workload Manifest
+
+Edit `src/Workload/Manifest/WorkloadManifest.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<WorkloadManifest>
+  <WorkloadName>Org.SkyNavAgent</WorkloadName>
+  <DisplayName>SkyNav Fleet Manager</DisplayName>
+  <Version>1.0.0</Version>
+  <Description>Hot air balloon fleet management with interactive map, real-time telemetry,
+    and conversational AI agent</Description>
+  <AADApp>
+    <AppId>YOUR-ENTRA-APP-CLIENT-ID</AppId>
+    <RedirectUri>https://skynav.fredgis.com</RedirectUri>
+  </AADApp>
+  <FERemote>
+    <Endpoint>https://skynav.fredgis.com</Endpoint>
+  </FERemote>
+  <BERemote>
+    <Endpoint>https://skynav-agent-backend.azurewebsites.net</Endpoint>
+  </BERemote>
+  <Items>
+    <Item>
+      <Name>SkyNavDashboard</Name>
+      <DisplayName>SkyNav Dashboard</DisplayName>
+      <Description>Fleet map with balloon tracking, weather overlays,
+        ontology viewer, and AI agent</Description>
+    </Item>
+  </Items>
+</WorkloadManifest>
+```
+
+### Step 6: Configure and Deploy Backend
+
+**Backend Environment Variables:**
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `NODE_ENV` | ✅ | `production` |
+| `PORT` | ✅ | `8080` (App Service default) |
+| `SKYNAV_EVENTHOUSE_CLUSTER_URL` | ✅ | KQL Eventhouse cluster endpoint (e.g. `https://skynav-eh.westeurope.kusto.data.microsoft.com`) |
+| `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | KQL database name (e.g. `skynav_telemetry`) |
+| `SKYNAV_ONTOLOGY_API_URL` | ✅ | Fabric IQ REST API endpoint |
+| `SKYNAV_ONTOLOGY_NAME` | ✅ | Ontology name (e.g. `SkyNav_Fleet_Ontology`) |
+| `SKYNAV_AAD_CLIENT_ID` | ✅ | Entra ID app client ID |
+| `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID |
+| `SKYNAV_AAD_CLIENT_SECRET` | ✅ | Entra ID app secret (for JWT validation) |
+| `SKYNAV_WEBHOOK_SECRET` | ✅ | HMAC secret for Fabric Activator webhook authentication |
+| `SKYNAV_DOMAIN` | ✅ | `skynav.fredgis.com` |
+
+```powershell
+# Configure environment variables on App Service
+az webapp config appsettings set `
+  --name skynav-agent-backend `
+  --resource-group rg-skynav-agent `
+  --settings `
+    NODE_ENV=production `
+    PORT=8080 `
+    SKYNAV_EVENTHOUSE_CLUSTER_URL="https://your-eventhouse.westeurope.kusto.data.microsoft.com" `
+    SKYNAV_EVENTHOUSE_DATABASE="skynav_telemetry" `
+    SKYNAV_ONTOLOGY_API_URL="https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/iq" `
+    SKYNAV_ONTOLOGY_NAME="SkyNav_Fleet_Ontology" `
+    SKYNAV_AAD_CLIENT_ID="your-app-client-id" `
+    SKYNAV_AAD_TENANT_ID="your-tenant-id" `
+    SKYNAV_DOMAIN="skynav.fredgis.com"
+
+# Set secrets separately (not in scripts for security)
+az webapp config appsettings set `
+  --name skynav-agent-backend `
+  --resource-group rg-skynav-agent `
+  --settings `
+    SKYNAV_AAD_CLIENT_SECRET="your-client-secret" `
+    SKYNAV_WEBHOOK_SECRET="your-hmac-secret"
+
+# Build and deploy Backend
+cd src/Workload/Backend
+npm run build
+Compress-Archive -Path .\dist, .\package.json, .\package-lock.json -DestinationPath backend.zip -Force
+az webapp deploy `
+  --name skynav-agent-backend `
+  --resource-group rg-skynav-agent `
+  --src-path backend.zip `
+  --type zip
+Remove-Item backend.zip
+cd ../../..
+```
+
+### Step 7: Deploy Frontend to Static Web App
+
+The frontend is hosted on Azure Static Web Apps. Fabric loads it via an iframe (the URL configured in `WorkloadManifest.xml`).
+
+```powershell
+# Build frontend with backend URL
+cd src/Workload/Frontend
+echo "VITE_API_URL=https://skynav-agent-backend.azurewebsites.net/api" > .env.production
+npm run build
+
+# Create zip and upload to Azure Cloud Shell (click Upload icon in toolbar)
+Compress-Archive -Path .\dist\* -DestinationPath frontend-dist.zip -Force
+
+# Then in Azure Cloud Shell (PowerShell):
+cd ~
+rm -rf frontend-dist
+unzip frontend-dist.zip -d frontend-dist
+$TOKEN = az staticwebapp secrets list `
+  --name skynav-agent-frontend `
+  --resource-group rg-skynav-agent `
+  --query "properties.apiKey" -o tsv
+npx @azure/static-web-apps-cli deploy ./frontend-dist --deployment-token $TOKEN --env production
+```
+
+> 💡 **Frontend-only updates**: To redeploy the frontend only, repeat Step 7. The NuGet only needs re-upload if the manifest or item definitions change.
+
+### Step 8: Build and Upload Workload Package (NuGet)
+
+The NuGet package contains the workload manifest, item definitions, and assets. It tells Fabric where to load the frontend iframe from.
+
+```powershell
+# Option A: Use the build script
+.\build\scripts\build-nuget.ps1 -Version "1.0.0"
+# Output: build/output/Org.SkyNavAgent.1.0.0.nupkg
+
+# Option B: Manual build
+cd build
+nuget pack Org.SkyNavAgent.nuspec -OutputDirectory .
+# Output: Org.SkyNavAgent.1.0.0.nupkg
+
+# Upload to Fabric Admin Portal
+# Go to admin.fabric.microsoft.com → Workload Publishing → Upload
+# File: Org.SkyNavAgent.1.0.0.nupkg
+```
+
+> 💡 **Version**: Increment the `<version>` in the `.nuspec` before each upload (e.g., `1.0.0` → `1.0.1`).
+
+### Step 9: Enable Workload in Fabric
+
+1. Go to **Fabric Admin Portal** → **Tenant Settings**
+2. Enable **"Additional workloads"** or **"Capacity admins can add additional workloads"**
+3. In your **Capacity Settings**, enable the `Org.SkyNavAgent` workload
+4. Refresh Fabric portal — **SkyNav Fleet Manager** should appear in the Create menu
+
+### Step 10: Configure Fabric Activator (Optional)
+
+To receive real-time alerts from Fabric Activator (e.g., altitude anomalies, geofence violations):
+
+1. In your Fabric workspace, create an **Activator** on the `flight_alerts` table
+2. Set the webhook action URL:
+   ```
+   https://skynav-agent-backend.azurewebsites.net/api/webhook/activator
+   ```
+3. Set the header `X-Webhook-Secret` to the same value as `SKYNAV_WEBHOOK_SECRET`
+4. Alerts will be pushed to connected agent sessions via SSE in real time
+
+### Step 11: Verify Deployment
+
+1. Open a Fabric workspace
+2. Click **+ New** → **SkyNav Dashboard** should appear under SkyNav Fleet Manager
+3. The workload iframe loads `https://skynav.fredgis.com`
+4. ✅ Map should display balloons from KQL Eventhouse
+5. ✅ Agent sidebar should respond to queries like "Show me balloon B-001"
+6. ✅ Weather layers should toggle on/off
+7. ✅ Ontology tab should display the entity graph
 
 ---
 
-## Testing
+## 🏗️ Part 2: Architecture
 
-### Run all tests
+### High-Level Architecture
 
-```bash
+```mermaid
+graph TB
+    subgraph "Microsoft Fabric Portal"
+        FabricUI[Fabric UI Shell]
+        Eventhouse[(KQL Eventhouse<br/>balloon_telemetry<br/>weather_observations<br/>flight_alerts)]
+        FabricIQ[Fabric IQ Ontology<br/>6 entities]
+        Activator[Fabric Activator<br/>Alert rules]
+    end
+
+    subgraph "SkyNav Fleet Manager Workload"
+        Frontend[React Frontend<br/>Azure Static Web App<br/>skynav.fredgis.com]
+        Backend[Node.js Express Backend<br/>Azure App Service]
+    end
+
+    subgraph "MCP Servers (stdio)"
+        DataMCP[skynav-data-mcp<br/>7 KQL tools]
+        OntologyMCP[skynav-ontology-mcp<br/>5 Fabric IQ tools]
+        WindMCP[skynav-wind-mcp<br/>3 wind tools]
+        MeteoMCP[open-meteo-mcp<br/>5 weather tools]
+    end
+
+    subgraph "External APIs"
+        OpenMeteo[Open-Meteo]
+        NOAA[NOAA GFS]
+    end
+
+    FabricUI -->|iframe| Frontend
+    Frontend -->|AG-UI SSE| Backend
+    Backend -->|Copilot SDK| DataMCP
+    Backend -->|Copilot SDK| OntologyMCP
+    Backend -->|Copilot SDK| WindMCP
+    Backend -->|Copilot SDK| MeteoMCP
+    DataMCP -->|KQL queries| Eventhouse
+    OntologyMCP -->|REST API| FabricIQ
+    WindMCP -->|HTTP| OpenMeteo
+    MeteoMCP -->|HTTP| OpenMeteo
+    Activator -->|webhook| Backend
+    Frontend -.->|Token| EntraID[Microsoft Entra ID]
+```
+
+### Authentication Flow
+
+```typescript
+// Frontend: Get token via Fabric Workload SDK
+const token = await workloadClient.auth.acquireFrontendAccessToken({
+  scopes: ['https://api.fabric.microsoft.com/.default']
+});
+
+// Backend: Validate JWT from Fabric iframe
+// fabric-auth.ts middleware extracts and validates the token
+// Then forwards authenticated requests to MCP servers
+```
+
+### Data Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant User
+    participant Frontend
+    participant Backend
+    participant Agent as Copilot SDK Agent
+    participant MCP as MCP Servers
+    participant KQL as Eventhouse
+
+    User->>Frontend: Open SkyNav Dashboard
+    Frontend->>Backend: AG-UI SSE connect (with JWT)
+    Backend->>Backend: Validate JWT (fabric-auth.ts)
+
+    User->>Frontend: "Show me all active balloons"
+    Frontend->>Backend: AG-UI message event
+    Backend->>Agent: Forward to CopilotSDKAgent
+    Agent->>MCP: tool_call → skynav-data.get_fleet_status
+    MCP->>KQL: KQL query (sanitized)
+    KQL-->>MCP: Telemetry rows
+    MCP-->>Agent: JSON result
+    Agent-->>Backend: STATE_DELTA (balloons array)
+    Backend-->>Frontend: AG-UI SSE events
+    Frontend->>Frontend: useFleetState → FleetMap renders balloons
+
+    User->>Frontend: Click balloon B-001
+    Frontend->>Backend: AG-UI message
+    Agent->>MCP: tool_call → skynav-data.get_balloon_detail
+    MCP->>KQL: KQL query (balloon_id validated)
+    KQL-->>MCP: Detail row
+    Agent-->>Frontend: GenerativeUI card (BalloonDetail)
+```
+
+### Key Technologies
+
+| Technology | Purpose |
+|------------|---------|
+| `@ms-fabric/workload-client` | Fabric Workload SDK for authentication and events |
+| `@copilotkit/react-core` + `@copilotkit/react-ui` | Conversational AI sidebar (chat, suggestions, generative UI) |
+| `@modelcontextprotocol/sdk` | MCP server framework for tool registration |
+| `leaflet` + `react-leaflet` | Interactive map with custom markers and layers |
+| `d3-force` | Force-directed graph for ontology visualization |
+| `@azure/data-explorer` + `@azure/identity` | KQL queries with Managed Identity auth |
+| `express` | Backend HTTP framework |
+| `vitest` + `@testing-library/react` + `msw` | Testing (unit, integration, HTTP mocking) |
+| `vite` | Frontend build tooling |
+| `TypeScript` | Type safety (frontend + backend + MCP, strict mode, no `any`) |
+
+---
+
+## 🧪 Part 3: Testing
+
+### Run All Tests
+
+```powershell
 # Frontend (Vitest + React Testing Library + jsdom)
 cd src/Workload/Frontend && npm test
 
@@ -169,213 +468,209 @@ cd src/Workload/Backend && npm test
 cd src/mcp-servers && npm test
 ```
 
-### Watch mode (during development)
+### Watch Mode
 
-```bash
+```powershell
 cd src/Workload/Frontend && npm run test:watch
 cd src/Workload/Backend && npm run test:watch
 cd src/mcp-servers && npm run test:watch
 ```
 
-### Coverage thresholds
+### Coverage Thresholds
 
-| Package | Statements | Branches | Functions | Lines |
-|---------|-----------|----------|-----------|-------|
-| Frontend | 80% | 80% | 80% | 80% |
-| Backend | v8 default | v8 default | v8 default | v8 default |
-| MCP Servers | v8 default | v8 default | v8 default | v8 default |
+Frontend enforces 80% on statements, branches, functions, and lines (configured in `vite.config.ts`).
 
-### Test stack
+### Type-Check All Packages
 
-| Layer | Framework | Env | Mocking |
-|-------|-----------|-----|---------|
-| **Frontend** | Vitest + React Testing Library | jsdom | MSW for HTTP, mocked Leaflet/d3 |
-| **Backend** | Vitest + supertest | node | MSW for external APIs |
-| **MCP Servers** | Vitest | node | MSW for Open-Meteo, NOAA, Nominatim, KQL |
-
-### What to test
-
-| Component | Test type | What to verify |
-|-----------|-----------|----------------|
-| FleetMap | Integration | Balloon markers render, click opens BalloonDetail |
-| BalloonIcon | Unit | 4 SVG variants (airborne/grounded/alert/descending) |
-| WeatherToolbar | Integration | Toggle layers, legend updates |
-| OntologyGraph | Integration | d3-force nodes render, click opens detail |
-| GenerativeUI | Integration | 4 card types render, button handlers fire |
-| AgentSidebar | Integration | Messages render, suggestions appear |
-| useTelemetry | Unit | WebSocket reconnect with exponential backoff |
-| useFleetState | Unit | State updates, no stale closures |
-| Backend routes | Integration | Auth middleware rejects invalid JWT |
-| KQL sanitizer | Unit | Rejects injection attempts, allows valid IDs |
-| MCP tools | Unit | Each tool returns correct structure for known inputs |
-| MCP tools | Error | Invalid inputs return typed error responses |
+```powershell
+cd src/Workload/Frontend && npm run typecheck
+cd src/Workload/Backend && npm run typecheck
+cd src/mcp-servers && npm run typecheck
+```
 
 ### Lint
 
-```bash
+```powershell
 cd src/Workload/Frontend && npm run lint
 cd src/Workload/Backend && npm run lint
 cd src/mcp-servers && npm run lint
 ```
 
----
-
-## Deployment to Azure
-
-### Automated (recommended)
+### Test an MCP Server in Isolation
 
 ```powershell
-.\build\scripts\deploy.ps1 `
-    -ResourceGroup "rg-skynav-agent" `
-    -Location "westeurope" `
-    -StaticWebAppName "skynav-agent-frontend" `
-    -AppServiceName "skynav-agent-backend" `
-    -AppServicePlan "plan-skynav-agent" `
-    -CustomDomain "skynav.fredgis.com"
-```
-
-This script:
-1. Creates Resource Group
-2. Creates Azure Static Web App → deploys Frontend
-3. Creates App Service Plan + App Service → deploys Backend
-4. Configures custom domain `skynav.fredgis.com`
-5. Sets environment variables on App Service
-
-### Manual steps after deployment
-
-1. **DNS**: Add CNAME record `skynav.fredgis.com` → `<staticwebapp>.azurestaticapps.net`
-2. **Entra ID**: Update redirect URIs to include `https://skynav.fredgis.com`
-3. **App Service secrets**: Set `SKYNAV_AAD_CLIENT_SECRET` and `SKYNAV_WEBHOOK_SECRET` in Azure Portal (not in deploy script for security)
-4. **Fabric Activator**: Configure webhook URL to `https://<backend>.azurewebsites.net/api/webhook/activator` with the HMAC secret
-
----
-
-## Register as Fabric Workload
-
-### 1. Upload NuGet package
-
-1. Build: `.\build\scripts\build-nuget.ps1 -Version "1.0.0"`
-2. Go to **Fabric Admin Portal** → **Workloads** → **Upload**
-3. Upload `build/output/Org.SkyNavAgent.1.0.0.nupkg`
-
-### 2. Configure workload
-
-In Fabric Admin Portal:
-- **Frontend URL**: `https://skynav.fredgis.com`
-- **Backend URL**: `https://skynav-agent-backend.azurewebsites.net`
-- **AAD App**: your Entra ID App Registration client ID
-- **Permissions**: Eventhouse read, Fabric IQ read
-
-### 3. Verify in Fabric
-
-1. Open a Fabric workspace
-2. Click **+ New** → **SkyNav Fleet Manager** should appear
-3. The workload iframe loads `https://skynav.fredgis.com`
-4. Map should display balloons from KQL Eventhouse
-5. Agent sidebar should respond to queries
-
----
-
-## Environment Variables Reference
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `SKYNAV_EVENTHOUSE_CLUSTER_URL` | ✅ | — | KQL Eventhouse cluster endpoint |
-| `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | — | KQL database name |
-| `SKYNAV_ONTOLOGY_API_URL` | ✅ | — | Fabric IQ REST API endpoint |
-| `SKYNAV_ONTOLOGY_NAME` | ✅ | — | Ontology name in Fabric IQ |
-| `SKYNAV_AAD_CLIENT_ID` | ✅ | — | Entra ID app client ID |
-| `SKYNAV_AAD_TENANT_ID` | ✅ | — | Entra ID tenant ID |
-| `SKYNAV_AAD_CLIENT_SECRET` | ✅ | — | Entra ID app secret (Backend only) |
-| `SKYNAV_WEBHOOK_SECRET` | ✅ | — | HMAC secret for Fabric Activator webhook |
-| `SKYNAV_DOMAIN` | ✅ | — | Custom domain (`skynav.fredgis.com`) |
-| `PORT` | ❌ | `5002` | Backend Express port |
-
----
-
-## MCP Server Architecture
-
-4 MCP servers are spawned by the `CopilotSDKAgent` as stdio child processes. Configuration in `src/mcp.json`:
-
-| Server | Transport | Tools | External dependency |
-|--------|-----------|-------|---------------------|
-| **skynav-data** | stdio | 7 | KQL Eventhouse (Azure Identity auth) |
-| **skynav-ontology** | stdio | 5 | Fabric IQ REST API (bearer token) |
-| **skynav-wind** | stdio | 3 | Open-Meteo pressure-level API (public) |
-| **open-meteo** | stdio (npx) | 5 | Open-Meteo weather/geocoding API (public) |
-
-To test a single MCP server in isolation:
-
-```bash
 cd src/mcp-servers
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node skynav-wind/index.js
 ```
 
 ---
 
-## Troubleshooting
+## 🖥️ Part 4: Local Development
+
+### Quick Start (5 minutes)
+
+```powershell
+# 1. Clone & checkout
+git clone https://github.com/fredgis/SkyNav.git
+cd SkyNav && git checkout 006-SkyNav-Agent
+
+# 2. Configure
+cp src/.env.example src/.env
+# Edit src/.env with your Eventhouse and Entra ID values
+
+# 3. Install (3 packages)
+cd src/Workload/Frontend && npm install && cd ../../..
+cd src/Workload/Backend && npm install && cd ../../..
+cd src/mcp-servers && npm install && cd ../..
+
+# 4. Start (2 terminals)
+# Terminal 1 — Backend on :5002
+cd src/Workload/Backend && npm run dev
+
+# Terminal 2 — Frontend on :60006
+cd src/Workload/Frontend && npm run dev
+
+# 5. Open http://localhost:60006
+```
+
+The Vite dev server proxies `/api/*` to `http://localhost:5002` automatically.
+
+> **Note**: Without a Fabric workspace, the iframe context won't be available. The map and agent work, but `useFabricContext` returns defaults.
+
+---
+
+## 📁 Part 5: Project Structure
+
+```
+SkyNav/
+├── src/
+│   ├── .env.example                         # Environment variable template
+│   ├── mcp.json                             # MCP server configuration (4 servers)
+│   ├── AGENTS.md                            # Agent system instructions
+│   ├── shared/
+│   │   ├── types.ts                         # Canonical BalloonTelemetry (14 fields) + all interfaces
+│   │   └── ttl-cache.ts                     # Bounded TTL cache (maxSize 200)
+│   ├── mcp-servers/
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── vitest.config.ts
+│   │   ├── skynav-data/                     # 7 tools: fleet, balloon, history, alerts, landing, flight, notams
+│   │   │   ├── index.ts                     # MCP server entry
+│   │   │   ├── kql-executor.ts              # KQL client (withTokenCredential)
+│   │   │   ├── kql-sanitizer.ts             # Input validation (regex + escape)
+│   │   │   └── tools/                       # One file per tool
+│   │   ├── skynav-ontology/                 # 5 tools: entities, detail, relationships, search, zones
+│   │   │   ├── index.ts
+│   │   │   └── fabric-iq-client.ts          # Fabric IQ REST client (bounded cache)
+│   │   └── skynav-wind/                     # 3 tools: profile, grid, altitude
+│   │       └── index.ts
+│   └── Workload/
+│       ├── Frontend/
+│       │   ├── package.json
+│       │   ├── vite.config.ts               # Dev on :60006, proxy /api → :5002
+│       │   ├── tsconfig.json
+│       │   ├── index.html
+│       │   └── src/
+│       │       ├── App.tsx                  # Main layout: map + agent + ontology tabs
+│       │       ├── components/
+│       │       │   ├── FleetMap.tsx          # Leaflet MapContainer
+│       │       │   ├── BalloonIcon.tsx       # 4 SVG variants
+│       │       │   ├── BalloonMarker.tsx     # Custom L.divIcon marker
+│       │       │   ├── BalloonDetail.tsx     # Detail panel (4 tabs)
+│       │       │   ├── FlightPath.tsx        # Polyline history
+│       │       │   ├── FlightProjection.tsx  # Projected path
+│       │       │   ├── WindLayer.tsx         # Canvas particle animation
+│       │       │   ├── RadarOverlay.tsx      # Precipitation radar
+│       │       │   ├── TemperatureHeatmap.tsx
+│       │       │   ├── CloudCoverOverlay.tsx
+│       │       │   ├── WeatherLegend.tsx
+│       │       │   ├── WeatherToolbar.tsx
+│       │       │   ├── OntologyViewer.tsx    # Tab container
+│       │       │   ├── OntologyGraph.tsx     # d3-force graph (useRef + rAF)
+│       │       │   ├── OntologyDetail.tsx
+│       │       │   ├── OntologySearch.tsx
+│       │       │   ├── AgentSidebar.tsx      # CopilotKit chat panel
+│       │       │   ├── GenerativeUI.tsx      # 4 card types (fleet, balloon, weather, flight plan)
+│       │       │   └── AppWithCopilot.tsx    # CopilotKit provider wrapper
+│       │       └── hooks/
+│       │           ├── useTelemetry.ts       # WebSocket + exponential backoff
+│       │           ├── useFleetState.ts      # useCoAgent (stale-closure-safe)
+│       │           ├── useChatSuggestions.ts
+│       │           └── useFabricContext.ts
+│       ├── Backend/
+│       │   ├── package.json
+│       │   ├── tsconfig.json                # ESM (NodeNext)
+│       │   └── src/
+│       │       ├── index.ts                 # Express + CORS + auth middleware
+│       │       ├── agents/
+│       │       │   └── copilot-sdk-agent.ts # AG-UI bridge (AbstractAgent → SSE)
+│       │       ├── routes/
+│       │       │   ├── copilotkit.ts        # SSE endpoint for CopilotKit
+│       │       │   ├── telemetry.ts
+│       │       │   ├── webhook.ts           # Fabric Activator webhook
+│       │       │   └── ontology.ts          # Proxy with input validation
+│       │       └── middleware/
+│       │           ├── fabric-auth.ts       # JWT validation
+│       │           ├── webhook-auth.ts      # HMAC validation
+│       │           └── session-registry.ts  # SSE broadcast
+│       └── Manifest/
+│           ├── WorkloadManifest.xml
+│           ├── Product.json
+│           ├── assets/
+│           └── items/
+├── build/
+│   └── scripts/
+│       ├── build-nuget.ps1                  # Build .nupkg for Fabric Admin Portal
+│       └── deploy.ps1                       # Deploy to Azure (SWA + App Service)
+└── specs/
+    └── 006-skynav-agent/
+        ├── README.md                        # This file
+        ├── plan.md                          # Development plan (7 phases)
+        ├── architecture.md                  # Architecture with 7 Mermaid diagrams
+        ├── code-review.md                   # Adversarial review results (22 fixes)
+        ├── stats.md                         # Project statistics
+        └── contracts/                       # Interface contracts (5 files)
+```
+
+---
+
+## ⚠️ Production Hardening Checklist
+
+| Priority | Area | Issue | What to do |
+|----------|------|-------|------------|
+| 🔴 Critical | **JWT Validation** | `fabric-auth.ts` decodes JWT without JWKS validation | Replace with `jose` library + Entra ID JWKS endpoint validation |
+| 🟠 High | **Rate Limiting** | No rate limiter on any endpoint | Add `express-rate-limit` on `/api/copilotkit` (burns LLM tokens) and `/api/webhook` |
+| 🟠 High | **MCP Server Auth** | MCP servers trust the Backend process (stdio) but don't validate caller identity | Add Azure Managed Identity token forwarding from Backend to MCP |
+| 🟡 Medium | **Monitoring** | No Application Insights or structured logging | Add `applicationinsights` SDK to Backend, Winston for structured logs |
+| 🟡 Medium | **Health Check** | `/health` endpoint exists but is minimal | Add deep health check: KQL reachable, MCP servers spawnable, Fabric IQ accessible |
+| 🟢 Low | **CI/CD** | No GitHub Actions workflow | Add build → test → lint → package pipeline |
+| 🟢 Low | **E2E Tests** | Only unit/integration tests exist | Add Playwright E2E tests for the 4 demo scenarios |
+
+---
+
+## 🔧 Troubleshooting
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| `ENOENT` on MCP server start | Wrong CWD for `mcp.json` paths | Run Backend from project root, or check `import.meta.url` resolution |
-| KQL queries return empty | Wrong cluster URL or database | Verify `SKYNAV_EVENTHOUSE_CLUSTER_URL` and `SKYNAV_EVENTHOUSE_DATABASE` |
-| Map shows no balloons | State bridge not connected | Check that `App.tsx` uses `useFleetState()`, not `useTelemetry()` alone |
-| Agent responses are empty | MCP servers not spawning | Check `src/mcp.json` paths resolve to built `.js` files (run `npm run build` in mcp-servers first) |
-| JWT validation fails | Missing or wrong AAD config | Verify `SKYNAV_AAD_CLIENT_ID` and `SKYNAV_AAD_TENANT_ID` |
-| CORS blocked | Production CORS is restricted | Add your domain to the CORS allowlist in `Backend/src/index.ts` |
+| Fabric says "workload not found" | NuGet not uploaded or workload not enabled | Upload `.nupkg` in Admin Portal → Workload Publishing, then enable in Tenant Settings |
+| Iframe shows blank page | Custom domain not verified in Entra ID | Verify domain in entra.microsoft.com → Domain names |
+| Map shows no balloons | KQL Eventhouse not reachable or wrong env vars | Check `SKYNAV_EVENTHOUSE_CLUSTER_URL` and database name; verify Managed Identity has Viewer role |
+| Agent responses are empty | MCP servers not spawning | Run `npm run build` in `src/mcp-servers/`; check that `src/mcp.json` paths resolve to `.js` files |
+| "401 Unauthorized" on API calls | JWT validation failing | Verify `SKYNAV_AAD_CLIENT_ID` and `SKYNAV_AAD_TENANT_ID` match the Entra ID app |
+| CORS blocked | Production CORS is restricted | Add your domain to the allowlist in `Backend/src/index.ts` |
 | Webhook returns 401 | Wrong HMAC secret | Verify `SKYNAV_WEBHOOK_SECRET` matches Fabric Activator config |
-| OntologyGraph is slow | Too many entities | Expected — d3-force simulation runs 300 ticks, batched via `requestAnimationFrame` |
+| Ontology tab is empty | Fabric IQ API unreachable | Check `SKYNAV_ONTOLOGY_API_URL` and `SKYNAV_ONTOLOGY_NAME`; verify token has Fabric IQ read permission |
+| `ENOENT` on MCP server start | Wrong CWD for `mcp.json` paths | Run Backend from project root; agent uses `import.meta.url` for path resolution |
 
 ---
 
-## File Structure
+## 📝 License
 
-```
-src/
-├── .env.example                    # Environment variable template
-├── mcp.json                        # MCP server configuration
-├── AGENTS.md                       # Agent system instructions
-├── shared/
-│   ├── types.ts                    # Canonical BalloonTelemetry + all interfaces
-│   └── ttl-cache.ts                # Bounded TTL cache utility
-├── mcp-servers/
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── vitest.config.ts
-│   ├── skynav-data/                # 7 KQL tools + kql-executor + kql-sanitizer
-│   ├── skynav-ontology/            # 5 Fabric IQ tools + fabric-iq-client
-│   └── skynav-wind/                # 3 Open-Meteo wind tools
-└── Workload/
-    ├── Frontend/
-    │   ├── package.json
-    │   ├── vite.config.ts          # Dev on :60006, proxy /api → :5002
-    │   ├── tsconfig.json
-    │   └── src/
-    │       ├── App.tsx             # Main layout (map + agent + ontology tabs)
-    │       ├── components/         # FleetMap, BalloonIcon, Weather*, Ontology*, Agent*
-    │       ├── hooks/              # useTelemetry, useFleetState, useChatSuggestions, useFabricContext
-    │       └── lib/                # Shared utilities
-    ├── Backend/
-    │   ├── package.json
-    │   ├── tsconfig.json           # ESM (NodeNext)
-    │   └── src/
-    │       ├── index.ts            # Express server with auth middleware
-    │       ├── agents/             # copilot-sdk-agent.ts (AG-UI bridge)
-    │       ├── routes/             # copilotkit, telemetry, webhook, ontology
-    │       └── middleware/         # fabric-auth, webhook-auth, session-registry
-    └── Manifest/
-        ├── Product.json            # Workload metadata
-        └── *.xml                   # Item definitions
-```
+MIT License — See [LICENSE](../../LICENSE) file.
 
 ---
 
-## Next Steps
+## 📧 Contact
 
-- [ ] `npm install` in all 3 packages
-- [ ] `npm run build` — fix any compilation errors
-- [ ] `npm test` — run test suites, fix failures
-- [ ] Replace JWT decode in `fabric-auth.ts` with `jose` JWKS validation
-- [ ] Add E2E tests for the 4 demo scenarios
-- [ ] Configure CI/CD pipeline (GitHub Actions)
-- [ ] Deploy to Azure and register in Fabric Admin Portal
+- Author: [@fredgis](https://github.com/fredgis)
+- Issues: [GitHub Issues](https://github.com/fredgis/SkyNav/issues)
