@@ -623,9 +623,9 @@ SkyNav/
 └── specs/
     └── 006-skynav-agent/
         ├── README.md                        # This file
-        ├── plan.md                          # Development plan (7 phases)
+        ├── plan.md                          # Development plan (8 phases)
         ├── architecture.md                  # Architecture with 7 Mermaid diagrams
-        ├── code-review.md                   # Adversarial review results (22 fixes)
+        ├── code-review.md                   # Adversarial review results (22+12 fixes)
         ├── stats.md                         # Project statistics
         └── contracts/                       # Interface contracts (5 files)
 ```
@@ -637,10 +637,17 @@ SkyNav/
 | Priority | Area | Status | Detail |
 |----------|------|--------|--------|
 | ~~🔴 Critical~~ | **JWT Validation** | ✅ Implemented | `jose` JWKS validation against Entra ID, RS256 signature + issuer + audience |
+| ~~🔴 Critical~~ | **NODE_ENV Strict** | ✅ Implemented | Auth bypass only in explicit `development` mode — default-deny in unknown environments |
 | ~~🟠 High~~ | **Rate Limiting** | ✅ Implemented | `express-rate-limit` on `/api/copilotkit` (10/min) + `/api/webhook` (30/min) |
+| ~~🟠 High~~ | **Audience Guard** | ✅ Implemented | `SKYNAV_AAD_CLIENT_ID` null check before `jwtVerify` — prevents any-tenant JWT acceptance |
 | ~~🟡 Medium~~ | **Health Check** | ✅ Implemented | Deep `/health` checks KQL, Fabric IQ, MCP config, env vars — returns 200/503 |
-| ~~🟡 Medium~~ | **Ontology Auth** | ✅ Implemented | `fabricAuthMiddleware` added to `/api/ontology` route |
+| ~~🟡 Medium~~ | **Ontology Auth** | ✅ Implemented | `fabricAuthMiddleware` added to `/api/ontology` route (no longer duplicated) |
 | ~~🟡 Medium~~ | **No Client Secrets** | ✅ Implemented | JWT via JWKS public keys, KQL via Managed Identity — `SKYNAV_AAD_CLIENT_SECRET` removed |
+| ~~🟡 Medium~~ | **Trust Proxy** | ✅ Implemented | `app.set("trust proxy", 1)` — rate limiter uses real client IP behind Azure App Service |
+| ~~🟡 Medium~~ | **Timing-Safe Secret** | ✅ Implemented | `crypto.timingSafeEqual` for webhook HMAC — prevents timing side-channel |
+| ~~🟡 Medium~~ | **Webhook Validation** | ✅ Implemented | Zod schema validates Activator payload — prevents log injection and type confusion |
+| ~~🟡 Medium~~ | **Error Sanitization** | ✅ Implemented | Upstream Fabric IQ error bodies never forwarded to clients in production |
+| ~~🟡 Medium~~ | **Env Consolidation** | ✅ Implemented | `REQUIRED_ENV_KEYS` exported from `types/index.ts` — single source of truth |
 | 🟡 Medium | **Monitoring** | ⏳ Pending | Add Application Insights SDK + Winston structured logging |
 | 🟢 Low | **CI/CD** | ⏳ Pending | Add GitHub Actions: build → test → lint → package |
 | 🟢 Low | **E2E Tests** | ⏳ Pending | Add Playwright E2E tests for the 4 demo scenarios |

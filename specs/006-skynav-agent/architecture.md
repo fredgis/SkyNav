@@ -20,6 +20,12 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity — zero secrets for auth |
 | **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (10/min) and `/api/webhook` (30/min) |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
+| **NODE_ENV strict** | `=== "development"` for auth bypass (not `!== "production"`) — default-deny in unknown environments |
+| **Timing-safe webhook** | `crypto.timingSafeEqual` for HMAC secret comparison — prevents timing side-channel |
+| **Centralized env keys** | `REQUIRED_ENV_KEYS` exported from `types/index.ts` — single source of truth for health check and config validation |
+| **Zod webhook validation** | `ActivatorPayloadSchema` validates webhook body with Zod — prevents log injection and type confusion |
+| **Error sanitization** | Upstream Fabric IQ error bodies never forwarded to clients in production — prevents internal detail leakage |
+| **Trust proxy** | `app.set("trust proxy", 1)` — rate limiting uses real client IP behind Azure App Service |
 
 ### Color Legend (all diagrams)
 

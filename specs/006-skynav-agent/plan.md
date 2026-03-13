@@ -593,6 +593,25 @@ See `code-review.md` for full adversarial analysis and resolution details.
 | `H3` | **Deep health check** — `/health` checks KQL, Fabric IQ, MCP config, env vars. Returns structured JSON with per-component status. | `routes/health.ts`, `index.ts` |
 | `H4` | **Auth on ontology** — Added `fabricAuthMiddleware` to `/api/ontology` (was unprotected) | `index.ts` |
 
+### Phase 8 — Deep Review Fixes (12 fixes) ✅ COMPLETED
+
+3-agent adversarial deep review (Advocate / Skeptic / Architect) found 12 issues. All fixed in single commit.
+
+| ID | Priority | Fix | Files |
+|----|----------|-----|-------|
+| `DR1` | Critical | **NODE_ENV bypass** — Changed `!== "production"` to `=== "development"` | `fabric-auth.ts` |
+| `DR2` | High | **Audience guard** — Added `SKYNAV_AAD_CLIENT_ID` null check before `jwtVerify` | `fabric-auth.ts`, `fabric-auth.test.ts` |
+| `DR3` | Medium | **Double auth removed** — Removed duplicate `fabricAuthMiddleware` from ontology.ts | `ontology.ts` |
+| `DR4` | Medium | **Trust proxy** — Added `app.set("trust proxy", 1)` for Azure App Service | `index.ts` |
+| `DR5` | Medium | **Timing-safe** — Replaced `!==` with `crypto.timingSafeEqual` | `webhook-auth.ts` |
+| `DR6` | Medium | **Env consolidation** — Exported `REQUIRED_ENV_KEYS` from `types/index.ts` | `types/index.ts`, `health.ts` |
+| `DR7` | Medium | **Health tests** — 913-line test suite for health check route | `health.test.ts` |
+| `DR8` | Medium | **Webhook validation** — Added Zod schema for Activator payload | `webhook.ts` |
+| `DR9` | Low | **Error sanitization** — Never forward raw Fabric IQ error bodies | `ontology.ts` |
+| `DR10` | Low | **Health leaks** — Sanitize paths/env names in production | `health.ts` |
+| `DR11` | Low | **Version** — Read from `package.json` instead of hardcoded `"0.1.0"` | `health.ts` |
+| `DR12` | Low | **JWKS doc** — Process restart needed after tenant change | `fabric-auth.ts` |
+
 ---
 
 ## Phase Dependencies
@@ -606,6 +625,7 @@ Phase 0 (Scaffolding) ──▶ Phase 1a (Map & UI)    ──┐
 Phase 5 (Specs & Docs) runs in parallel throughout
 Phase 6 (Optimization) runs after adversarial code review ✅ DONE
 Phase 7 (Hardening) runs after optimization ✅ DONE
+Phase 8 (Deep Review) runs after hardening ✅ DONE
 Quality Gates (review + tests + icons) run on EVERY task completion
 ```
 
@@ -613,6 +633,7 @@ Quality Gates (review + tests + icons) run on EVERY task completion
 - Phase 4 requires convergence of all previous phases
 - Phase 5 runs continuously in parallel
 - Phase 6 (22 optimization fixes) completed after 3-agent adversarial review
+- Phase 8 (12 deep review fixes) completed after 3-agent adversarial deep review
 - **Code review gate** runs after each task — blocks `done` status on failure
 - **Regression tests** accumulate with each task — CI runs full suite on every change
 

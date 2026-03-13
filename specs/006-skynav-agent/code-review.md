@@ -15,6 +15,14 @@ The codebase demonstrates **strong architectural vision** — a well-decomposed 
 > 4 parallel agents executed the optimization plan in a single pass.
 > Commit: `26 files changed, 762 insertions(+), 431 deletions(-)`
 
+### Post-Hardening Deep Review (Phase 8)
+
+A second 3-agent adversarial deep review was run after production hardening (jose JWKS, rate limiting). Found **12 additional issues** (1 Critical, 1 High, 6 Medium, 4 Low) — all resolved in commit `4ab98c2`:
+- **Critical**: NODE_ENV bypass (`!== "production"` → `=== "development"`)
+- **High**: Audience claim skipped when `SKYNAV_AAD_CLIENT_ID` unset
+- **Medium**: Double middleware, missing trust proxy, timing-unsafe webhook, env fragmentation, missing health tests, webhook validation
+- **Low**: Error sanitization, health leaks, hardcoded version, JWKS cache docs
+
 ---
 
 ## Findings by Priority

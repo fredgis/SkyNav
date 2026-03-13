@@ -1,18 +1,18 @@
 # SkyNav Agent — Project Statistics
 
-> Branch `006-SkyNav-Agent` | 2026-03-13 | Total dev time: **~3h30m**
+> Branch `006-SkyNav-Agent` | 2026-03-13 | Total dev time: **~4h00m**
 
 ## Code
 
 | Layer | Files | Lines | % |
 |-------|-------|-------|---|
-| Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 40% |
-| Specs & Documentation | 17 | 3,666 | 29% |
-| MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 13% |
-| Backend (Express + AG-UI bridge) | 16 | 1,266 | 10% |
-| Other (Manifest, config) | 5 | 891 | 7% |
-| Shared (types.ts + ttl-cache.ts) | 2 | 208 | 1% |
-| **Total** | **128** | **12,687** | |
+| Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 36% |
+| Specs & Documentation | 17 | 3,666 | 26% |
+| MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 12% |
+| Backend (Express + AG-UI bridge) | 18 | 2,322 | 17% |
+| Other (Manifest, config) | 5 | 891 | 6% |
+| Shared (types.ts + ttl-cache.ts) | 2 | 218 | 1% |
+| **Total** | **153** | **~14,000** | |
 
 ## Agent Execution Log
 
@@ -26,8 +26,10 @@
 | **Architecture** | 41 min | 1 (orchestrator) | Opus 4.6 | 7 Mermaid diagrams + color harmonization |
 | **Adversarial Review** | 18 min | **3 parallel** | Haiku 4.5 | Advocate/Skeptic/Architect → 22 issues |
 | **Optimization** | **24 min** | **4 parallel** | Sonnet 4.5 | 22 fixes, 26 files, +762/-431 lines |
-| **Hardening** | ~5 min | **2 parallel** | Sonnet 4.5 + Sonnet 4.5 | jose JWKS, rate limit, health check |
-| **Doc Updates** | 31 min | 1 (orchestrator) | Opus 4.6 | README, architecture, plan, stats, code-review |
+| **Hardening** | ~5 min | **2 parallel** | Sonnet 4.5 | jose JWKS, rate limit, health check |
+| **Deep Review** | ~10 min | **3 parallel** | Haiku 4.5 | Advocate/Skeptic/Architect → 12 issues |
+| **Deep Review Fixes** | ~15 min | 1 orchestrator + 1 mcp | Opus 4.6 + Sonnet 4.5 | 12 fixes, 10 files, +1056/-43 lines |
+| **Doc Updates** | ~10 min | 1 (orchestrator) | Opus 4.6 | Sync all .md after deep review fixes |
 
 ### Phases 1-3 Agent Breakdown (6 parallel, 14 min)
 
@@ -44,12 +46,13 @@
 
 | Metric | Value |
 |--------|-------|
-| Commits | 20 |
-| Files | 128 |
-| Lines (git insertions) | ~15,500 |
-| Agent invocations | 17 |
+| Commits | 22 |
+| Files | 153 |
+| Lines (git insertions) | ~17,000 |
+| Agent invocations | 22 |
 | Max parallel agents | 6 |
 | Models | Opus 4.6 (orchestrator), Sonnet 4.5 (builders), Haiku 4.5 (reviewers) |
 | Optimization fixes | 22 |
 | Hardening fixes | 4 (jose JWKS, rate limit, deep health, ontology auth) |
-| Security layers | 6 (JWKS JWT, CORS, KQL sanitizer, webhook HMAC, rate limit, scoped dedup) |
+| Deep review fixes | 12 (NODE_ENV, audience, timing-safe, trust proxy, Zod webhook, etc.) |
+| Security layers | 8 (JWKS JWT, CORS, KQL sanitizer, webhook HMAC+timingSafe, rate limit, scoped dedup, Zod validation, error sanitization) |
