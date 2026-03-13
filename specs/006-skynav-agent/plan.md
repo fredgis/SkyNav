@@ -19,6 +19,45 @@ Build the **Microsoft Fabric "SkyNav Agent" workload** (feature 006) integrating
 
 ---
 
+## Quality Gates (Cross-Cutting)
+
+### Code Review on Every Task
+Every completed task triggers a **mandatory code review** before integration:
+- Automated: ESLint strict + TypeScript `strict: true` + `noUncheckedIndexedAccess` + zero `any`
+- Automated: Vitest test suite must pass with **≥80% coverage** threshold
+- Agent-assisted: `code-review` agent runs on every diff — only surfaces bugs, security issues, and logic errors (never style nits)
+- No task is marked `done` until review passes
+
+### Non-Regression Test Suite
+A comprehensive regression test suite protects against breaking changes on every update:
+
+| Layer | Framework | Strategy |
+|-------|-----------|----------|
+| **MCP Tools** | Vitest + MSW | Each tool tested in isolation with mocked HTTP. Input validation (Zod rejects bad input), success path, error path. Integration tests for multi-tool chains (Scenario 3 rerouting = 6 tools) |
+| **React Components** | React Testing Library | Render + user interaction tests. Query by role/label/text (never CSS class). Snapshot tests for visual regression on BalloonMarker, FlightPlanCard, OntologyGraph |
+| **AG-UI Bridge** | Vitest | Event translation correctness: Copilot SDK events → AG-UI SSE events. Mock Copilot SDK, assert event sequence |
+| **Backend Routes** | Supertest + Vitest | HTTP endpoint tests: /api/copilotkit SSE, /api/webhook/activator payload, /health |
+| **E2E Scenarios** | Playwright (stretch) | 4 demo scenarios as E2E: flight planning, monitoring, rerouting, historical analysis |
+
+Tests run on **every code change** — CI gate blocks merge on failure.
+
+### Custom Balloon Icons (Not Dots!)
+Balloons are represented with **rich custom SVG icons** — never plain dots or default markers:
+
+| Status | Icon | Visual |
+|--------|------|--------|
+| **Airborne** | Colorful hot-air balloon with basket, oriented by `heading_deg` | Vibrant multi-color envelope, visible basket, smooth CSS rotation, shadow on ground |
+| **Grounded** | Deflated/parked balloon | Gray/muted tones, no basket shadow, smaller scale |
+| **Alert** | Red warning balloon | Red-tinted envelope, CSS pulse animation, ⚠️ badge overlay, glow effect |
+| **Descending** | Balloon with descent indicator | Orange tint, downward arrow overlay, altitude label |
+
+- SVG inline via `L.divIcon` for crisp rendering at all zoom levels (no pixelation)
+- 32×32px base, scales with map zoom (24px at low zoom, 48px at high zoom)
+- Smooth CSS transitions for heading rotation and position updates
+- Hover: scale up 1.2× + tooltip with balloon name + altitude
+
+---
+
 ## All-MCP Architecture
 
 All agent tool calls go through MCP servers — zero custom tools in Copilot SDK.
@@ -387,8 +426,9 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | ID | Title | Description |
 |----|-------|-------------|
 | `map-component` | Leaflet/MapLibre map | FleetMap.tsx with OSM basemap centered on Loire Valley, adaptive zoom |
-| `balloon-markers` | Balloon markers | BalloonMarker.tsx: oriented icon (heading), color by flight phase, summary popup |
-| `animated-markers` | Animated markers | SVG rotation by heading, CSS pulse for alerts, shadow trail, smooth position transitions |
+| `balloon-markers` | Balloon markers | BalloonMarker.tsx: custom SVG hot-air balloon icons (see Quality Gates section). 4 states: airborne (colorful, heading-rotated), grounded (gray), alert (red pulse + ⚠️), descending (orange + ↓). L.divIcon with inline SVG, zoom-adaptive sizing |
+| `balloon-icons-svg` | Custom SVG balloon icons | Design 3 SVG balloon icon variants as React components. Crisp at all zoom levels, CSS transitions for rotation + scale. Hover: 1.2× scale + tooltip. Export as BalloonIcon.tsx |
+| `animated-markers` | Animated markers | CSS keyframes for heading rotation, alert pulse glow, smooth lat/lon interpolation (requestAnimationFrame), shadow trail on ground |
 | `balloon-detail` | Balloon detail panel | BalloonDetail.tsx: click marker → slide-in panel with all 14 fields |
 | `detail-tabs` | 4-tab detail panel | Tabs: Info (14 fields), History (altitude sparkline), Alerts (timeline), Weather (widget) |
 | `flight-path` | Trajectory trace | FlightPath.tsx: polyline colored by altitude, animated trail |
@@ -480,6 +520,14 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 | `agents-md` | AGENTS.md | SkyNav agent persona instructions |
 | `docs-architecture` | Architecture docs | docs/architecture.md + docs/deployment.md + docs/mcp-servers.md |
 
+### Cross-Cutting — Quality Gates (3)
+
+| ID | Title | Description |
+|----|-------|-------------|
+| `code-review-gate` | Code review gate | Every task: lint (ESLint strict) + type-check (tsc --noEmit) + test (Vitest ≥80% coverage) + code-review agent on diff. No task is `done` until gate passes |
+| `regression-test-suite` | Non-regression test suite | Vitest + RTL + MSW regression tests for every component and MCP tool. Snapshot tests for UI, integration tests for multi-tool chains, E2E tests for 4 demo scenarios. CI blocks merge on failure |
+| `balloon-icons-svg` | Custom SVG balloon icons | 4 icon variants (airborne/grounded/alert/descending) as inline SVG React components. L.divIcon, zoom-adaptive 24–48px, CSS transitions, hover tooltip. See Quality Gates section |
+
 ---
 
 ## Phase Dependencies
@@ -491,11 +539,14 @@ Phase 0 (Scaffolding) ──▶ Phase 1a (Map & UI)    ──┐
                        ──▶ Phase 2 (Agent & MCP)  ──┤
                        ──▶ Phase 3 (Fabric)       ──┘
 Phase 5 (Specs & Docs) runs in parallel throughout
+Quality Gates (review + tests + icons) run on EVERY task completion
 ```
 
 - Phases 1a, 1b, 1c, 2, and 3 can run **in parallel** after Phase 0
 - Phase 4 requires convergence of all previous phases
 - Phase 5 runs continuously in parallel
+- **Code review gate** runs after each task — blocks `done` status on failure
+- **Regression tests** accumulate with each task — CI runs full suite on every change
 
 ---
 
