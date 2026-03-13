@@ -218,6 +218,17 @@ Même pattern que `foot-agui-sample/src/lib/copilot-sdk-agent.ts` :
 | `theme-fabric` | Thème Fluent UI Fabric | Dark/light sync Fabric, tokens couleurs phases (vert/orange/rouge), CSS variables cohérentes |
 | `resizable-layout` | Layout redimensionnable | Split carte 70% + sidebar agent 30% avec drag handle, collapse fullscreen, responsive tablet |
 
+### Phase 1b — Couches Météo Temps Réel (style radar US)
+
+| ID | Titre | Description |
+|----|-------|-------------|
+| `weather-toolbar` | Toolbar couches météo | Groupe boutons toggle : 🌧️ Radar, 💨 Vent, 🌡️ Température, ☁️ Nuages. Icônes Fluent UI état actif/inactif |
+| `weather-radar-overlay` | Overlay radar précipitations | Couche tile RainViewer (radar pluie animé). Toggle on/off, opacité ajustable, animation loop 1h |
+| `wind-layer` | Couche vent animée (particules) | Visualisation style windy.com : particules animées direction + force. Palette couleur vitesse (vert < 10, jaune 10–20, rouge > 25 km/h) |
+| `temperature-heatmap` | Heatmap température | Overlay température en heatmap (bleu froid → rouge chaud). Données Open-Meteo interpolées Loire Valley |
+| `cloud-cover-overlay` | Overlay couverture nuageuse | Couche semi-transparente nébulosité. Gris gradué par %. Critique pour visibilité vol |
+| `weather-legend` | Légende météo dynamique | Panel légende contextuel adapté aux couches activées : échelle couleurs vent, temp, précipitations |
+
 ### Phase 2 — Agent IA (AG-UI + Copilot SDK)
 
 | ID | Titre | Description |
