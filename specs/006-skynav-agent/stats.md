@@ -7,13 +7,13 @@
 | Layer | Files | Lines | % |
 |-------|-------|-------|---|
 | Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 34% |
-| Specs & Documentation | 19 | 3,920 | 26% |
+| Specs & Documentation | 13 | 4,634 | 31% |
+| Backend (Express + AG-UI bridge) | 18 | 2,502 | 17% |
 | MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 11% |
-| Backend (Express + AG-UI bridge) | 18 | 2,322 | 16% |
-| Build & Deploy scripts | 1 | 636 | 4% |
-| Other (Manifest, config) | 5 | 891 | 6% |
-| Shared (types.ts + ttl-cache.ts) | 2 | 218 | 1% |
-| **Total** | **156** | **~15,000** | |
+| Build & Deploy scripts | 1 | 638 | 4% |
+| Shared (types.ts + ttl-cache.ts) | 2 | 208 | 1% |
+| Other (Manifest, config, .env.example) | 7 | 143 | 1% |
+| **Total** | **129** | **~14,800** | |
 
 ## Agent Execution Log
 
@@ -31,7 +31,8 @@
 | **Deep Review** | ~10 min | **3 parallel** | Haiku 4.5 | Advocate/Skeptic/Architect → 12 issues |
 | **Deep Review Fixes** | ~15 min | 1 orchestrator + 1 mcp | Opus 4.6 + Sonnet 4.5 | 12 fixes, 10 files, +1056/-43 lines |
 | **Doc Updates** | ~10 min | 1 (orchestrator) | Opus 4.6 | Sync all .md after deep review fixes |
-| **Deployment Automation** | ~30 min | 1 (orchestrator) | Opus 4.6 | deploy-skynav.ps1 (636 lines), deployment_via_pshell.md, dependency graph |
+| **Deployment Automation** | ~30 min | 1 (orchestrator) | Opus 4.6 | deploy-skynav.ps1 (638 lines), deployment_via_pshell.md, dependency graph |
+| **Polish & Assets** | ~20 min | 1 (orchestrator) | Opus 4.6 | balloon icon, .env.example, README fixes, -Only param, cleanup 3 files |
 
 ### Phases 1-3 Agent Breakdown (6 parallel, 14 min)
 
@@ -48,9 +49,9 @@
 
 | Metric | Value |
 |--------|-------|
-| Commits | 25 |
-| Files | 156 |
-| Lines (git insertions) | ~18,000 |
+| Commits | 41 |
+| Files | 129 |
+| Lines (git insertions) | ~14,800 |
 | Agent invocations | 23 |
 | Max parallel agents | 6 |
 | Models | Opus 4.6 (orchestrator), Sonnet 4.5 (builders), Haiku 4.5 (reviewers) |
