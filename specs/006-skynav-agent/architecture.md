@@ -29,15 +29,15 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 
 ### Color Legend (all diagrams)
 
-| Color | Hex | Meaning | Used for |
-|-------|-----|---------|----------|
-| 🟦 Dark blue | `#1565c0` | **Fabric / Data** | Fabric portal, Eventhouse, Admin |
-| 🟩 Green | `#2ea44f` | **Frontend** | React, Leaflet map, UI hooks |
-| 🟧 Orange | `#e36209` | **Backend** | Express, routes, CopilotSDKAgent |
-| 🟪 Purple | `#8957e5` | **MCP / AI** | 4 MCP servers, Copilot SDK |
-| 🟫 Indigo | `#6e5494` | **External APIs** | Open-Meteo, OSM, NOAA |
-| 🔴 Red | `#d73a49` | **Alerts** | Fabric Activator, alerts |
-| 🟢 Teal | `#0d9488` | **Shared packages** | types.ts, ttl-cache.ts |
+| Color | Hex | Meaning |
+|-------|-----|---------|
+| 🟦 Blue | `#1565c0` | Fabric / Data |
+| 🟩 Green | `#2ea44f` | Frontend |
+| 🟧 Orange | `#e36209` | Backend |
+| 🟪 Purple | `#8957e5` | MCP / AI |
+| 🟫 Indigo | `#6e5494` | External APIs |
+| 🔴 Red | `#d73a49` | Alerts |
+| 🟢 Teal | `#0d9488` | Shared packages |
 
 ---
 
@@ -45,22 +45,22 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 
 ```mermaid
 graph TB
-    subgraph Fabric["🟦 Microsoft Fabric Portal"]
+    subgraph Fabric[" Microsoft Fabric Portal "]
         FabricIframe["Fabric iframe"]
     end
 
-    subgraph Frontend["🟩 Frontend — skynav.fredgis.com"]
+    subgraph Frontend[" Frontend — skynav.fredgis.com "]
         UI["index.ui.tsx"]
         Worker["index.worker.ts"]
-        
-        subgraph ReactApp["React 18 + Fluent UI"]
+
+        subgraph ReactApp[" React 18 + Fluent UI "]
             App["App.tsx"]
             MapTab["🗺️ Map View"]
             OntoTab["🧠 Ontology View"]
             Sidebar["💬 AgentSidebar"]
         end
 
-        subgraph MapComponents["🎈 Map Components"]
+        subgraph MapComponents[" Map Components "]
             FleetMap["FleetMap.tsx<br/>(Leaflet + OSM)"]
             BalloonMarker["BalloonMarker.tsx<br/>(SVG icons × 4 states)"]
             FlightPath["FlightPath.tsx"]
@@ -68,56 +68,56 @@ graph TB
             LandingSite["LandingSiteMarker.tsx"]
         end
 
-        subgraph WeatherLayers["🌦️ Weather Overlays"]
+        subgraph WeatherLayers[" Weather Overlays "]
             WindLayer["WindLayer.tsx<br/>(Canvas 2000 particles)"]
             Radar["RadarOverlay.tsx<br/>(RainViewer tiles)"]
             TempHeat["TemperatureHeatmap.tsx"]
             Clouds["CloudCoverOverlay.tsx"]
         end
 
-        subgraph OntologyComponents["🧬 Ontology Viewer"]
+        subgraph OntologyComponents[" Ontology Viewer "]
             OntologyGraph["OntologyGraph.tsx<br/>(d3-force SVG)"]
             OntologyDetail["OntologyDetail.tsx"]
             OntologySearch["OntologySearch.tsx"]
         end
 
-        subgraph AgentUI["🤖 Agent Integration"]
+        subgraph AgentUI[" Agent Integration "]
             GenerativeUI["GenerativeUI.tsx<br/>(4 card types)"]
             FleetState["useFleetState.ts<br/>(useCoAgent)"]
             ChatSuggestions["useChatSuggestions.ts"]
         end
     end
 
-    subgraph SharedPkg["📦 src/shared"]
+    subgraph SharedPkg[" Shared "]
         SharedTypes["types.ts<br/>(BalloonTelemetry, SkyNavAgentState)"]
         TTLCache["ttl-cache.ts<br/>(bounded cache utility)"]
     end
 
-    subgraph Backend["🟧 Backend — :5002"]
+    subgraph Backend[" Backend — :5002 "]
         Express["Express"]
-        
-        subgraph Routes["Routes"]
+
+        subgraph Routes[" Routes "]
             CopilotKit["/api/copilotkit<br/>(SSE stream)"]
             Telemetry["/api/telemetry"]
             Webhook["/api/webhook/activator"]
             OntologyProxy["/api/ontology"]
             Health["/health"]
         end
-        
-        FabricAuth["🔐 fabric-auth.ts<br/>(jose JWKS validation)"]
-        WebhookAuth["🔑 webhook-auth.ts<br/>(HMAC secret)"]
-        SessionRegistry["📡 session-registry.ts<br/>(SSE broadcast)"]
-        CopilotSDKAgent["🤖 copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
+
+        FabricAuth["fabric-auth.ts<br/>(jose JWKS)"]
+        WebhookAuth["webhook-auth.ts<br/>(HMAC)"]
+        SessionRegistry["session-registry.ts<br/>(SSE broadcast)"]
+        CopilotSDKAgent["copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
     end
 
-    subgraph MCP["🟪 MCP Servers (stdio)"]
+    subgraph MCP[" MCP Servers — stdio "]
         DataMCP["skynav-data-mcp<br/>7 tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 tools"]
         WindMCP["skynav-wind-mcp<br/>3 tools"]
         MeteoMCP["open-meteo-mcp<br/>5 tools"]
     end
 
-    subgraph External["🟫 External Data Sources"]
+    subgraph External[" External Data Sources "]
         Eventhouse[("KQL Eventhouse<br/>balloon_telemetry")]
         FabricIQ[("Fabric IQ API<br/>6 entity ontology")]
         OpenMeteo["Open-Meteo API"]
@@ -127,7 +127,7 @@ graph TB
         NOTAM["SIA/ICAO NOTAMs"]
     end
 
-    subgraph Activator["🔔 Fabric Activator"]
+    subgraph Activator[" Fabric Activator "]
         Rules["Alert Rules<br/>(wind > 25 km/h, propane < 20%)"]
     end
 
@@ -135,53 +135,33 @@ graph TB
     UI --> ReactApp
     Worker -.->|Fabric SDK| FabricIframe
 
-    App --> MapTab
-    App --> OntoTab
-    App --> Sidebar
+    App --> MapTab & OntoTab & Sidebar
 
     MapTab --> FleetMap
-    FleetMap --> BalloonMarker
-    FleetMap --> FlightPath
-    FleetMap --> FlightProjection
-    FleetMap --> LandingSite
-    FleetMap --> WindLayer
-    FleetMap --> Radar
-    FleetMap --> TempHeat
-    FleetMap --> Clouds
+    FleetMap --> BalloonMarker & FlightPath & FlightProjection & LandingSite
+    FleetMap --> WindLayer & Radar & TempHeat & Clouds
 
     OntoTab --> OntologyGraph
-    OntologyGraph --> OntologyDetail
-    OntologyGraph --> OntologySearch
+    OntologyGraph --> OntologyDetail & OntologySearch
 
-    Sidebar --> GenerativeUI
-    Sidebar --> FleetState
-    Sidebar --> ChatSuggestions
+    Sidebar --> GenerativeUI & FleetState & ChatSuggestions
 
     Sidebar -->|AG-UI SSE| CopilotKit
     CopilotKit --> CopilotSDKAgent
-    CopilotSDKAgent -->|stdio| DataMCP
-    CopilotSDKAgent -->|stdio| OntologyMCP
-    CopilotSDKAgent -->|stdio| WindMCP
-    CopilotSDKAgent -->|stdio| MeteoMCP
+    CopilotSDKAgent -->|stdio| DataMCP & OntologyMCP & WindMCP & MeteoMCP
 
-    FabricAuth --> CopilotKit
-    FabricAuth --> Telemetry
-    FabricAuth --> OntologyProxy
+    FabricAuth --> CopilotKit & Telemetry & OntologyProxy
     WebhookAuth --> Webhook
-    SessionRegistry --> CopilotKit
-    SessionRegistry --> Webhook
+    SessionRegistry --> CopilotKit & Webhook
 
-    SharedTypes -.->|imports| FleetState
-    SharedTypes -.->|imports| DataMCP
+    SharedTypes -.->|imports| FleetState & DataMCP
     TTLCache -.->|imports| OntologyMCP
 
     DataMCP -->|KQL| Eventhouse
     DataMCP -->|HTTP| NOTAM
     OntologyMCP -->|REST| FabricIQ
     WindMCP -->|HTTP| OpenMeteo
-    MeteoMCP -->|HTTP| OpenMeteo
-    MeteoMCP -->|HTTP| Nominatim
-    MeteoMCP -->|HTTP| SunriseSunset
+    MeteoMCP -->|HTTP| OpenMeteo & Nominatim & SunriseSunset
     Radar -->|tiles| RainViewer
 
     OntologyProxy -->|REST| FabricIQ
@@ -189,27 +169,66 @@ graph TB
 
     Rules -->|POST webhook| Webhook
 
-    style Fabric fill:#1565c0,stroke:#0d47a1,color:#fff
-    style Frontend fill:#2ea44f,stroke:#238636,color:#fff
-    style Backend fill:#e36209,stroke:#c24e00,color:#fff
-    style MCP fill:#8957e5,stroke:#6e40c9,color:#fff
-    style External fill:#6e5494,stroke:#553c7b,color:#fff
-    style Activator fill:#d73a49,stroke:#b31d28,color:#fff
-    style SharedPkg fill:#0d9488,stroke:#0f766e,color:#fff
+    %% Subgraphs — transparent containers
+    style Fabric fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style Frontend fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
+    style ReactApp fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style MapComponents fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style WeatherLayers fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style OntologyComponents fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style AgentUI fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style Backend fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+    style Routes fill:transparent,stroke:#e36209,stroke-dasharray:4,color:#555
+    style MCP fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+    style External fill:transparent,stroke:#6e5494,stroke-width:2px,color:#6e5494
+    style Activator fill:transparent,stroke:#d73a49,stroke-width:2px,color:#d73a49
+    style SharedPkg fill:transparent,stroke:#0d9488,stroke-width:2px,color:#0d9488
 
-    style ReactApp fill:#2ea44f22,stroke:#2ea44f
-    style MapComponents fill:#2ea44f22,stroke:#10b981
-    style WeatherLayers fill:#2ea44f22,stroke:#f59e0b
-    style OntologyComponents fill:#2ea44f22,stroke:#8b5cf6
-    style AgentUI fill:#2ea44f22,stroke:#ec4899
-
-    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
-    style FabricIQ fill:#1565c0,stroke:#0d47a1,color:#fff
+    %% Nodes — bold colored rectangles
+    style FabricIframe fill:#1565c0,stroke:#0d47a1,color:#fff
+    style UI fill:#2ea44f,stroke:#238636,color:#fff
+    style Worker fill:#2ea44f,stroke:#238636,color:#fff
+    style App fill:#2ea44f,stroke:#238636,color:#fff
+    style MapTab fill:#2ea44f,stroke:#238636,color:#fff
+    style OntoTab fill:#2ea44f,stroke:#238636,color:#fff
+    style Sidebar fill:#2ea44f,stroke:#238636,color:#fff
+    style FleetMap fill:#2ea44f,stroke:#238636,color:#fff
+    style BalloonMarker fill:#2ea44f,stroke:#238636,color:#fff
+    style FlightPath fill:#2ea44f,stroke:#238636,color:#fff
+    style FlightProjection fill:#2ea44f,stroke:#238636,color:#fff
+    style LandingSite fill:#2ea44f,stroke:#238636,color:#fff
+    style WindLayer fill:#2ea44f,stroke:#238636,color:#fff
+    style Radar fill:#2ea44f,stroke:#238636,color:#fff
+    style TempHeat fill:#2ea44f,stroke:#238636,color:#fff
+    style Clouds fill:#2ea44f,stroke:#238636,color:#fff
+    style OntologyGraph fill:#2ea44f,stroke:#238636,color:#fff
+    style OntologyDetail fill:#2ea44f,stroke:#238636,color:#fff
+    style OntologySearch fill:#2ea44f,stroke:#238636,color:#fff
+    style GenerativeUI fill:#2ea44f,stroke:#238636,color:#fff
+    style FleetState fill:#2ea44f,stroke:#238636,color:#fff
+    style ChatSuggestions fill:#2ea44f,stroke:#238636,color:#fff
+    style Express fill:#e36209,stroke:#c24e00,color:#fff
+    style CopilotKit fill:#e36209,stroke:#c24e00,color:#fff
+    style Telemetry fill:#e36209,stroke:#c24e00,color:#fff
+    style Webhook fill:#d73a49,stroke:#b31d28,color:#fff
+    style OntologyProxy fill:#e36209,stroke:#c24e00,color:#fff
+    style Health fill:#e36209,stroke:#c24e00,color:#fff
+    style FabricAuth fill:#e36209,stroke:#c24e00,color:#fff
+    style WebhookAuth fill:#d73a49,stroke:#b31d28,color:#fff
+    style SessionRegistry fill:#e36209,stroke:#c24e00,color:#fff
+    style CopilotSDKAgent fill:#8957e5,stroke:#6e40c9,color:#fff
     style DataMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style OntologyMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style MeteoMCP fill:#8957e5,stroke:#6e40c9,color:#fff
-    style CopilotSDKAgent fill:#e36209,stroke:#c24e00,color:#fff
+    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
+    style FabricIQ fill:#1565c0,stroke:#0d47a1,color:#fff
+    style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
+    style RainViewer fill:#6e5494,stroke:#553c7b,color:#fff
+    style Nominatim fill:#6e5494,stroke:#553c7b,color:#fff
+    style SunriseSunset fill:#6e5494,stroke:#553c7b,color:#fff
+    style NOTAM fill:#6e5494,stroke:#553c7b,color:#fff
+    style Rules fill:#d73a49,stroke:#b31d28,color:#fff
     style SharedTypes fill:#0d9488,stroke:#0f766e,color:#fff
     style TTLCache fill:#0d9488,stroke:#0f766e,color:#fff
 ```
@@ -221,14 +240,14 @@ graph TB
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(30,136,229) User Interface
+    box rgb(46,164,79) User Interface
         participant User
         participant React as React Frontend
     end
-    box rgb(230,126,34) Backend
+    box rgb(227,98,9) Backend
         participant Backend as Express Backend
     end
-    box rgb(142,68,173) AI Layer
+    box rgb(137,87,229) AI Layer
         participant Agent as Copilot SDK Agent
         participant MCP as MCP Servers
     end
@@ -280,17 +299,17 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(211,47,47) Alert Source
-        participant Activator as 🔔 Fabric Activator
+    box rgb(215,58,73) Alert Source
+        participant Activator as Fabric Activator
     end
-    box rgb(230,126,34) Backend
+    box rgb(227,98,9) Backend
         participant Backend as Express Backend
     end
-    box rgb(142,68,173) AI Layer
+    box rgb(137,87,229) AI Layer
         participant Agent as Copilot SDK Agent
         participant MCP as MCP Servers
     end
-    box rgb(30,136,229) User Interface
+    box rgb(46,164,79) User Interface
         participant React as React Frontend
     end
 
@@ -323,7 +342,7 @@ sequenceDiagram
 
 ```mermaid
 graph LR
-    subgraph skynav-data["🗄️ skynav-data-mcp — 7 tools"]
+    subgraph skynav_data[" skynav-data-mcp — 7 tools "]
         D1["get_fleet_status"]
         D2["get_balloon_detail"]
         D3["get_flight_history"]
@@ -333,7 +352,7 @@ graph LR
         D7["get_notams"]
     end
 
-    subgraph skynav-ontology["🧬 skynav-ontology-mcp — 5 tools"]
+    subgraph skynav_ontology[" skynav-ontology-mcp — 5 tools "]
         O1["get_entities"]
         O2["get_entity_detail"]
         O3["get_relationships"]
@@ -341,13 +360,13 @@ graph LR
         O5["check_restricted_zones"]
     end
 
-    subgraph skynav-wind["💨 skynav-wind-mcp — 3 tools"]
+    subgraph skynav_wind[" skynav-wind-mcp — 3 tools "]
         W1["get_wind_grid"]
         W2["get_wind_at_altitude"]
         W3["get_wind_forecast"]
     end
 
-    subgraph open-meteo["🌤️ open-meteo-mcp — 5 tools"]
+    subgraph open_meteo[" open-meteo-mcp — 5 tools "]
         M1["get_weather"]
         M2["get_forecast"]
         M3["get_air_quality"]
@@ -355,12 +374,12 @@ graph LR
         M5["get_sunrise_sunset"]
     end
 
-    KQL[("🔵 KQL Eventhouse")]
-    IQ[("🟣 Fabric IQ")]
-    OM["🟢 Open-Meteo API"]
-    NOM["📍 Nominatim"]
-    SS["🌅 sunrise-sunset.org"]
-    NT["✈️ SIA/ICAO"]
+    KQL[("KQL Eventhouse")]
+    IQ[("Fabric IQ")]
+    OM["Open-Meteo API"]
+    NOM["Nominatim"]
+    SS["sunrise-sunset.org"]
+    NT["SIA/ICAO"]
 
     D1 & D2 & D3 & D4 & D5 & D6 --> KQL
     D7 --> NT
@@ -370,13 +389,41 @@ graph LR
     M4 --> NOM
     M5 --> SS
 
-    style skynav-data fill:#dbeafe,stroke:#1565c0,color:#0d47a1
-    style skynav-ontology fill:#ede9fe,stroke:#8957e5,color:#3b1f7e
-    style skynav-wind fill:#d1fae5,stroke:#2ea44f,color:#064e3b
-    style open-meteo fill:#fef3c7,stroke:#e36209,color:#78350f
+    %% Subgraphs — transparent
+    style skynav_data fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style skynav_ontology fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+    style skynav_wind fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
+    style open_meteo fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+
+    %% Tool nodes
+    style D1 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D2 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D3 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D4 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D5 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D6 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style D7 fill:#1565c0,stroke:#0d47a1,color:#fff
+    style O1 fill:#8957e5,stroke:#6e40c9,color:#fff
+    style O2 fill:#8957e5,stroke:#6e40c9,color:#fff
+    style O3 fill:#8957e5,stroke:#6e40c9,color:#fff
+    style O4 fill:#8957e5,stroke:#6e40c9,color:#fff
+    style O5 fill:#8957e5,stroke:#6e40c9,color:#fff
+    style W1 fill:#2ea44f,stroke:#238636,color:#fff
+    style W2 fill:#2ea44f,stroke:#238636,color:#fff
+    style W3 fill:#2ea44f,stroke:#238636,color:#fff
+    style M1 fill:#e36209,stroke:#c24e00,color:#fff
+    style M2 fill:#e36209,stroke:#c24e00,color:#fff
+    style M3 fill:#e36209,stroke:#c24e00,color:#fff
+    style M4 fill:#e36209,stroke:#c24e00,color:#fff
+    style M5 fill:#e36209,stroke:#c24e00,color:#fff
+
+    %% External nodes
     style KQL fill:#1565c0,stroke:#0d47a1,color:#fff
     style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
-    style OM fill:#2ea44f,stroke:#238636,color:#fff
+    style OM fill:#6e5494,stroke:#553c7b,color:#fff
+    style NOM fill:#6e5494,stroke:#553c7b,color:#fff
+    style SS fill:#6e5494,stroke:#553c7b,color:#fff
+    style NT fill:#6e5494,stroke:#553c7b,color:#fff
 ```
 
 ---
@@ -385,24 +432,24 @@ graph LR
 
 ```mermaid
 graph TB
-    subgraph Azure["☁️ Azure"]
-        SWA["🌐 Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
-        AppSvc["⚙️ Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend + 3 MCP servers)"]
+    subgraph Azure[" Azure "]
+        SWA["Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
+        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend + 3 MCP servers)"]
     end
 
-    subgraph Fabric["🟦 Microsoft Fabric"]
-        Portal["📊 Fabric Portal"]
-        EH[("🗄️ Eventhouse<br/>skynav_telemetry")]
-        IQ[("🧬 Fabric IQ<br/>SkyNav_Fleet_Ontology")]
-        Act["🔔 Activator<br/>(alert rules)"]
-        Admin["🔧 Admin Portal<br/>(NuGet upload)"]
+    subgraph Fabric[" Microsoft Fabric "]
+        Portal["Fabric Portal"]
+        EH[("Eventhouse<br/>skynav_telemetry")]
+        IQ[("Fabric IQ<br/>SkyNav_Fleet_Ontology")]
+        Act["Activator<br/>(alert rules)"]
+        Admin["Admin Portal<br/>(NuGet upload)"]
     end
 
-    subgraph EntraID["🔐 Entra ID"]
-        AAD["🪪 AAD App Registration<br/>SKYNAV_AAD_CLIENT_ID"]
+    subgraph EntraID[" Entra ID "]
+        AAD["AAD App Registration<br/>SKYNAV_AAD_CLIENT_ID"]
     end
 
-    NuGet["📦 Org.SkyNavAgent.nupkg"]
+    NuGet["Org.SkyNavAgent.nupkg"]
 
     Portal -->|iframe| SWA
     SWA -->|/api/*| AppSvc
@@ -413,15 +460,18 @@ graph TB
     AAD -->|auth| SWA
     AAD -->|auth| AppSvc
 
-    style Azure fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    style Fabric fill:#1565c0,stroke:#0d47a1,color:#fff
-    style EntraID fill:#2ea44f22,stroke:#2ea44f,color:#1b5e20
+    %% Subgraphs — transparent
+    style Azure fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+    style Fabric fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style EntraID fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
+
+    %% Nodes — bold fills
     style SWA fill:#2ea44f,stroke:#238636,color:#fff
     style AppSvc fill:#e36209,stroke:#c24e00,color:#fff
+    style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
     style EH fill:#1565c0,stroke:#0d47a1,color:#fff
     style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
     style Act fill:#d73a49,stroke:#b31d28,color:#fff
-    style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
     style Admin fill:#1565c0,stroke:#0d47a1,color:#fff
     style AAD fill:#2ea44f,stroke:#238636,color:#fff
     style NuGet fill:#e36209,stroke:#c24e00,color:#fff
