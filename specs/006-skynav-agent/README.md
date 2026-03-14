@@ -33,7 +33,29 @@ All AI agent tool calls are routed through **4 MCP servers** (20 tools). The Cop
 
 ---
 
-## 📦 Part 1: Installation
+## 🚀 Deployment Options
+
+| Mode | Description | Documentation |
+|------|-------------|---------------|
+| **🤖 Automatisé** | Script PowerShell — déploiement complet en une commande | [`deployment_via_pshell.md`](./deployment_via_pshell.md) |
+| **🎯 Ciblé** | Redéployer un seul composant (frontend, backend, nuget) | `.\build\scripts\deploy-skynav.ps1 -Only frontend` |
+| **📝 Manuel** | Étape par étape — contrôle total | [Part 1: Installation](#-part-1-installation) ci-dessous |
+
+```powershell
+# Déploiement complet automatisé (première fois)
+.\build\scripts\deploy-skynav.ps1 `
+    -EventhouseClusterUrl "https://your-cluster.westeurope.kusto.data.microsoft.com" `
+    -OntologyApiUrl "https://api.fabric.microsoft.com/v1/workspaces/YOUR-WORKSPACE-ID/iq"
+
+# Redéploiement ciblé (après un changement)
+.\build\scripts\deploy-skynav.ps1 -Only frontend   # UI uniquement
+.\build\scripts\deploy-skynav.ps1 -Only backend    # API + MCP servers
+.\build\scripts\deploy-skynav.ps1 -Only nuget      # Package Fabric
+```
+
+---
+
+## 📦 Part 1: Installation (Manuel)
 
 ### Prerequisites
 
