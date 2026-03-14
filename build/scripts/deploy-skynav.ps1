@@ -60,13 +60,28 @@
 .PARAMETER NuGetVersion
     Version du package NuGet à générer
 
+.PARAMETER Only
+    Mode redéploiement ciblé. Exécute uniquement le build + deploy du composant choisi.
+    Valeurs : "frontend", "backend", "nuget", "all" (défaut).
+    Nécessite que l'infra Azure existe déjà (déploiement initial fait).
+
 .EXAMPLE
     .\deploy-skynav.ps1 `
         -EventhouseClusterUrl "https://mycluster.westeurope.kusto.data.microsoft.com" `
-        -EventhouseDatabase "skynav_telemetry" `
         -OntologyApiUrl "https://api.fabric.microsoft.com/v1/workspaces/abc-123/iq" `
-        -OntologyName "SkyNav_Fleet_Ontology" `
         -RepoRoot "C:\repos\SkyNav"
+
+.EXAMPLE
+    # Redéployer uniquement le frontend après un changement UI
+    .\deploy-skynav.ps1 -Only frontend
+
+.EXAMPLE
+    # Redéployer uniquement le backend + MCP servers
+    .\deploy-skynav.ps1 -Only backend
+
+.EXAMPLE
+    # Regénérer uniquement le package NuGet
+    .\deploy-skynav.ps1 -Only nuget
 
 .NOTES
     Auteur  : fredgis + Copilot
@@ -87,17 +102,18 @@ param(
     [string]$CustomDomain         = "skynav.fredgis.com",
     [string]$EntraAppName         = "SkyNav Fleet Manager",
 
-    [Parameter(Mandatory)]
-    [string]$EventhouseClusterUrl,
+    [string]$EventhouseClusterUrl = "",
 
     [string]$EventhouseDatabase   = "skynav_telemetry",
 
-    [Parameter(Mandatory)]
-    [string]$OntologyApiUrl,
+    [string]$OntologyApiUrl       = "",
 
     [string]$OntologyName         = "SkyNav_Fleet_Ontology",
     [string]$RepoRoot             = (Split-Path $PSScriptRoot -Parent | Split-Path -Parent),
-    [string]$NuGetVersion         = "1.0.0"
+    [string]$NuGetVersion         = "1.0.0",
+
+    [ValidateSet("all", "frontend", "backend", "nuget")]
+    [string]$Only                 = "all"
 )
 
 Set-StrictMode -Version Latest
@@ -125,6 +141,29 @@ function Assert-ExitCode {
     if ($LASTEXITCODE -ne 0) {
         Write-Err "$Context (exit code $LASTEXITCODE)"
         exit 1
+    }
+}
+
+# ═══════════════════════════════════════════════════════════════
+# MODE ROUTING — Déploiement complet vs ciblé
+# ═══════════════════════════════════════════════════════════════
+$FullDeploy = ($Only -eq "all")
+
+if (-not $FullDeploy) {
+    Write-Host ""
+    Write-Host "  ┌──────────────────────────────────────────────┐" -ForegroundColor Magenta
+    Write-Host "  │  MODE REDÉPLOIEMENT CIBLÉ : $($Only.ToUpper().PadRight(17))│" -ForegroundColor Magenta
+    Write-Host "  │  L'infra Azure doit déjà exister.            │" -ForegroundColor Magenta
+    Write-Host "  └──────────────────────────────────────────────┘" -ForegroundColor Magenta
+}
+
+# Valider les paramètres Fabric uniquement en déploiement complet
+if ($FullDeploy) {
+    if ([string]::IsNullOrWhiteSpace($EventhouseClusterUrl)) {
+        Write-Err "-EventhouseClusterUrl est requis pour un déploiement complet"; exit 1
+    }
+    if ([string]::IsNullOrWhiteSpace($OntologyApiUrl)) {
+        Write-Err "-OntologyApiUrl est requis pour un déploiement complet"; exit 1
     }
 }
 
@@ -173,8 +212,9 @@ Write-Ok "Tenant      : $TENANT_ID"
 Write-Ok "Subscription: $SUBSCRIPTION_ID ($($account.name))"
 
 # ═══════════════════════════════════════════════════════════════
-# PHASE 2 — ENTRA ID APP REGISTRATION
+# PHASE 2 — ENTRA ID APP REGISTRATION (full deploy only)
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy) {
 Write-Phase "2" "Entra ID App Registration"
 
 # 2.1 — Créer ou récupérer l'app
@@ -252,9 +292,12 @@ Write-Host "  │  AAD_CLIENT_ID = $AAD_CLIENT_ID" -ForegroundColor Magenta
 Write-Host "  │  TENANT_ID     = $TENANT_ID" -ForegroundColor Magenta
 Write-Host "  └─────────────────────────────────────────────────────────┘" -ForegroundColor Magenta
 
+} # end Phase 2
+
 # ═══════════════════════════════════════════════════════════════
-# PHASE 3 — INFRASTRUCTURE AZURE
+# PHASE 3 — INFRASTRUCTURE AZURE (full deploy only)
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy) {
 Write-Phase "3" "Infrastructure Azure"
 
 # 3.1 — Resource Group
@@ -307,9 +350,12 @@ $swaHostname = az staticwebapp show `
     --query "defaultHostname" -o tsv
 Write-Ok "SWA hostname : $swaHostname"
 
+} # end Phase 3
+
 # ═══════════════════════════════════════════════════════════════
-# PHASE 4 — CUSTOM DOMAIN
+# PHASE 4 — CUSTOM DOMAIN (full deploy only)
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy) {
 Write-Phase "4" "Custom Domain"
 
 Write-Host ""
@@ -337,49 +383,67 @@ if ($dnsReady -match "^[oOyY]") {
     Write-Warn "  az staticwebapp hostname set --name $SwaName --resource-group $ResourceGroup --hostname $CustomDomain"
 }
 
+} # end Phase 4
+
 # ═══════════════════════════════════════════════════════════════
-# PHASE 5 — BUILD
+# PHASE 5 — BUILD (conditionnel selon -Only)
 # ═══════════════════════════════════════════════════════════════
-Write-Phase "5" "Build (MCP Servers, Backend, Frontend)"
+$buildMcp      = $FullDeploy -or ($Only -eq "backend")
+$buildBackend  = $FullDeploy -or ($Only -eq "backend")
+$buildFrontend = $FullDeploy -or ($Only -eq "frontend") -or ($Only -eq "nuget")
 
-Push-Location $RepoRoot
+if ($buildMcp -or $buildBackend -or $buildFrontend) {
+    $scope = if ($FullDeploy) { "MCP + Backend + Frontend" } else { $Only }
+    Write-Phase "5" "Build ($scope)"
 
-# 5.1 — MCP Servers (doit être buildé avant Backend car spawned via stdio)
-Write-Step "Build MCP Servers..."
-Push-Location "src\mcp-servers"
-npm install --loglevel error 2>&1 | Out-Null
-npm run build
-Assert-ExitCode "Build MCP Servers échoué"
-Write-Ok "MCP Servers buildés"
-Pop-Location
+    Push-Location $RepoRoot
 
-# 5.2 — Backend
-Write-Step "Build Backend..."
-Push-Location "src\Workload\Backend"
-npm install --loglevel error 2>&1 | Out-Null
-npm run build
-Assert-ExitCode "Build Backend échoué"
-Write-Ok "Backend buildé"
-Pop-Location
+    # 5.1 — MCP Servers (doit être buildé avant Backend car spawned via stdio)
+    if ($buildMcp) {
+        Write-Step "Build MCP Servers..."
+        Push-Location "src\mcp-servers"
+        npm install --loglevel error 2>&1 | Out-Null
+        npm run build
+        Assert-ExitCode "Build MCP Servers échoué"
+        Write-Ok "MCP Servers buildés"
+        Pop-Location
+    }
 
-# 5.3 — Frontend
-Write-Step "Build Frontend (VITE_API_URL → https://$BackendAppName.azurewebsites.net/api)..."
-Push-Location "src\Workload\Frontend"
-$env:VITE_API_URL = "https://$BackendAppName.azurewebsites.net/api"
-"VITE_API_URL=https://$BackendAppName.azurewebsites.net/api" | Set-Content ".env.production" -Force
-npm install --loglevel error 2>&1 | Out-Null
-npm run build
-Assert-ExitCode "Build Frontend échoué"
-Write-Ok "Frontend buildé"
-Pop-Location
+    # 5.2 — Backend
+    if ($buildBackend) {
+        Write-Step "Build Backend..."
+        Push-Location "src\Workload\Backend"
+        npm install --loglevel error 2>&1 | Out-Null
+        npm run build
+        Assert-ExitCode "Build Backend échoué"
+        Write-Ok "Backend buildé"
+        Pop-Location
+    }
 
-Pop-Location
+    # 5.3 — Frontend
+    if ($buildFrontend) {
+        Write-Step "Build Frontend (VITE_API_URL → https://$BackendAppName.azurewebsites.net/api)..."
+        Push-Location "src\Workload\Frontend"
+        $env:VITE_API_URL = "https://$BackendAppName.azurewebsites.net/api"
+        "VITE_API_URL=https://$BackendAppName.azurewebsites.net/api" | Set-Content ".env.production" -Force
+        npm install --loglevel error 2>&1 | Out-Null
+        npm run build
+        Assert-ExitCode "Build Frontend échoué"
+        Write-Ok "Frontend buildé"
+        Pop-Location
+    }
+
+    Pop-Location
+}
 
 # ═══════════════════════════════════════════════════════════════
 # PHASE 6 — CONFIGURATION ET DÉPLOIEMENT BACKEND
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy -or $Only -eq "backend") {
 Write-Phase "6" "Déploiement Backend"
 
+# En mode ciblé, pas de re-génération du secret ni des env vars
+if ($FullDeploy) {
 # 6.1 — Générer le webhook secret
 $WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })
 Write-Step "Webhook HMAC secret généré (64 hex chars)"
@@ -420,6 +484,9 @@ $manifestContent = $manifestContent -replace '\{\{SKYNAV_AAD_APP_ID\}\}', $AAD_C
 $manifestContent = $manifestContent -replace 'skynav-backend\.azurewebsites\.net', "$BackendAppName.azurewebsites.net"
 Set-Content $manifestPath $manifestContent -NoNewline
 Write-Ok "Manifest mis à jour"
+} else {
+    Write-Step "Mode ciblé — les env vars et le manifest ne sont pas modifiés"
+}
 
 # 6.5 — Package ZIP Backend (inclut MCP servers, shared, mcp.json)
 Write-Step "Création du package Backend..."
@@ -470,9 +537,12 @@ az webapp deploy `
 Remove-Item $backendZip -ErrorAction SilentlyContinue
 Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"
 
+} # end Phase 6
+
 # ═══════════════════════════════════════════════════════════════
-# PHASE 7 — DÉPLOIEMENT FRONTEND
+# PHASE 7 — DÉPLOIEMENT FRONTEND (full deploy ou -Only frontend)
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy -or $Only -eq "frontend") {
 Write-Phase "7" "Déploiement Frontend (Static Web App)"
 
 # 7.1 — Deployment token
@@ -501,9 +571,12 @@ if ($LASTEXITCODE -ne 0) {
     Write-Ok "Frontend déployé → https://$CustomDomain"
 }
 
+} # end Phase 7
+
 # ═══════════════════════════════════════════════════════════════
-# PHASE 8 — BUILD NUGET PACKAGE
+# PHASE 8 — BUILD NUGET PACKAGE (full deploy ou -Only nuget)
 # ═══════════════════════════════════════════════════════════════
+if ($FullDeploy -or $Only -eq "nuget") {
 Write-Phase "8" "Build NuGet Package"
 
 $nugetOutputDir = Join-Path $RepoRoot "build\output"
@@ -584,14 +657,22 @@ if ($nupkgFile) {
     Write-Err "Aucun .nupkg généré"
 }
 
+} # end Phase 8
+
 # ═══════════════════════════════════════════════════════════════
 # RÉSUMÉ FINAL
 # ═══════════════════════════════════════════════════════════════
 Write-Host ""
 Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
-Write-Host "  DÉPLOIEMENT AUTOMATISÉ TERMINÉ ✔" -ForegroundColor Green
+if ($FullDeploy) {
+    Write-Host "  DÉPLOIEMENT COMPLET TERMINÉ ✔" -ForegroundColor Green
+} else {
+    Write-Host "  REDÉPLOIEMENT [$($Only.ToUpper())] TERMINÉ ✔" -ForegroundColor Green
+}
 Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
 Write-Host ""
+
+if ($FullDeploy) {
 Write-Host "  Ressources créées :" -ForegroundColor White
 Write-Host "    • Resource Group    : $ResourceGroup" -ForegroundColor Gray
 Write-Host "    • App Service       : https://$BackendAppName.azurewebsites.net" -ForegroundColor Gray
@@ -625,12 +706,39 @@ Write-Host "  4. (OPTIONNEL) CONFIGURER FABRIC ACTIVATOR" -ForegroundColor White
 Write-Host "     → Webhook URL  : https://$BackendAppName.azurewebsites.net/api/webhook/activator" -ForegroundColor Cyan
 Write-Host "     → Header secret: $WEBHOOK_SECRET" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "  5. VÉRIFIER" -ForegroundColor White
-Write-Host "     → curl https://$BackendAppName.azurewebsites.net/health" -ForegroundColor Cyan
-Write-Host "     → Fabric → + New → SkyNav Dashboard" -ForegroundColor Gray
-Write-Host ""
 Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Yellow
 Write-Host "  ⚠  SAUVEGARDEZ ces valeurs — elles ne seront plus affichées :" -ForegroundColor Yellow
 Write-Host "     Webhook Secret : $WEBHOOK_SECRET" -ForegroundColor Cyan
 Write-Host "     MI Principal   : $MI_PRINCIPAL_ID" -ForegroundColor Cyan
 Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+
+} else {
+    # Résumé mode ciblé
+    switch ($Only) {
+        "frontend" {
+            Write-Host "  Frontend rebuildé et redéployé sur :" -ForegroundColor White
+            Write-Host "    → https://$CustomDomain" -ForegroundColor Cyan
+        }
+        "backend" {
+            Write-Host "  Backend + MCP Servers rebuildés et redéployés sur :" -ForegroundColor White
+            Write-Host "    → https://$BackendAppName.azurewebsites.net" -ForegroundColor Cyan
+            Write-Host ""
+            Write-Host "  Vérifier : curl https://$BackendAppName.azurewebsites.net/health" -ForegroundColor Gray
+        }
+        "nuget" {
+            Write-Host "  Frontend rebuildé + NuGet regénéré :" -ForegroundColor White
+            $pkg = Get-ChildItem (Join-Path $RepoRoot "build\output") -Filter "*.nupkg" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($pkg) {
+                Write-Host "    → $($pkg.FullName)" -ForegroundColor Cyan
+            }
+            Write-Host ""
+            Write-Host "  → Uploadez dans admin.fabric.microsoft.com → Workload Publishing" -ForegroundColor Yellow
+        }
+    }
+}
+
+Write-Host ""
+Write-Host "  5. VÉRIFIER" -ForegroundColor White
+Write-Host "     → curl https://$BackendAppName.azurewebsites.net/health" -ForegroundColor Cyan
+Write-Host "     → Fabric → + New → SkyNav Dashboard" -ForegroundColor Gray
+Write-Host ""

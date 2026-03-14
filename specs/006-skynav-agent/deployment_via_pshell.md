@@ -102,6 +102,33 @@ Le script exécute les phases dans l'ordre des dépendances du
 | `-EntraAppName` | `SkyNav Fleet Manager` | Nom app Entra ID |
 | `-NuGetVersion` | `1.0.0` | Version du package |
 | `-RepoRoot` | *(auto-détecté)* | Chemin du repo local |
+| `-Only` | `all` | Mode ciblé : `frontend`, `backend`, `nuget`, ou `all` |
+
+### Redéploiement ciblé (`-Only`)
+
+Après le déploiement initial, utilisez `-Only` pour ne rebuilder/redéployer qu'un composant.
+L'infra Azure et Entra ID ne sont pas touchés — seuls le build et le deploy du composant ciblé sont exécutés.
+
+```powershell
+# Redéployer uniquement le frontend (après un changement UI)
+.\build\scripts\deploy-skynav.ps1 -Only frontend
+
+# Redéployer le backend + MCP servers (après un changement API/agent)
+.\build\scripts\deploy-skynav.ps1 -Only backend
+
+# Regénérer le NuGet package (après un changement manifest/items)
+.\build\scripts\deploy-skynav.ps1 -Only nuget
+```
+
+| `-Only` | Build | Deploy | Phases exécutées |
+|---------|-------|--------|------------------|
+| `all` *(défaut)* | MCP + Backend + Frontend | Tout | 0 → 8 |
+| `frontend` | Frontend uniquement | SWA CLI | 0, 1, 5 (FE), 7 |
+| `backend` | MCP + Backend | App Service ZIP | 0, 1, 5 (MCP+BE), 6 |
+| `nuget` | Frontend uniquement | — | 0, 1, 5 (FE), 8 |
+
+> ℹ️ En mode ciblé, `-EventhouseClusterUrl` et `-OntologyApiUrl` ne sont pas requis
+> (les env vars existantes sur l'App Service sont conservées).
 
 ### Phases exécutées
 
