@@ -389,42 +389,62 @@ To receive real-time alerts from Fabric Activator (e.g., altitude anomalies, geo
 
 ```mermaid
 graph TB
-    subgraph "Microsoft Fabric Portal"
-        FabricUI[Fabric UI Shell]
-        Eventhouse[(KQL Eventhouse<br/>balloon_telemetry<br/>weather_observations<br/>flight_alerts)]
-        FabricIQ[Fabric IQ Ontology<br/>6 entities]
-        Activator[Fabric Activator<br/>Alert rules]
+    subgraph FabricPortal[" Microsoft Fabric Portal "]
+        FabricUI["Fabric UI Shell"]
+        Eventhouse[("KQL Eventhouse<br/>balloon_telemetry<br/>weather_observations<br/>flight_alerts")]
+        FabricIQ["Fabric IQ Ontology<br/>6 entities"]
+        Activator["Fabric Activator<br/>Alert rules"]
     end
 
-    subgraph "SkyNav Fleet Manager Workload"
-        Frontend[React Frontend<br/>Azure Static Web App<br/>skynav.fredgis.com]
-        Backend[Node.js Express Backend<br/>Azure App Service]
+    subgraph Workload[" SkyNav Fleet Manager Workload "]
+        Frontend["React Frontend<br/>Azure Static Web App<br/>skynav.fredgis.com"]
+        Backend["Node.js Express Backend<br/>Azure App Service"]
     end
 
-    subgraph "MCP Servers (stdio)"
-        DataMCP[skynav-data-mcp<br/>7 KQL tools]
-        OntologyMCP[skynav-ontology-mcp<br/>5 Fabric IQ tools]
-        WindMCP[skynav-wind-mcp<br/>3 wind tools]
-        MeteoMCP[open-meteo-mcp<br/>5 weather tools]
+    subgraph MCPServers[" MCP Servers — stdio "]
+        DataMCP["skynav-data-mcp<br/>7 KQL tools"]
+        OntologyMCP["skynav-ontology-mcp<br/>5 Fabric IQ tools"]
+        WindMCP["skynav-wind-mcp<br/>3 wind tools"]
+        MeteoMCP["open-meteo-mcp<br/>5 weather tools"]
     end
 
-    subgraph "External APIs"
-        OpenMeteo[Open-Meteo]
-        NOAA[NOAA GFS]
+    subgraph ExternalAPIs[" External APIs "]
+        OpenMeteo["Open-Meteo"]
+        NOAA["NOAA GFS"]
     end
+
+    EntraID["Microsoft Entra ID"]
 
     FabricUI -->|iframe| Frontend
     Frontend -->|AG-UI SSE| Backend
-    Backend -->|Copilot SDK| DataMCP
-    Backend -->|Copilot SDK| OntologyMCP
-    Backend -->|Copilot SDK| WindMCP
-    Backend -->|Copilot SDK| MeteoMCP
+    Backend -->|Copilot SDK| DataMCP & OntologyMCP & WindMCP & MeteoMCP
     DataMCP -->|KQL queries| Eventhouse
     OntologyMCP -->|REST API| FabricIQ
     WindMCP -->|HTTP| OpenMeteo
     MeteoMCP -->|HTTP| OpenMeteo
     Activator -->|webhook| Backend
-    Frontend -.->|Token| EntraID[Microsoft Entra ID]
+    Frontend -.->|Token| EntraID
+
+    %% Subgraphs — transparent containers
+    style FabricPortal fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style Workload fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
+    style MCPServers fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+    style ExternalAPIs fill:transparent,stroke:#6e5494,stroke-width:2px,color:#6e5494
+
+    %% Nodes — bold colored fills
+    style FabricUI fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
+    style FabricIQ fill:#8957e5,stroke:#6e40c9,color:#fff
+    style Activator fill:#d73a49,stroke:#b31d28,color:#fff
+    style Frontend fill:#2ea44f,stroke:#238636,color:#fff
+    style Backend fill:#e36209,stroke:#c24e00,color:#fff
+    style DataMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OntologyMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style MeteoMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
+    style NOAA fill:#6e5494,stroke:#553c7b,color:#fff
+    style EntraID fill:#2ea44f,stroke:#238636,color:#fff
 ```
 
 ### Authentication Flow
