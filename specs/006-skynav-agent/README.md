@@ -449,6 +449,102 @@ sequenceDiagram
 | `vite` | Frontend build tooling |
 | `TypeScript` | Type safety (frontend + backend + MCP, strict mode, no `any`) |
 
+### Deployment Dependency Graph
+
+```mermaid
+flowchart TD
+    classDef prereq fill:#1a1a2e,stroke:#e94560,color:#eee,stroke-width:2px
+    classDef azure fill:#0f3460,stroke:#16c79a,color:#eee,stroke-width:2px
+    classDef config fill:#1a1a2e,stroke:#f5a623,color:#eee,stroke-width:2px
+    classDef build fill:#162447,stroke:#51c4d3,color:#eee,stroke-width:2px
+    classDef deploy fill:#1b1b2f,stroke:#e43f5a,color:#eee,stroke-width:2px
+    classDef fabric fill:#0d7377,stroke:#14ffec,color:#eee,stroke-width:2px
+
+    %% ── Phase 0: Pre-requisites ──────────────────────
+    DOMAIN["🌐 Custom Domain<br/>Verified in Entra ID"]:::prereq
+    ENTRA["🔐 Entra ID OAuth App<br/>SPA · multitenant<br/>→ CLIENT_ID + TENANT_ID"]:::prereq
+    FABRIC_WS["📦 Fabric Workspace<br/>Eventhouse + IQ Ontology<br/>(provided — not created)"]:::prereq
+    SECRET["🔑 Webhook HMAC Secret<br/>openssl rand -hex 32"]:::prereq
+
+    %% ── Phase 1: Azure Infrastructure ────────────────
+    RG["☁️ Resource Group<br/>rg-skynav-agent"]:::azure
+    PLAN["⚙️ App Service Plan<br/>B1+ · Linux · Node 18"]:::azure
+    APPSVC["🖥️ App Service<br/>skynav-agent-backend"]:::azure
+    MI["🪪 Managed Identity<br/>System-assigned on App Service"]:::azure
+    KQL_ROLE["📊 KQL Viewer Role<br/>Grant MI on Eventhouse"]:::azure
+    SWA["🌍 Static Web App<br/>Standard tier"]:::azure
+    SWA_DOMAIN["🔗 Custom Domain Binding<br/>CNAME → Static Web App"]:::azure
+
+    %% ── Phase 2: Configuration ───────────────────────
+    ENV_VARS["📋 Backend Env Vars<br/>NODE_ENV · PORT<br/>EVENTHOUSE_* · ONTOLOGY_*<br/>AAD_* · WEBHOOK_SECRET · DOMAIN"]:::config
+    MANIFEST["📄 WorkloadManifest.xml<br/>AAD App ID + custom domain<br/>+ Product.json"]:::config
+
+    %% ── Phase 3: Build ───────────────────────────────
+    BUILD_FE["🔨 Build Frontend<br/>npm install && npm run build<br/>→ dist/"]:::build
+    BUILD_BE["🔨 Build Backend<br/>npm install && npm run build<br/>→ dist/"]:::build
+    BUILD_MCP["🔨 Build MCP Servers<br/>npm install && npm run build<br/>→ dist/"]:::build
+    BUILD_NUGET["📦 Build NuGet Package<br/>build-nuget.ps1<br/>→ Org.SkyNavAgent.1.0.0.nupkg"]:::build
+
+    %% ── Phase 4: Deploy ──────────────────────────────
+    DEPLOY_BE["🚀 Deploy Backend<br/>ZIP → App Service"]:::deploy
+    DEPLOY_FE["🚀 Deploy Frontend<br/>dist/ → Static Web App"]:::deploy
+    UPLOAD_NUGET["📤 Upload NuGet<br/>Fabric Admin Portal<br/>→ Workload Publishing"]:::deploy
+
+    %% ── Phase 5: Fabric Activation ───────────────────
+    ENABLE_WL["✅ Enable Workload<br/>Fabric Capacity Settings<br/>→ Org.SkyNavAgent"]:::fabric
+    ACTIVATOR["⚡ Configure Activator<br/>(optional)<br/>Webhook → /api/webhook/activator"]:::fabric
+    VERIFY["🧪 Verify Deployment<br/>GET /health · agent chat<br/>map · ontology · weather"]:::fabric
+
+    %% ── Dependency Edges ─────────────────────────────
+
+    %% Pre-reqs → Azure
+    DOMAIN --> SWA_DOMAIN
+    DOMAIN --> MANIFEST
+    ENTRA --> ENV_VARS
+    ENTRA --> MANIFEST
+    FABRIC_WS --> KQL_ROLE
+    SECRET --> ENV_VARS
+
+    %% Azure infra chain
+    RG --> PLAN --> APPSVC --> MI --> KQL_ROLE
+    RG --> SWA --> SWA_DOMAIN
+
+    %% Config
+    APPSVC --> ENV_VARS
+    KQL_ROLE --> ENV_VARS
+
+    %% Builds (parallel, no deps between them)
+    ENV_VARS --> BUILD_BE
+    ENV_VARS --> BUILD_FE
+    BUILD_BE --> BUILD_MCP
+
+    %% NuGet needs manifest + frontend
+    MANIFEST --> BUILD_NUGET
+    BUILD_FE --> BUILD_NUGET
+
+    %% Deploy
+    BUILD_BE --> DEPLOY_BE
+    BUILD_MCP --> DEPLOY_BE
+    SWA_DOMAIN --> DEPLOY_FE
+    BUILD_FE --> DEPLOY_FE
+    BUILD_NUGET --> UPLOAD_NUGET
+
+    %% Activation
+    DEPLOY_BE --> ENABLE_WL
+    DEPLOY_FE --> ENABLE_WL
+    UPLOAD_NUGET --> ENABLE_WL
+
+    %% Post-activation
+    ENABLE_WL --> VERIFY
+    ENABLE_WL --> ACTIVATOR
+    SECRET --> ACTIVATOR
+```
+
+> **Legend** — 🔴 Pre-requisites · 🟢 Azure infra · 🟡 Config · 🔵 Build · 🔴 Deploy · 🟦 Fabric activation
+>
+> **Critical path**: Custom Domain → SWA binding → Frontend Deploy → NuGet → Enable Workload.
+> Frontend and Backend builds are parallelizable once env vars are set.
+
 ---
 
 ## 🧪 Part 3: Testing
@@ -649,8 +745,12 @@ SkyNav/
 | ~~🟡 Medium~~ | **Error Sanitization** | ✅ Implemented | Upstream Fabric IQ error bodies never forwarded to clients in production |
 | ~~🟡 Medium~~ | **Env Consolidation** | ✅ Implemented | `REQUIRED_ENV_KEYS` exported from `types/index.ts` — single source of truth |
 | 🟡 Medium | **Monitoring** | ⏳ Pending | Add Application Insights SDK + Winston structured logging |
+| 🟡 Medium | **IaC (Bicep/Terraform)** | ⏳ Pending | Codify Azure resources (RG, App Service, SWA, MI, roles) — currently CLI-only |
+| 🟡 Medium | **Secret Rotation** | ⏳ Pending | Store `SKYNAV_WEBHOOK_SECRET` in Key Vault; define rotation strategy |
+| 🟡 Medium | **Rollback Strategy** | ⏳ Pending | Define blue-green or slot-swap deployment; NuGet multi-version plan |
 | 🟢 Low | **CI/CD** | ⏳ Pending | Add GitHub Actions: build → test → lint → package |
 | 🟢 Low | **E2E Tests** | ⏳ Pending | Add Playwright E2E tests for the 4 demo scenarios |
+| 🟢 Low | **Cost Estimation** | ⏳ Pending | Azure pricing estimate for B1 App Service + Standard SWA + Eventhouse |
 
 ---
 
