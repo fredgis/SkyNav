@@ -249,6 +249,10 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 | `SKYNAV_DOMAIN` | ✅ | `skynav.fredgis.com` |
 
 ```powershell
+# Generate a webhook HMAC secret
+$WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })
+Write-Host "Webhook Secret: $WEBHOOK_SECRET — save this value!"
+
 # Configure environment variables on App Service
 az webapp config appsettings set `
   --name skynav-agent-backend `
@@ -262,27 +266,44 @@ az webapp config appsettings set `
     SKYNAV_ONTOLOGY_NAME="SkyNav_Fleet_Ontology" `
     SKYNAV_AAD_CLIENT_ID="your-app-client-id" `
     SKYNAV_AAD_TENANT_ID="your-tenant-id" `
+    SKYNAV_WEBHOOK_SECRET="$WEBHOOK_SECRET" `
     SKYNAV_DOMAIN="skynav.fredgis.com"
 
-# Set webhook secret separately (not in scripts for security)
-az webapp config appsettings set `
+# Configure startup command
+az webapp config set `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
-  --settings `
-    SKYNAV_WEBHOOK_SECRET="your-hmac-secret"
+  --startup-file "node dist/index.js"
 
-# Build and deploy Backend
+# Build and package Backend (must include MCP servers — they are spawned via stdio)
 cd src/Workload/Backend
 npm run build
-Compress-Archive -Path .\dist, .\package.json, .\package-lock.json -DestinationPath backend.zip -Force
+
+# Create deployment staging directory
+$staging = New-Item -ItemType Directory -Path ..\..\..\_deploy_staging -Force
+Copy-Item -Path dist, package.json, package-lock.json -Destination $staging -Recurse -ErrorAction SilentlyContinue
+
+# Include MCP servers (backend spawns them as child processes)
+$mcpDest = New-Item -ItemType Directory -Path "$staging\mcp-servers" -Force
+Copy-Item -Path ..\..\mcp-servers\dist -Destination "$mcpDest\dist" -Recurse
+Copy-Item -Path ..\..\mcp-servers\package.json -Destination "$mcpDest\package.json"
+
+# Include shared types and MCP config
+Copy-Item -Path ..\..\shared -Destination "$staging\shared" -Recurse -ErrorAction SilentlyContinue
+Copy-Item -Path ..\..\mcp.json -Destination "$staging\mcp.json" -ErrorAction SilentlyContinue
+
+# Create ZIP and deploy
+Compress-Archive -Path "$staging\*" -DestinationPath backend.zip -Force
 az webapp deploy `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
   --src-path backend.zip `
   --type zip
-Remove-Item backend.zip
+Remove-Item backend.zip, $staging -Recurse -Force
 cd ../../..
 ```
+
+> ⚠️ **Important**: The backend ZIP must include the MCP servers (`mcp-servers/dist/`) because the backend spawns them as stdio child processes at runtime. Without them, agent tool calls will fail.
 
 ### Step 7: Deploy Frontend to Static Web App
 
