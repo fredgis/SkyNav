@@ -1,18 +1,19 @@
 # SkyNav Agent — Project Statistics
 
-> Branch `006-SkyNav-Agent` | 2026-03-13 | Total dev time: **~4h00m**
+> Branch `006-SkyNav-Agent` | 2026-03-14 | Total dev time: **~4h30m**
 
 ## Code
 
 | Layer | Files | Lines | % |
 |-------|-------|-------|---|
-| Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 36% |
-| Specs & Documentation | 17 | 3,666 | 26% |
-| MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 12% |
-| Backend (Express + AG-UI bridge) | 18 | 2,322 | 17% |
+| Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 34% |
+| Specs & Documentation | 19 | 3,920 | 26% |
+| MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 11% |
+| Backend (Express + AG-UI bridge) | 18 | 2,322 | 16% |
+| Build & Deploy scripts | 1 | 636 | 4% |
 | Other (Manifest, config) | 5 | 891 | 6% |
 | Shared (types.ts + ttl-cache.ts) | 2 | 218 | 1% |
-| **Total** | **153** | **~14,000** | |
+| **Total** | **156** | **~15,000** | |
 
 ## Agent Execution Log
 
@@ -30,6 +31,7 @@
 | **Deep Review** | ~10 min | **3 parallel** | Haiku 4.5 | Advocate/Skeptic/Architect → 12 issues |
 | **Deep Review Fixes** | ~15 min | 1 orchestrator + 1 mcp | Opus 4.6 + Sonnet 4.5 | 12 fixes, 10 files, +1056/-43 lines |
 | **Doc Updates** | ~10 min | 1 (orchestrator) | Opus 4.6 | Sync all .md after deep review fixes |
+| **Deployment Automation** | ~30 min | 1 (orchestrator) | Opus 4.6 | deploy-skynav.ps1 (636 lines), deployment_via_pshell.md, dependency graph |
 
 ### Phases 1-3 Agent Breakdown (6 parallel, 14 min)
 
@@ -46,10 +48,10 @@
 
 | Metric | Value |
 |--------|-------|
-| Commits | 22 |
-| Files | 153 |
-| Lines (git insertions) | ~17,000 |
-| Agent invocations | 22 |
+| Commits | 25 |
+| Files | 156 |
+| Lines (git insertions) | ~18,000 |
+| Agent invocations | 23 |
 | Max parallel agents | 6 |
 | Models | Opus 4.6 (orchestrator), Sonnet 4.5 (builders), Haiku 4.5 (reviewers) |
 | Optimization fixes | 22 |

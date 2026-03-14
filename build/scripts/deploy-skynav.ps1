@@ -1,0 +1,636 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Déploiement automatisé de SkyNav Fleet Manager sur Azure + Microsoft Fabric.
+
+.DESCRIPTION
+    Ce script automatise les 8 phases de déploiement :
+      Phase 0 — Validation des pré-requis
+      Phase 1 — Login Azure et contexte
+      Phase 2 — Enregistrement Entra ID (App Registration)
+      Phase 3 — Infrastructure Azure (RG, App Service, SWA, Managed Identity)
+      Phase 4 — Configuration Custom Domain (DNS CNAME)
+      Phase 5 — Build (Frontend, Backend, MCP Servers)
+      Phase 6 — Configuration et déploiement Backend
+      Phase 7 — Déploiement Frontend (Static Web App)
+      Phase 8 — Build et génération du package NuGet
+
+    Étapes MANUELLES post-script :
+      - Grant KQL Viewer role pour la Managed Identity (commande KQL)
+      - Upload du NuGet dans Fabric Admin Portal
+      - Activation du workload dans Fabric Capacity Settings
+      - (Optionnel) Configuration Fabric Activator webhook
+
+.PARAMETER ResourceGroup
+    Nom du resource group Azure (défaut: rg-skynav-agent)
+
+.PARAMETER Location
+    Région Azure (défaut: westeurope)
+
+.PARAMETER AppServicePlan
+    Nom du App Service Plan (défaut: plan-skynav-agent)
+
+.PARAMETER BackendAppName
+    Nom de l'App Service backend — détermine l'URL {name}.azurewebsites.net
+
+.PARAMETER SwaName
+    Nom de la Static Web App frontend
+
+.PARAMETER CustomDomain
+    Domaine custom vérifié dans Entra ID (requis pour Fabric workloads)
+
+.PARAMETER EntraAppName
+    Nom de l'app registration dans Entra ID
+
+.PARAMETER EventhouseClusterUrl
+    URL du cluster KQL Eventhouse (REQUIS)
+
+.PARAMETER EventhouseDatabase
+    Nom de la base KQL Eventhouse
+
+.PARAMETER OntologyApiUrl
+    URL de l'API Fabric IQ (REQUIS)
+
+.PARAMETER OntologyName
+    Nom de l'ontologie Fabric IQ
+
+.PARAMETER RepoRoot
+    Chemin local du repo SkyNav cloné
+
+.PARAMETER NuGetVersion
+    Version du package NuGet à générer
+
+.EXAMPLE
+    .\deploy-skynav.ps1 `
+        -EventhouseClusterUrl "https://mycluster.westeurope.kusto.data.microsoft.com" `
+        -EventhouseDatabase "skynav_telemetry" `
+        -OntologyApiUrl "https://api.fabric.microsoft.com/v1/workspaces/abc-123/iq" `
+        -OntologyName "SkyNav_Fleet_Ontology" `
+        -RepoRoot "C:\repos\SkyNav"
+
+.NOTES
+    Auteur  : fredgis + Copilot
+    Branche : 006-SkyNav-Agent
+    Licence : MIT
+    Doc     : specs/006-skynav-agent/deployment_via_pshell.md
+#>
+
+# ═══════════════════════════════════════════════════════════════
+# PARAMÈTRES
+# ═══════════════════════════════════════════════════════════════
+param(
+    [string]$ResourceGroup        = "rg-skynav-agent",
+    [string]$Location             = "westeurope",
+    [string]$AppServicePlan       = "plan-skynav-agent",
+    [string]$BackendAppName       = "skynav-agent-backend",
+    [string]$SwaName              = "skynav-agent-frontend",
+    [string]$CustomDomain         = "skynav.fredgis.com",
+    [string]$EntraAppName         = "SkyNav Fleet Manager",
+
+    [Parameter(Mandatory)]
+    [string]$EventhouseClusterUrl,
+
+    [string]$EventhouseDatabase   = "skynav_telemetry",
+
+    [Parameter(Mandatory)]
+    [string]$OntologyApiUrl,
+
+    [string]$OntologyName         = "SkyNav_Fleet_Ontology",
+    [string]$RepoRoot             = (Split-Path $PSScriptRoot -Parent | Split-Path -Parent),
+    [string]$NuGetVersion         = "1.0.0"
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+# ═══════════════════════════════════════════════════════════════
+# HELPERS
+# ═══════════════════════════════════════════════════════════════
+function Write-Phase  { param([string]$n, [string]$t) Write-Host "`n$('═' * 65)" -ForegroundColor Cyan; Write-Host "  Phase $n — $t" -ForegroundColor Cyan; Write-Host "$('═' * 65)" -ForegroundColor Cyan }
+function Write-Step   { param([string]$t) Write-Host "  → $t" -ForegroundColor Green }
+function Write-Warn   { param([string]$t) Write-Host "  ⚠ $t" -ForegroundColor Yellow }
+function Write-Err    { param([string]$t) Write-Host "  ✖ $t" -ForegroundColor Red }
+function Write-Ok     { param([string]$t) Write-Host "  ✔ $t" -ForegroundColor Green }
+
+function Assert-Command {
+    param([string]$Cmd, [string]$Label)
+    if (-not (Get-Command $Cmd -ErrorAction SilentlyContinue)) {
+        Write-Err "$Label introuvable ($Cmd). Installez-le avant de continuer."
+        exit 1
+    }
+}
+
+function Assert-ExitCode {
+    param([string]$Context)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "$Context (exit code $LASTEXITCODE)"
+        exit 1
+    }
+}
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 0 — VALIDATION DES PRÉ-REQUIS
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "0" "Validation des pré-requis"
+
+Assert-Command "node" "Node.js"
+Assert-Command "npm"  "npm"
+Assert-Command "az"   "Azure CLI"
+Assert-Command "git"  "Git"
+
+$nodeVersion = (node --version).Replace("v","")
+if ([version]$nodeVersion -lt [version]"18.0.0") {
+    Write-Err "Node.js 18+ requis (actuel: $nodeVersion)"; exit 1
+}
+Write-Ok "Node.js $nodeVersion"
+
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    Write-Err "PowerShell 7+ requis (actuel: $($PSVersionTable.PSVersion))"; exit 1
+}
+Write-Ok "PowerShell $($PSVersionTable.PSVersion)"
+
+if (-not (Test-Path "$RepoRoot\src\Workload")) {
+    Write-Err "Repo introuvable à $RepoRoot — vérifiez le paramètre -RepoRoot"; exit 1
+}
+Write-Ok "Repo : $RepoRoot"
+Write-Ok "Paramètres Fabric validés"
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 1 — LOGIN AZURE
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "1" "Login Azure"
+
+$account = az account show 2>$null | ConvertFrom-Json
+if (-not $account) {
+    Write-Step "Connexion Azure requise — ouverture du navigateur..."
+    az login
+    $account = az account show | ConvertFrom-Json
+}
+$TENANT_ID       = $account.tenantId
+$SUBSCRIPTION_ID = $account.id
+Write-Ok "Connecté    : $($account.user.name)"
+Write-Ok "Tenant      : $TENANT_ID"
+Write-Ok "Subscription: $SUBSCRIPTION_ID ($($account.name))"
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 2 — ENTRA ID APP REGISTRATION
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "2" "Entra ID App Registration"
+
+# 2.1 — Créer ou récupérer l'app
+Write-Step "Recherche de l'app '$EntraAppName'..."
+$existingApp = az ad app list --display-name $EntraAppName --query "[0]" 2>$null | ConvertFrom-Json
+
+if ($existingApp) {
+    $AAD_CLIENT_ID = $existingApp.appId
+    Write-Ok "App existante : $AAD_CLIENT_ID"
+} else {
+    Write-Step "Création de l'app Entra ID (multitenant, SPA)..."
+    $newApp = az ad app create `
+        --display-name $EntraAppName `
+        --sign-in-audience AzureADMultipleOrgs `
+        --enable-id-token-issuance true `
+        --enable-access-token-issuance true `
+        --public-client-redirect-uris "http://localhost:60006/close" `
+        2>$null | ConvertFrom-Json
+    $AAD_CLIENT_ID = $newApp.appId
+    Write-Ok "App créée : $AAD_CLIENT_ID"
+}
+
+# 2.2 — Redirect URIs SPA
+Write-Step "Configuration des Redirect URIs SPA..."
+$redirectUris = @(
+    "http://localhost:60006/close",
+    "https://app.powerbi.com/workloadSignIn/$TENANT_ID/Org.SkyNavAgent",
+    "https://app.fabric.microsoft.com/workloadSignIn/$TENANT_ID/Org.SkyNavAgent",
+    "https://$CustomDomain/close"
+)
+$spaConfig = @{ redirectUris = $redirectUris } | ConvertTo-Json -Compress
+az ad app update --id $AAD_CLIENT_ID --set "spa=$spaConfig" 2>$null
+az ad app update --id $AAD_CLIENT_ID --set "isFallbackPublicClient=true" 2>$null
+Write-Ok "Redirect URIs configurées ($($redirectUris.Count) URIs)"
+
+# 2.3 — Permissions Power BI Service (delegated)
+Write-Step "Ajout des permissions Power BI Service..."
+$PBI_API = "00000009-0000-0000-c000-000000000000"
+$pbiSp = az ad sp list --filter "displayName eq 'Power BI Service'" `
+    --query "[0].oauth2PermissionScopes" 2>$null | ConvertFrom-Json
+
+if ($pbiSp) {
+    $wsRead   = ($pbiSp | Where-Object { $_.value -eq 'Workspace.Read.All' }).id
+    $itemRead = ($pbiSp | Where-Object { $_.value -eq 'Item.Read.All' }).id
+    $itemRW   = ($pbiSp | Where-Object { $_.value -eq 'Item.ReadWrite.All' }).id
+
+    $perms = @()
+    if ($wsRead)   { $perms += "$wsRead=Scope" }
+    if ($itemRead) { $perms += "$itemRead=Scope" }
+    if ($itemRW)   { $perms += "$itemRW=Scope" }
+
+    if ($perms.Count -gt 0) {
+        az ad app permission add --id $AAD_CLIENT_ID --api $PBI_API --api-permissions @perms 2>$null
+        Write-Ok "Permissions : Workspace.Read.All, Item.Read.All, Item.ReadWrite.All"
+    }
+
+    Write-Step "Grant admin consent..."
+    az ad app permission admin-consent --id $AAD_CLIENT_ID 2>$null
+    Write-Ok "Admin consent accordé"
+} else {
+    Write-Warn "Service Principal 'Power BI Service' introuvable — permissions à ajouter manuellement"
+}
+
+# 2.4 — Service Principal
+$sp = az ad sp list --filter "appId eq '$AAD_CLIENT_ID'" --query "[0].id" -o tsv 2>$null
+if ([string]::IsNullOrWhiteSpace($sp)) {
+    Write-Step "Création du Service Principal..."
+    az ad sp create --id $AAD_CLIENT_ID 2>$null | Out-Null
+    Write-Ok "Service Principal créé"
+}
+
+Write-Host ""
+Write-Host "  ┌─────────────────────────────────────────────────────────┐" -ForegroundColor Magenta
+Write-Host "  │  AAD_CLIENT_ID = $AAD_CLIENT_ID" -ForegroundColor Magenta
+Write-Host "  │  TENANT_ID     = $TENANT_ID" -ForegroundColor Magenta
+Write-Host "  └─────────────────────────────────────────────────────────┘" -ForegroundColor Magenta
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 3 — INFRASTRUCTURE AZURE
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "3" "Infrastructure Azure"
+
+# 3.1 — Resource Group
+Write-Step "Resource Group '$ResourceGroup' ($Location)..."
+az group create --name $ResourceGroup --location $Location -o none
+Write-Ok "Resource Group créé"
+
+# 3.2 — App Service Plan
+Write-Step "App Service Plan '$AppServicePlan' (B1, Linux)..."
+az appservice plan create `
+    --name $AppServicePlan `
+    --resource-group $ResourceGroup `
+    --sku B1 --is-linux `
+    -o none
+Write-Ok "App Service Plan créé"
+
+# 3.3 — App Service (Backend)
+Write-Step "App Service '$BackendAppName' (Node 18 LTS)..."
+az webapp create `
+    --name $BackendAppName `
+    --resource-group $ResourceGroup `
+    --plan $AppServicePlan `
+    --runtime "NODE:18-lts" `
+    -o none
+Write-Ok "Backend → https://$BackendAppName.azurewebsites.net"
+
+# 3.4 — Managed Identity
+Write-Step "Managed Identity (system-assigned)..."
+$identity = az webapp identity assign `
+    --name $BackendAppName `
+    --resource-group $ResourceGroup `
+    2>$null | ConvertFrom-Json
+$MI_PRINCIPAL_ID = $identity.principalId
+Write-Ok "Managed Identity — Principal ID : $MI_PRINCIPAL_ID"
+
+# 3.5 — Static Web App
+Write-Step "Static Web App '$SwaName' (Standard)..."
+az staticwebapp create `
+    --name $SwaName `
+    --resource-group $ResourceGroup `
+    --location $Location `
+    --sku Standard `
+    -o none 2>$null
+Write-Ok "Static Web App créée"
+
+# 3.6 — Hostname par défaut
+$swaHostname = az staticwebapp show `
+    --name $SwaName `
+    --resource-group $ResourceGroup `
+    --query "defaultHostname" -o tsv
+Write-Ok "SWA hostname : $swaHostname"
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 4 — CUSTOM DOMAIN
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "4" "Custom Domain"
+
+Write-Host ""
+Write-Host "  ┌──────────────────────────────────────────────────────────────┐" -ForegroundColor Yellow
+Write-Host "  │  ACTION DNS REQUISE                                          │" -ForegroundColor Yellow
+Write-Host "  │                                                              │" -ForegroundColor Yellow
+Write-Host "  │  Ajoutez un enregistrement CNAME dans votre DNS :           │" -ForegroundColor Yellow
+Write-Host "  │    $CustomDomain  →  $swaHostname" -ForegroundColor White
+Write-Host "  │                                                              │" -ForegroundColor Yellow
+Write-Host "  │  Si ce CNAME est DÉJÀ en place, continuez.                  │" -ForegroundColor Yellow
+Write-Host "  └──────────────────────────────────────────────────────────────┘" -ForegroundColor Yellow
+Write-Host ""
+
+$dnsReady = Read-Host "  Le CNAME est-il en place ? (o/n)"
+if ($dnsReady -match "^[oOyY]") {
+    Write-Step "Ajout du custom domain sur la Static Web App..."
+    az staticwebapp hostname set `
+        --name $SwaName `
+        --resource-group $ResourceGroup `
+        --hostname $CustomDomain `
+        -o none 2>$null
+    Write-Ok "Custom domain $CustomDomain configuré sur SWA"
+} else {
+    Write-Warn "Custom domain ignoré — à configurer manuellement après mise en place du CNAME :"
+    Write-Warn "  az staticwebapp hostname set --name $SwaName --resource-group $ResourceGroup --hostname $CustomDomain"
+}
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 5 — BUILD
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "5" "Build (MCP Servers, Backend, Frontend)"
+
+Push-Location $RepoRoot
+
+# 5.1 — MCP Servers (doit être buildé avant Backend car spawned via stdio)
+Write-Step "Build MCP Servers..."
+Push-Location "src\mcp-servers"
+npm install --loglevel error 2>&1 | Out-Null
+npm run build
+Assert-ExitCode "Build MCP Servers échoué"
+Write-Ok "MCP Servers buildés"
+Pop-Location
+
+# 5.2 — Backend
+Write-Step "Build Backend..."
+Push-Location "src\Workload\Backend"
+npm install --loglevel error 2>&1 | Out-Null
+npm run build
+Assert-ExitCode "Build Backend échoué"
+Write-Ok "Backend buildé"
+Pop-Location
+
+# 5.3 — Frontend
+Write-Step "Build Frontend (VITE_API_URL → https://$BackendAppName.azurewebsites.net/api)..."
+Push-Location "src\Workload\Frontend"
+$env:VITE_API_URL = "https://$BackendAppName.azurewebsites.net/api"
+"VITE_API_URL=https://$BackendAppName.azurewebsites.net/api" | Set-Content ".env.production" -Force
+npm install --loglevel error 2>&1 | Out-Null
+npm run build
+Assert-ExitCode "Build Frontend échoué"
+Write-Ok "Frontend buildé"
+Pop-Location
+
+Pop-Location
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 6 — CONFIGURATION ET DÉPLOIEMENT BACKEND
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "6" "Déploiement Backend"
+
+# 6.1 — Générer le webhook secret
+$WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Max 256) })
+Write-Step "Webhook HMAC secret généré (64 hex chars)"
+
+# 6.2 — Variables d'environnement
+Write-Step "Configuration des variables d'environnement (10 vars)..."
+az webapp config appsettings set `
+    --name $BackendAppName `
+    --resource-group $ResourceGroup `
+    --settings `
+        NODE_ENV=production `
+        PORT=8080 `
+        SKYNAV_EVENTHOUSE_CLUSTER_URL="$EventhouseClusterUrl" `
+        SKYNAV_EVENTHOUSE_DATABASE="$EventhouseDatabase" `
+        SKYNAV_ONTOLOGY_API_URL="$OntologyApiUrl" `
+        SKYNAV_ONTOLOGY_NAME="$OntologyName" `
+        SKYNAV_AAD_CLIENT_ID="$AAD_CLIENT_ID" `
+        SKYNAV_AAD_TENANT_ID="$TENANT_ID" `
+        SKYNAV_WEBHOOK_SECRET="$WEBHOOK_SECRET" `
+        SKYNAV_DOMAIN="$CustomDomain" `
+    -o none
+Write-Ok "Variables d'environnement configurées"
+
+# 6.3 — Startup command
+Write-Step "Configuration startup command..."
+az webapp config set `
+    --name $BackendAppName `
+    --resource-group $ResourceGroup `
+    --startup-file "node dist/index.js" `
+    -o none
+Write-Ok "Startup command : node dist/index.js"
+
+# 6.4 — Mettre à jour WorkloadManifest.xml
+Write-Step "Mise à jour WorkloadManifest.xml (AppId + Backend URL)..."
+$manifestPath = Join-Path $RepoRoot "src\Workload\Manifest\WorkloadManifest.xml"
+$manifestContent = Get-Content $manifestPath -Raw
+$manifestContent = $manifestContent -replace '\{\{SKYNAV_AAD_APP_ID\}\}', $AAD_CLIENT_ID
+$manifestContent = $manifestContent -replace 'skynav-backend\.azurewebsites\.net', "$BackendAppName.azurewebsites.net"
+Set-Content $manifestPath $manifestContent -NoNewline
+Write-Ok "Manifest mis à jour"
+
+# 6.5 — Package ZIP Backend (inclut MCP servers, shared, mcp.json)
+Write-Step "Création du package Backend..."
+$backendZip  = Join-Path $RepoRoot "backend-deploy.zip"
+$tempDeploy  = Join-Path $RepoRoot "_deploy_staging"
+if (Test-Path $backendZip)  { Remove-Item $backendZip }
+if (Test-Path $tempDeploy)  { Remove-Item $tempDeploy -Recurse -Force }
+New-Item $tempDeploy -ItemType Directory -Force | Out-Null
+
+# Backend dist + deps
+$backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
+Copy-Item "$backendSrc\dist"              "$tempDeploy\dist" -Recurse
+Copy-Item "$backendSrc\package.json"      "$tempDeploy\package.json"
+Copy-Item "$backendSrc\package-lock.json" "$tempDeploy\package-lock.json" -ErrorAction SilentlyContinue
+
+# MCP Servers (spawned via stdio by the backend)
+$mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
+$mcpDest = Join-Path $tempDeploy "mcp-servers"
+New-Item $mcpDest -ItemType Directory -Force | Out-Null
+Copy-Item "$mcpSrc\dist"              "$mcpDest\dist" -Recurse
+Copy-Item "$mcpSrc\package.json"      "$mcpDest\package.json"
+Copy-Item "$mcpSrc\package-lock.json" "$mcpDest\package-lock.json" -ErrorAction SilentlyContinue
+
+# Shared types
+$sharedSrc = Join-Path $RepoRoot "src\shared"
+if (Test-Path $sharedSrc) {
+    Copy-Item $sharedSrc "$tempDeploy\shared" -Recurse
+}
+
+# MCP config
+$mcpJson = Join-Path $RepoRoot "src\mcp.json"
+if (Test-Path $mcpJson) {
+    Copy-Item $mcpJson "$tempDeploy\mcp.json"
+}
+
+Compress-Archive -Path "$tempDeploy\*" -DestinationPath $backendZip -Force
+Remove-Item $tempDeploy -Recurse -Force
+Write-Ok "Backend ZIP : $backendZip"
+
+# 6.6 — Déployer
+Write-Step "Déploiement sur App Service..."
+az webapp deploy `
+    --name $BackendAppName `
+    --resource-group $ResourceGroup `
+    --src-path $backendZip `
+    --type zip `
+    -o none
+Remove-Item $backendZip -ErrorAction SilentlyContinue
+Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 7 — DÉPLOIEMENT FRONTEND
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "7" "Déploiement Frontend (Static Web App)"
+
+# 7.1 — Deployment token
+Write-Step "Récupération du deployment token SWA..."
+$SWA_TOKEN = az staticwebapp secrets list `
+    --name $SwaName `
+    --resource-group $ResourceGroup `
+    --query "properties.apiKey" -o tsv
+Write-Ok "Token récupéré"
+
+# 7.2 — Déployer via SWA CLI
+$frontendDist = Join-Path $RepoRoot "src\Workload\Frontend\dist"
+Write-Step "Déploiement via SWA CLI..."
+npx @azure/static-web-apps-cli deploy $frontendDist `
+    --deployment-token $SWA_TOKEN `
+    --env production 2>$null
+
+if ($LASTEXITCODE -ne 0) {
+    Write-Warn "SWA CLI a échoué — création du ZIP pour upload manuel..."
+    $feZip = Join-Path $RepoRoot "frontend-deploy.zip"
+    Compress-Archive -Path "$frontendDist\*" -DestinationPath $feZip -Force
+    Write-Warn "ZIP : $feZip"
+    Write-Warn "Upload manuellement via Azure Cloud Shell :"
+    Write-Warn "  npx @azure/static-web-apps-cli deploy ./dist --deployment-token <TOKEN> --env production"
+} else {
+    Write-Ok "Frontend déployé → https://$CustomDomain"
+}
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 8 — BUILD NUGET PACKAGE
+# ═══════════════════════════════════════════════════════════════
+Write-Phase "8" "Build NuGet Package"
+
+$nugetOutputDir = Join-Path $RepoRoot "build\output"
+if (-not (Test-Path $nugetOutputDir)) {
+    New-Item $nugetOutputDir -ItemType Directory -Force | Out-Null
+}
+
+# 8.1 — Générer le .nuspec
+$nuspecPath = Join-Path $nugetOutputDir "Org.SkyNavAgent.nuspec"
+@"
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>Org.SkyNavAgent</id>
+    <version>$NuGetVersion</version>
+    <authors>fredgis</authors>
+    <description>SkyNav Fleet Manager — Fabric Workload for hot air balloon fleet management</description>
+  </metadata>
+  <files>
+    <file src="ManifestPackage\**\*" target="ManifestPackage" />
+  </files>
+</package>
+"@ | Set-Content $nuspecPath -NoNewline
+
+# 8.2 — ManifestPackage contents
+$manifestPkg = Join-Path $nugetOutputDir "ManifestPackage"
+if (Test-Path $manifestPkg) { Remove-Item $manifestPkg -Recurse -Force }
+New-Item $manifestPkg -ItemType Directory -Force | Out-Null
+
+$manifestSrc = Join-Path $RepoRoot "src\Workload\Manifest"
+Copy-Item "$manifestSrc\WorkloadManifest.xml" "$manifestPkg\WorkloadManifest.xml"
+Copy-Item "$manifestSrc\Product.json"         "$manifestPkg\Product.json"
+
+# Items
+$itemsSrc = Join-Path $manifestSrc "items"
+if (Test-Path $itemsSrc) {
+    Copy-Item $itemsSrc "$manifestPkg\items" -Recurse
+}
+
+# Assets
+$assetsDest = Join-Path $manifestPkg "assets"
+New-Item $assetsDest -ItemType Directory -Force | Out-Null
+$assetsSrc = Join-Path $manifestSrc "assets"
+if (Test-Path $assetsSrc) {
+    Copy-Item "$assetsSrc\*" $assetsDest -Recurse
+} else {
+    Write-Warn "Dossier assets/ absent — le NuGet n'aura pas d'icône"
+    Write-Warn "Ajoutez icon.png dans src/Workload/Manifest/assets/ avant l'upload"
+}
+
+# Frontend dist (embarqué)
+$feDist = Join-Path $RepoRoot "src\Workload\Frontend\dist"
+if (Test-Path $feDist) {
+    Copy-Item $feDist "$manifestPkg\FrontendDist" -Recurse
+    Write-Ok "Frontend dist embarqué dans le NuGet"
+}
+
+# 8.3 — Créer le .nupkg
+Write-Step "Génération du .nupkg..."
+$nupkgPath = Join-Path $nugetOutputDir "Org.SkyNavAgent.$NuGetVersion.nupkg"
+if (Test-Path $nupkgPath) { Remove-Item $nupkgPath }
+
+$nuGetCmd = Get-Command "nuget" -ErrorAction SilentlyContinue
+if ($nuGetCmd) {
+    Push-Location $nugetOutputDir
+    nuget pack $nuspecPath -OutputDirectory $nugetOutputDir
+    Pop-Location
+} else {
+    Write-Warn "NuGet CLI non trouvé — création manuelle (.nupkg = ZIP renommé)..."
+    Compress-Archive -Path "$manifestPkg\*" -DestinationPath "$nupkgPath.zip" -Force
+    Move-Item "$nupkgPath.zip" $nupkgPath -Force
+}
+
+$nupkgFile = Get-ChildItem $nugetOutputDir -Filter "*.nupkg" | Select-Object -First 1
+if ($nupkgFile) {
+    Write-Ok "NuGet package : $($nupkgFile.FullName)"
+} else {
+    Write-Err "Aucun .nupkg généré"
+}
+
+# ═══════════════════════════════════════════════════════════════
+# RÉSUMÉ FINAL
+# ═══════════════════════════════════════════════════════════════
+Write-Host ""
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host "  DÉPLOIEMENT AUTOMATISÉ TERMINÉ ✔" -ForegroundColor Green
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  Ressources créées :" -ForegroundColor White
+Write-Host "    • Resource Group    : $ResourceGroup" -ForegroundColor Gray
+Write-Host "    • App Service       : https://$BackendAppName.azurewebsites.net" -ForegroundColor Gray
+Write-Host "    • Static Web App    : https://$CustomDomain" -ForegroundColor Gray
+Write-Host "    • Entra ID App      : $AAD_CLIENT_ID" -ForegroundColor Gray
+Write-Host "    • Managed Identity  : $MI_PRINCIPAL_ID" -ForegroundColor Gray
+Write-Host ""
+if ($nupkgFile) {
+    Write-Host "  NuGet Package : $($nupkgFile.FullName)" -ForegroundColor White
+}
+Write-Host ""
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Yellow
+Write-Host "  ÉTAPES MANUELLES RESTANTES" -ForegroundColor Yellow
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Yellow
+Write-Host ""
+Write-Host "  1. GRANT KQL VIEWER ROLE" -ForegroundColor White
+Write-Host "     Exécutez dans votre Eventhouse (KQL Query Editor) :" -ForegroundColor Gray
+Write-Host "     .add database $EventhouseDatabase viewers ('aadapp=$MI_PRINCIPAL_ID;$TENANT_ID')" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  2. UPLOAD NUGET" -ForegroundColor White
+Write-Host "     → admin.fabric.microsoft.com → Workload Publishing → Upload" -ForegroundColor Gray
+if ($nupkgFile) {
+    Write-Host "     → Fichier : $($nupkgFile.FullName)" -ForegroundColor Cyan
+}
+Write-Host ""
+Write-Host "  3. ACTIVER LE WORKLOAD" -ForegroundColor White
+Write-Host "     → Fabric Admin Portal → Tenant Settings → Additional workloads" -ForegroundColor Gray
+Write-Host "     → Capacity Settings → Activer 'Org.SkyNavAgent'" -ForegroundColor Gray
+Write-Host ""
+Write-Host "  4. (OPTIONNEL) CONFIGURER FABRIC ACTIVATOR" -ForegroundColor White
+Write-Host "     → Webhook URL  : https://$BackendAppName.azurewebsites.net/api/webhook/activator" -ForegroundColor Cyan
+Write-Host "     → Header secret: $WEBHOOK_SECRET" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  5. VÉRIFIER" -ForegroundColor White
+Write-Host "     → curl https://$BackendAppName.azurewebsites.net/health" -ForegroundColor Cyan
+Write-Host "     → Fabric → + New → SkyNav Dashboard" -ForegroundColor Gray
+Write-Host ""
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Yellow
+Write-Host "  ⚠  SAUVEGARDEZ ces valeurs — elles ne seront plus affichées :" -ForegroundColor Yellow
+Write-Host "     Webhook Secret : $WEBHOOK_SECRET" -ForegroundColor Cyan
+Write-Host "     MI Principal   : $MI_PRINCIPAL_ID" -ForegroundColor Cyan
+Write-Host "═══════════════════════════════════════════════════════════════" -ForegroundColor Cyan

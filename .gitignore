@@ -12,7 +12,8 @@ __pycache__/
 *.pyo
 *.egg-info/
 dist/
-build/
+build/*
+!build/scripts/
 .venv/
 venv/
 *.egg
