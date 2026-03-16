@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { KqlExecutor } from "../kql-executor.js";
-import type { BalloonTelemetry } from "../../../shared/types.js";
+import type { BalloonTelemetry } from "../../shared/types.js";
 
 export const getFleetStatusSchema = z.object({});
 

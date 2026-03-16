@@ -45,28 +45,28 @@ import { getNotamsSchema, getNotams } from "./tools/get-notams.js";
 const executor = new KqlExecutor(CLUSTER_URL, DATABASE);
 
 // Register tools
-server.tool("get_fleet_status", getFleetStatusSchema, async () => {
+server.tool("get_fleet_status", getFleetStatusSchema.shape, async () => {
   const result = await getFleetStatus(executor);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_balloon_detail", getBalloonDetailSchema, async (input) => {
+server.tool("get_balloon_detail", getBalloonDetailSchema.shape, async (input) => {
   const result = await getBalloonDetail(executor, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_flight_history", getFlightHistorySchema, async (input) => {
+server.tool("get_flight_history", getFlightHistorySchema.shape, async (input) => {
   const result = await getFlightHistory(executor, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_active_alerts", getActiveAlertsSchema, async (input) => {
+server.tool("get_active_alerts", getActiveAlertsSchema.shape, async (input) => {
   const result = await getActiveAlerts(executor, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
@@ -75,7 +75,7 @@ server.tool("get_active_alerts", getActiveAlertsSchema, async (input) => {
 
 server.tool(
   "recommend_landing_site",
-  recommendLandingSiteSchema,
+  recommendLandingSiteSchema.shape,
   async (input) => {
     const result = await recommendLandingSite(input);
     return {
@@ -84,14 +84,14 @@ server.tool(
   }
 );
 
-server.tool("plan_flight", planFlightSchema, async (input) => {
+server.tool("plan_flight", planFlightSchema.shape, async (input) => {
   const result = await planFlight(input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_notams", getNotamsSchema, async (input) => {
+server.tool("get_notams", getNotamsSchema.shape, async (input) => {
   const result = await getNotams(input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],

@@ -1,4 +1,4 @@
-import { KustoClient, KustoConnectionStringBuilder } from "@azure/data-explorer";
+import { Client as KustoClient, KustoConnectionStringBuilder } from "azure-kusto-data";
 import { DefaultAzureCredential } from "@azure/identity";
 
 export class KqlExecutor {
@@ -25,11 +25,7 @@ export class KqlExecutor {
 
     const rows: Record<string, unknown>[] = [];
     for (const row of primaryResult.rows()) {
-      const record: Record<string, unknown> = {};
-      primaryResult.columns.forEach((col, idx) => {
-        record[col.name] = idx < (row as unknown[]).length ? row[idx] : null;
-      });
-      rows.push(record);
+      rows.push(row.toJSON<Record<string, unknown>>());
     }
 
     return rows;

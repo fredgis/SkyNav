@@ -40,35 +40,35 @@ import {
 const client = new FabricIqClient(API_URL, ONTOLOGY_NAME);
 
 // Register tools
-server.tool("get_entities", getEntitiesSchema, async (input) => {
+server.tool("get_entities", getEntitiesSchema.shape, async (input) => {
   const result = await getEntities(client, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_entity_detail", getEntityDetailSchema, async (input) => {
+server.tool("get_entity_detail", getEntityDetailSchema.shape, async (input) => {
   const result = await getEntityDetail(client, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_relationships", getRelationshipsSchema, async (input) => {
+server.tool("get_relationships", getRelationshipsSchema.shape, async (input) => {
   const result = await getRelationships(client, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("search_ontology", searchOntologySchema, async (input) => {
+server.tool("search_ontology", searchOntologySchema.shape, async (input) => {
   const result = await searchOntology(client, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("check_restricted_zones", checkRestrictedZonesSchema, async (input) => {
+server.tool("check_restricted_zones", checkRestrictedZonesSchema.shape, async (input) => {
   const result = await checkRestrictedZones(client, input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],

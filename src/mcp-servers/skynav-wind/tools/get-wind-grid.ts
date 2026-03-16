@@ -51,17 +51,14 @@ export async function getWindGrid(
       if (!response.ok) continue;
 
       const data = (await response.json()) as {
-        hourly?: {
-          [`windspeed_${number}hPa`]: number[];
-          [`winddirection_${number}hPa`]: number[];
-        };
+        hourly?: Record<string, number[]>;
       };
 
       const hourly = data.hourly;
       if (!hourly) continue;
 
-      const windspeedKey = `windspeed_${pressureLevel}hPa` as const;
-      const winddirectionKey = `winddirection_${pressureLevel}hPa` as const;
+      const windspeedKey = `windspeed_${pressureLevel}hPa`;
+      const winddirectionKey = `winddirection_${pressureLevel}hPa`;
 
       const speed = hourly[windspeedKey]?.[0] ?? 0;
       const direction = hourly[winddirectionKey]?.[0] ?? 0;

@@ -20,21 +20,21 @@ import {
 } from "./tools/get-wind-forecast.js";
 
 // Register tools
-server.tool("get_wind_grid", getWindGridSchema, async (input) => {
+server.tool("get_wind_grid", getWindGridSchema.shape, async (input) => {
   const result = await getWindGrid(input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_wind_at_altitude", getWindAtAltitudeSchema, async (input) => {
+server.tool("get_wind_at_altitude", getWindAtAltitudeSchema.shape, async (input) => {
   const result = await getWindAtAltitude(input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],
   };
 });
 
-server.tool("get_wind_forecast", getWindForecastSchema, async (input) => {
+server.tool("get_wind_forecast", getWindForecastSchema.shape, async (input) => {
   const result = await getWindForecast(input);
   return {
     content: [{ type: "text", text: JSON.stringify(result) }],

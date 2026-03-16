@@ -1,5 +1,5 @@
 import { DefaultAzureCredential } from "@azure/identity";
-import { TTLCache } from "../../shared/ttl-cache.js";
+import { TTLCache } from "../shared/ttl-cache.js";
 
 export class FabricIqClient {
   private apiUrl: string;

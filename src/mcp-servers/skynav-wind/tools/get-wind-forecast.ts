@@ -33,11 +33,7 @@ export async function getWindForecast(
   }
 
   const data = (await response.json()) as {
-    hourly?: {
-      time: string[];
-      [`windspeed_${number}hPa`]: number[];
-      [`winddirection_${number}hPa`]: number[];
-    };
+    hourly?: Record<string, unknown>;
   };
 
   const hourly = data.hourly;
@@ -45,13 +41,13 @@ export async function getWindForecast(
     throw new Error("No hourly data in forecast response");
   }
 
-  const windspeedKey = `windspeed_${pressureLevel}hPa` as const;
-  const winddirectionKey = `winddirection_${pressureLevel}hPa` as const;
+  const windspeedKey = `windspeed_${pressureLevel}hPa`;
+  const winddirectionKey = `winddirection_${pressureLevel}hPa`;
 
   const forecast: WindForecastPoint[] = [];
-  const times = hourly.time;
-  const speeds = hourly[windspeedKey];
-  const directions = hourly[winddirectionKey];
+  const times = hourly["time"] as string[] | undefined;
+  const speeds = hourly[windspeedKey] as number[] | undefined;
+  const directions = hourly[winddirectionKey] as number[] | undefined;
 
   if (!times || !speeds || !directions) {
     throw new Error("Missing wind data in forecast response");

@@ -31,17 +31,14 @@ export async function getWindAtAltitude(
     if (!response.ok) continue;
 
     const data = (await response.json()) as {
-      hourly?: {
-        [`windspeed_${number}hPa`]: number[];
-        [`winddirection_${number}hPa`]: number[];
-      };
+      hourly?: Record<string, number[]>;
     };
 
     const hourly = data.hourly;
     if (!hourly) continue;
 
-    const windspeedKey = `windspeed_${level.pressure_hpa}hPa` as const;
-    const winddirectionKey = `winddirection_${level.pressure_hpa}hPa` as const;
+    const windspeedKey = `windspeed_${level.pressure_hpa}hPa`;
+    const winddirectionKey = `winddirection_${level.pressure_hpa}hPa`;
 
     const speed = hourly[windspeedKey]?.[0] ?? 0;
     const direction = hourly[winddirectionKey]?.[0] ?? 0;

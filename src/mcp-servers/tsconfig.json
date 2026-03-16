@@ -13,6 +13,6 @@
     "declaration": true,
     "sourceMap": true
   },
-  "include": ["skynav-data", "skynav-ontology", "skynav-wind"],
+  "include": ["shared", "skynav-data", "skynav-ontology", "skynav-wind"],
   "exclude": ["node_modules", "dist"]
 }
