@@ -41,7 +41,7 @@ const mockRelationships: OntologyRelationship[] = [
 describe("ontology-api", () => {
   beforeEach(() => {
     clearCache();
-    global.fetch = vi.fn();
+    globalThis.fetch = vi.fn() as unknown as typeof globalThis.fetch;
   });
 
   afterEach(() => {
@@ -50,18 +50,18 @@ describe("ontology-api", () => {
 
   describe("fetchEntities", () => {
     it("fetches entities from API", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => mockEntities,
       });
 
       const result = await fetchEntities();
       expect(result).toEqual(mockEntities);
-      expect(global.fetch).toHaveBeenCalledWith("/api/ontology/entities");
+      expect(globalThis.fetch).toHaveBeenCalledWith("/api/ontology/entities");
     });
 
     it("returns cached entities on second call", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => mockEntities,
       });
@@ -71,11 +71,11 @@ describe("ontology-api", () => {
 
       expect(result1).toEqual(mockEntities);
       expect(result2).toEqual(mockEntities);
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
 
     it("handles HTTP errors", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: false,
         status: 404,
         statusText: "Not Found",
@@ -89,7 +89,7 @@ describe("ontology-api", () => {
     });
 
     it("handles network errors", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
         new Error("Network timeout")
       );
 
@@ -103,18 +103,18 @@ describe("ontology-api", () => {
 
   describe("fetchRelationships", () => {
     it("fetches relationships from API", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => mockRelationships,
       });
 
       const result = await fetchRelationships();
       expect(result).toEqual(mockRelationships);
-      expect(global.fetch).toHaveBeenCalledWith("/api/ontology/relationships");
+      expect(globalThis.fetch).toHaveBeenCalledWith("/api/ontology/relationships");
     });
 
     it("caches relationship results", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => mockRelationships,
       });
@@ -123,27 +123,27 @@ describe("ontology-api", () => {
       const result2 = await fetchRelationships();
 
       expect(result2).toEqual(mockRelationships);
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("fetchEntityDetail", () => {
     it("fetches entity detail by type and ID", async () => {
       const entity = mockEntities[0];
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => entity,
       });
 
       const result = await fetchEntityDetail("Balloon", "B-001");
       expect(result).toEqual(entity);
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(globalThis.fetch).toHaveBeenCalledWith(
         "/api/ontology/entities/Balloon/B-001"
       );
     });
 
     it("caches entity detail results", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => mockEntities[0],
       });
@@ -152,20 +152,20 @@ describe("ontology-api", () => {
       const result2 = await fetchEntityDetail("Balloon", "B-001");
 
       expect(result2).toEqual(mockEntities[0]);
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("searchEntities", () => {
     it("searches entities with query parameter", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => [mockEntities[0]],
       });
 
       const result = await searchEntities("Balloon");
       expect(result).toEqual([mockEntities[0]]);
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(globalThis.fetch).toHaveBeenCalledWith(
         "/api/ontology/entities/search?q=Balloon"
       );
     });
@@ -173,17 +173,17 @@ describe("ontology-api", () => {
     it("returns empty array for empty query", async () => {
       const result = await searchEntities("");
       expect(result).toEqual([]);
-      expect(global.fetch).not.toHaveBeenCalled();
+      expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
     it("URL encodes search query", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         ok: true,
         json: async () => [],
       });
 
       await searchEntities("Jean Dupont");
-      expect(global.fetch).toHaveBeenCalledWith(
+      expect(globalThis.fetch).toHaveBeenCalledWith(
         "/api/ontology/entities/search?q=Jean%20Dupont"
       );
     });
@@ -191,7 +191,7 @@ describe("ontology-api", () => {
 
   describe("clearCache", () => {
     it("clears all cached data", async () => {
-      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: true,
         json: async () => mockEntities,
       });
@@ -200,7 +200,7 @@ describe("ontology-api", () => {
       clearCache();
       await fetchEntities();
 
-      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     });
   });
 });

@@ -46,7 +46,7 @@ describe("fabricAuthMiddleware", () => {
   const ORIGINAL_ENV = { ...process.env };
 
   beforeEach(() => {
-    mockNext = vi.fn() as NextFunction;
+    mockNext = vi.fn() as unknown as NextFunction;
     jwtVerifyMock.mockReset();
     // Default production-like env
     process.env.NODE_ENV = "production";

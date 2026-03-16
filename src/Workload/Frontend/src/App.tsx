@@ -20,11 +20,10 @@ function App() {
     setMapView,
     setActiveTab,
     updateFleetData,
-    updateActiveAlerts,
   } = useFleetState();
 
   // Telemetry polling fallback — feeds into agent state when data arrives
-  const { balloons: polledBalloons, lastUpdate, isConnected } = useTelemetry();
+  const { balloons: polledBalloons, lastUpdate } = useTelemetry();
 
   // UI-only local state (not shared with agent)
   const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(new Set());

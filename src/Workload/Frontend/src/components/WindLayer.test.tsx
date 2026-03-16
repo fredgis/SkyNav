@@ -1,3 +1,4 @@
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { render } from "@testing-library/react";
 import { MapContainer } from "react-leaflet";
 import { WindLayer } from "./WindLayer";

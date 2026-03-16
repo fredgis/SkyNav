@@ -1,15 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import request from "supertest";
-import express, { type Router } from "express";
+import express from "express";
 
 // ---------------------------------------------------------------------------
-// Mock node:fs — prevent real filesystem access
+// Mock node:fs — prevent real filesystem access.
+// The factory runs BEFORE the SUT is loaded, so module-level readFileSync
+// (for package.json version) and later calls from checkMcpConfig() both
+// route through our fakes.
 // ---------------------------------------------------------------------------
-const existsSyncMock = vi.fn<[path: string], boolean>();
-const readFileSyncMock = vi.fn<[path: string, encoding: string], string>();
+const existsSyncMock = vi.fn((_p: string): boolean => true);
+const readFileSyncMock = vi.fn((_p: string, _e?: string): string => {
+  if (typeof _p === "string" && _p.includes("package.json")) {
+    return JSON.stringify({ version: "1.2.3" });
+  }
+  return JSON.stringify({ mcpServers: {} });
+});
 
-vi.mock("node:fs", async () => {
-  const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
   return {
     ...actual,
     existsSync: (...args: [string]) => existsSyncMock(...args),
@@ -18,9 +26,12 @@ vi.mock("node:fs", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mock global fetch — prevent real HTTP calls
+// Mock global fetch — prevent real HTTP calls.
 // ---------------------------------------------------------------------------
-const fetchMock = vi.fn<[input: string | URL | Request, init?: RequestInit], Promise<Response>>();
+const fetchMock = vi.fn<
+  [input: string | URL | Request, init?: RequestInit],
+  Promise<Response>
+>();
 
 // ---------------------------------------------------------------------------
 // Env snapshot — restored after each test
@@ -28,38 +39,10 @@ const fetchMock = vi.fn<[input: string | URL | Request, init?: RequestInit], Pro
 const ORIGINAL_ENV = { ...process.env };
 
 // ---------------------------------------------------------------------------
-// Helper: import the health router with a fresh module graph.
-// Because health.ts captures `isProduction` and `appVersion` at load time,
-// we must reset the module registry *before* each import so that the
-// module re-evaluates with the current process.env.
+// Helpers
 // ---------------------------------------------------------------------------
-async function importHealthRouter(): Promise<{ healthRouter: Router }> {
-  vi.resetModules();
-  // readFileSync is called at module level for package.json version
-  readFileSyncMock.mockImplementation((_path: string, _enc: string) => {
-    // If the module-level code reads package.json, return a valid one
-    if (_path.includes("package.json")) {
-      return JSON.stringify({ version: "1.2.3" });
-    }
-    throw new Error(`Unexpected readFileSync call: ${_path}`);
-  });
-  // existsSync should not be called at module level, but be safe
-  existsSyncMock.mockReturnValue(false);
 
-  const mod = await import("../health.js");
-  return { healthRouter: mod.healthRouter };
-}
-
-function buildApp(router: Router): express.Express {
-  const app = express();
-  app.use(express.json());
-  app.use("/health", router);
-  return app;
-}
-
-/**
- * Set all REQUIRED_ENV_KEYS to valid placeholder values.
- */
+/** Set all REQUIRED_ENV_KEYS to valid placeholder values. */
 function setAllRequiredEnv(): void {
   process.env["SKYNAV_EVENTHOUSE_CLUSTER_URL"] = "https://kql.test.local";
   process.env["SKYNAV_EVENTHOUSE_DATABASE"] = "skynav_db";
@@ -67,6 +50,45 @@ function setAllRequiredEnv(): void {
   process.env["SKYNAV_ONTOLOGY_NAME"] = "skynav";
   process.env["SKYNAV_AAD_CLIENT_ID"] = "client-id-test";
   process.env["SKYNAV_AAD_TENANT_ID"] = "tenant-id-test";
+}
+
+/**
+ * Configure the fs mocks for the mcp.json check.
+ * Package.json always returns `{ version: "1.2.3" }`.
+ */
+function setupFsMocks(opts: {
+  mcpExists?: boolean;
+  mcpContent?: string;
+}): void {
+  const { mcpExists = true, mcpContent = JSON.stringify({ mcpServers: {} }) } =
+    opts;
+
+  existsSyncMock.mockImplementation((_path: string) => mcpExists);
+
+  readFileSyncMock.mockImplementation((path: string) => {
+    if (path.includes("package.json")) {
+      return JSON.stringify({ version: "1.2.3" });
+    }
+    return mcpContent;
+  });
+}
+
+/**
+ * Import a fresh health router. Because `isProduction` and `appVersion` are
+ * captured at module-load time we must `vi.resetModules()` first so the new
+ * import re-evaluates with the current `process.env`.
+ */
+async function importFreshRouter(): Promise<express.Router> {
+  vi.resetModules();
+  const mod = await import("../health.js");
+  return mod.healthRouter;
+}
+
+function buildApp(router: express.Router): express.Express {
+  const app = express();
+  app.use(express.json());
+  app.use("/health", router);
+  return app;
 }
 
 // =========================================================================
@@ -78,8 +100,11 @@ describe("Health route", () => {
     process.env = { ...ORIGINAL_ENV };
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
+    fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
     existsSyncMock.mockReset();
     readFileSyncMock.mockReset();
+    // Default FS behaviour — healthy path
+    setupFsMocks({});
   });
 
   afterEach(() => {
@@ -88,28 +113,13 @@ describe("Health route", () => {
   });
 
   // -----------------------------------------------------------------------
-  // 1. aggregateStatus logic (tested through the full endpoint)
+  // 1. aggregateStatus logic (tested via the full endpoint)
   // -----------------------------------------------------------------------
   describe("aggregateStatus", () => {
-    it("returns 'healthy' when all components are healthy", async () => {
+    it("returns healthy when ALL components are healthy", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      // KQL endpoint returns 200
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        return new Response(null, { status: 200 });
-      });
-
-      // MCP config exists and is valid JSON
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -121,27 +131,15 @@ describe("Health route", () => {
       expect(res.body.components.environment.status).toBe("healthy");
     });
 
-    it("returns 'unhealthy' when KQL eventhouse is unhealthy", async () => {
+    it("returns unhealthy when KQL eventhouse is unhealthy", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      // KQL fetch rejects — network error → unhealthy
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("kql") || urlStr.includes("eventhouse")) {
-          throw new Error("ECONNREFUSED");
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("kql")) throw new Error("ECONNREFUSED");
         return new Response(null, { status: 200 });
-      });
-
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
       });
 
       const res = await request(app).get("/health");
@@ -151,21 +149,10 @@ describe("Health route", () => {
       expect(res.body.components.kql_eventhouse.status).toBe("unhealthy");
     });
 
-    it("returns 'unhealthy' when environment is unhealthy", async () => {
+    it("returns unhealthy when environment check is unhealthy", async () => {
       process.env.NODE_ENV = "development";
-      // Don't set any required env vars → all missing → unhealthy
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      // fetch won't be called if URL env isn't set, but make it safe
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
-      });
+      // No required env vars → all missing → unhealthy
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -174,59 +161,15 @@ describe("Health route", () => {
       expect(res.body.components.environment.status).toBe("unhealthy");
     });
 
-    it("returns 'degraded' when fabric_iq is degraded but critical components are healthy", async () => {
+    it("returns degraded when fabric_iq returns non-200 but critical components healthy", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      // Remove SKYNAV_ONTOLOGY_API_URL → fabric_iq returns degraded
-      delete process.env["SKYNAV_ONTOLOGY_API_URL"];
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      // KQL still healthy
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
-      });
-
-      const res = await request(app).get("/health");
-
-      // environment is unhealthy because SKYNAV_ONTOLOGY_API_URL is required
-      // So overall should be unhealthy (env is a critical component)
-      // Let's re-set it but make ontology URL only absent for fetch check:
-      // Actually, the delete above means checkEnvironment will report unhealthy
-      // because SKYNAV_ONTOLOGY_API_URL is in REQUIRED_ENV_KEYS.
-      // To test degraded, we need env healthy + fabric_iq degraded.
-      // That requires SKYNAV_ONTOLOGY_API_URL set (env happy) but fabric_iq
-      // endpoint returning non-ok. But checkFabricIqApi only degrades when URL is unset.
-      // Let's instead test with a non-200 fabric_iq endpoint.
-      expect(res.status).toBe(503); // env unhealthy → 503
-    });
-
-    it("returns 'degraded' when fabric_iq endpoint returns non-200 but kql and env are healthy", async () => {
-      process.env.NODE_ENV = "development";
-      setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("ontology")) {
-          return new Response(null, { status: 503 });
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("ontology")) return new Response(null, { status: 503 });
         return new Response(null, { status: 200 });
-      });
-
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
       });
 
       const res = await request(app).get("/health");
@@ -237,29 +180,17 @@ describe("Health route", () => {
       expect(res.body.components.fabric_iq_api.error).toBe("HTTP 503");
     });
 
-    it("returns 'degraded' for mixed non-critical degradation", async () => {
+    it("returns degraded for mixed non-critical degradation (fabric_iq + mcp_config)", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      // fabric_iq returns 500 (degraded) AND mcp_config missing (degraded)
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("ontology")) {
-          return new Response(null, { status: 500 });
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("ontology")) return new Response(null, { status: 500 });
         return new Response(null, { status: 200 });
       });
-
-      // MCP config not found
-      existsSyncMock.mockReturnValue(false);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        throw new Error("ENOENT");
-      });
+      setupFsMocks({ mcpExists: false });
 
       const res = await request(app).get("/health");
 
@@ -277,17 +208,7 @@ describe("Health route", () => {
     it("reports healthy when all required env vars are set", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -295,28 +216,17 @@ describe("Health route", () => {
       expect(res.body.components.environment.error).toBeUndefined();
     });
 
-    it("reports unhealthy with list of missing vars in development mode", async () => {
+    it("reports unhealthy and lists missing vars in development mode", async () => {
       process.env.NODE_ENV = "development";
-      // Set only some env vars
+      // Set only 2 of 6
       process.env["SKYNAV_EVENTHOUSE_CLUSTER_URL"] = "https://kql.test.local";
       process.env["SKYNAV_AAD_CLIENT_ID"] = "client-id-test";
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
       const env = res.body.components.environment;
       expect(env.status).toBe("unhealthy");
-      // Development mode shows individual variable names
       expect(env.error).toContain("Missing:");
       expect(env.error).toContain("SKYNAV_EVENTHOUSE_DATABASE");
       expect(env.error).toContain("SKYNAV_ONTOLOGY_API_URL");
@@ -324,74 +234,37 @@ describe("Health route", () => {
       expect(env.error).toContain("SKYNAV_AAD_TENANT_ID");
     });
 
-    it("reports unhealthy with count only in production mode", async () => {
+    it("reports unhealthy with sanitised count in production mode", async () => {
       process.env.NODE_ENV = "production";
-      // Set only some env vars
       process.env["SKYNAV_EVENTHOUSE_CLUSTER_URL"] = "https://kql.test.local";
       process.env["SKYNAV_AAD_CLIENT_ID"] = "client-id-test";
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
       const env = res.body.components.environment;
       expect(env.status).toBe("unhealthy");
-      // Production mode sanitizes — shows count, not names
       expect(env.error).toMatch(/4 required env var\(s\) missing/);
+      // Must NOT leak variable names in production
       expect(env.error).not.toContain("SKYNAV_EVENTHOUSE_DATABASE");
     });
 
-    it("reports unhealthy when all env vars are missing", async () => {
+    it("reports unhealthy when ALL env vars are missing (development)", async () => {
       process.env.NODE_ENV = "development";
-      // None of the REQUIRED_ENV_KEYS set
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
       const env = res.body.components.environment;
       expect(env.status).toBe("unhealthy");
       expect(env.error).toContain("Missing:");
-      // Should list all 6 required keys
       expect(env.error).toContain("SKYNAV_EVENTHOUSE_CLUSTER_URL");
-      expect(env.error).toContain("SKYNAV_EVENTHOUSE_DATABASE");
-      expect(env.error).toContain("SKYNAV_ONTOLOGY_API_URL");
-      expect(env.error).toContain("SKYNAV_ONTOLOGY_NAME");
-      expect(env.error).toContain("SKYNAV_AAD_CLIENT_ID");
       expect(env.error).toContain("SKYNAV_AAD_TENANT_ID");
     });
 
-    it("reports unhealthy with count when all env vars are missing in production", async () => {
+    it("reports unhealthy with full count when ALL env vars are missing (production)", async () => {
       process.env.NODE_ENV = "production";
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -408,16 +281,11 @@ describe("Health route", () => {
     it("reports healthy when mcp.json exists and is valid JSON", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: { geospatial: {} } });
+      setupFsMocks({
+        mcpExists: true,
+        mcpContent: JSON.stringify({ mcpServers: { geospatial: {} } }),
       });
 
       const res = await request(app).get("/health");
@@ -426,92 +294,59 @@ describe("Health route", () => {
       expect(res.body.components.mcp_config.error).toBeUndefined();
     });
 
-    it("reports degraded when mcp.json does not exist (development — shows path)", async () => {
+    it("reports degraded when mcp.json is missing — development shows path", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(false);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        throw new Error("ENOENT");
-      });
+      setupFsMocks({ mcpExists: false });
 
       const res = await request(app).get("/health");
 
       const mcp = res.body.components.mcp_config;
       expect(mcp.status).toBe("degraded");
-      // Dev mode shows the full path
       expect(mcp.error).toContain("mcp.json not found at");
     });
 
-    it("reports degraded when mcp.json does not exist (production — sanitized)", async () => {
+    it("reports degraded when mcp.json is missing — production sanitises error", async () => {
       process.env.NODE_ENV = "production";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(false);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        throw new Error("ENOENT");
-      });
+      setupFsMocks({ mcpExists: false });
 
       const res = await request(app).get("/health");
 
       const mcp = res.body.components.mcp_config;
       expect(mcp.status).toBe("degraded");
       expect(mcp.error).toBe("mcp.json not found");
-      // Should NOT include a file-system path in production
-      expect(mcp.error).not.toContain("/");
-      expect(mcp.error).not.toContain("\\");
+      // Must NOT expose filesystem paths in production
+      expect(mcp.error).not.toContain("/src/");
+      expect(mcp.error).not.toContain("\\src\\");
     });
 
-    it("reports degraded when mcp.json contains invalid JSON (development — shows parse error)", async () => {
+    it("reports degraded when mcp.json contains invalid JSON — development shows parse error", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return "{ invalid json !!!";
-      });
+      setupFsMocks({ mcpExists: true, mcpContent: "{ invalid json !!!" });
 
       const res = await request(app).get("/health");
 
       const mcp = res.body.components.mcp_config;
       expect(mcp.status).toBe("degraded");
-      // Dev mode forwards the JSON.parse error message
       expect(mcp.error).toBeDefined();
-      expect(mcp.error!.length).toBeGreaterThan(0);
+      expect(typeof mcp.error).toBe("string");
+      expect((mcp.error as string).length).toBeGreaterThan(0);
     });
 
-    it("reports degraded when mcp.json contains invalid JSON (production — generic message)", async () => {
+    it("reports degraded when mcp.json contains invalid JSON — production shows generic message", async () => {
       process.env.NODE_ENV = "production";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return "NOT VALID JSON {{{{";
-      });
+      setupFsMocks({ mcpExists: true, mcpContent: "NOT VALID JSON {{{{" });
 
       const res = await request(app).get("/health");
 
@@ -520,25 +355,21 @@ describe("Health route", () => {
       expect(mcp.error).toBe("Failed to parse mcp.json");
     });
 
-    it("uses SKYNAV_MCP_CONFIG_PATH env var when set", async () => {
+    it("uses SKYNAV_MCP_CONFIG_PATH when set", async () => {
       process.env.NODE_ENV = "development";
       process.env.SKYNAV_MCP_CONFIG_PATH = "/custom/path/mcp.json";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockImplementation((path: string) => {
-        return path === "/custom/path/mcp.json";
-      });
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
+      existsSyncMock.mockImplementation((p: string) =>
+        p === "/custom/path/mcp.json"
+      );
+      readFileSyncMock.mockImplementation((p: string) => {
+        if (p.includes("package.json"))
           return JSON.stringify({ version: "1.2.3" });
-        }
-        if (path === "/custom/path/mcp.json") {
+        if (p === "/custom/path/mcp.json")
           return JSON.stringify({ mcpServers: {} });
-        }
-        throw new Error(`Unexpected path: ${path}`);
+        throw new Error(`Unexpected readFileSync: ${p}`);
       });
 
       const res = await request(app).get("/health");
@@ -553,23 +384,13 @@ describe("Health route", () => {
   describe("checkKqlEventhouse", () => {
     it("reports unhealthy when SKYNAV_EVENTHOUSE_CLUSTER_URL is not set", async () => {
       process.env.NODE_ENV = "development";
-      // Set env keys except the cluster URL
+      // All except cluster URL
       process.env["SKYNAV_EVENTHOUSE_DATABASE"] = "skynav_db";
       process.env["SKYNAV_ONTOLOGY_API_URL"] = "https://ontology.test.local";
       process.env["SKYNAV_ONTOLOGY_NAME"] = "skynav";
-      process.env["SKYNAV_AAD_CLIENT_ID"] = "client-id";
-      process.env["SKYNAV_AAD_TENANT_ID"] = "tenant-id";
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      process.env["SKYNAV_AAD_CLIENT_ID"] = "cid";
+      process.env["SKYNAV_AAD_TENANT_ID"] = "tid";
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -582,17 +403,7 @@ describe("Health route", () => {
     it("reports healthy when KQL endpoint returns 200", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -603,22 +414,12 @@ describe("Health route", () => {
     it("reports degraded when KQL endpoint returns non-200", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("kql")) {
-          return new Response(null, { status: 401 });
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("kql")) return new Response(null, { status: 401 });
         return new Response(null, { status: 200 });
-      });
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
       });
 
       const res = await request(app).get("/health");
@@ -637,20 +438,9 @@ describe("Health route", () => {
       process.env["SKYNAV_EVENTHOUSE_CLUSTER_URL"] = "https://kql.test.local";
       process.env["SKYNAV_EVENTHOUSE_DATABASE"] = "skynav_db";
       process.env["SKYNAV_ONTOLOGY_NAME"] = "skynav";
-      process.env["SKYNAV_AAD_CLIENT_ID"] = "client-id";
-      process.env["SKYNAV_AAD_TENANT_ID"] = "tenant-id";
-      // SKYNAV_ONTOLOGY_API_URL intentionally not set
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      process.env["SKYNAV_AAD_CLIENT_ID"] = "cid";
+      process.env["SKYNAV_AAD_TENANT_ID"] = "tid";
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -660,73 +450,34 @@ describe("Health route", () => {
       );
     });
 
-    it("reports healthy when Fabric IQ endpoint returns 200", async () => {
+    it("reports unhealthy when Fabric IQ fetch throws", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
-
-      const res = await request(app).get("/health");
-
-      expect(res.body.components.fabric_iq_api.status).toBe("healthy");
-      expect(res.body.components.fabric_iq_api.latencyMs).toBeTypeOf("number");
-    });
-
-    it("reports unhealthy when Fabric IQ endpoint fetch throws", async () => {
-      process.env.NODE_ENV = "development";
-      setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("ontology")) {
-          throw new Error("DNS resolution failed");
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("ontology")) throw new Error("DNS resolution failed");
         return new Response(null, { status: 200 });
-      });
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
       });
 
       const res = await request(app).get("/health");
 
       expect(res.body.components.fabric_iq_api.status).toBe("unhealthy");
-      expect(res.body.components.fabric_iq_api.error).toBe("DNS resolution failed");
+      expect(res.body.components.fabric_iq_api.error).toBe(
+        "DNS resolution failed"
+      );
     });
   });
 
   // -----------------------------------------------------------------------
-  // 6. Full GET /health endpoint integration — response shape & HTTP codes
+  // 6. Full GET /health — response shape & HTTP status codes
   // -----------------------------------------------------------------------
   describe("GET /health — integration", () => {
-    it("returns 200 with correct shape when all components are healthy", async () => {
+    it("returns 200 with the correct shape when all components healthy", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({ mcpServers: {} });
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -748,20 +499,10 @@ describe("Health route", () => {
       );
     });
 
-    it("returns 503 when overall status is unhealthy", async () => {
+    it("returns 503 when the overall status is unhealthy", async () => {
       process.env.NODE_ENV = "development";
-      // No required env vars → environment unhealthy → overall unhealthy
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      // No required env vars → unhealthy
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -769,26 +510,15 @@ describe("Health route", () => {
       expect(res.body.status).toBe("unhealthy");
     });
 
-    it("returns 200 when overall status is degraded", async () => {
+    it("returns 200 when the overall status is degraded", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
+      const app = buildApp(await importFreshRouter());
 
-      // Make fabric_iq return non-200
-      fetchMock.mockImplementation(async (url: string | URL | Request) => {
-        const urlStr = typeof url === "string" ? url : url.toString();
-        if (urlStr.includes("ontology")) {
-          return new Response(null, { status: 500 });
-        }
+      fetchMock.mockImplementation(async (url) => {
+        const u = typeof url === "string" ? url : String(url);
+        if (u.includes("ontology")) return new Response(null, { status: 500 });
         return new Response(null, { status: 200 });
-      });
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
       });
 
       const res = await request(app).get("/health");
@@ -800,17 +530,7 @@ describe("Health route", () => {
     it("includes uptime as a non-negative integer", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
@@ -822,90 +542,48 @@ describe("Health route", () => {
     it("includes a valid ISO 8601 timestamp", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
-      const parsed = new Date(res.body.timestamp);
+      const parsed = new Date(res.body.timestamp as string);
       expect(parsed.toISOString()).toBe(res.body.timestamp);
     });
 
     it("reports version from package.json", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
       expect(res.body.version).toBe("1.2.3");
     });
 
-    it("always includes all four component keys", async () => {
+    it("always includes exactly four component keys", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
-      const componentKeys = Object.keys(res.body.components);
-      expect(componentKeys).toContain("kql_eventhouse");
-      expect(componentKeys).toContain("fabric_iq_api");
-      expect(componentKeys).toContain("mcp_config");
-      expect(componentKeys).toContain("environment");
-      expect(componentKeys).toHaveLength(4);
+      const keys = Object.keys(res.body.components as Record<string, unknown>);
+      expect(keys).toContain("kql_eventhouse");
+      expect(keys).toContain("fabric_iq_api");
+      expect(keys).toContain("mcp_config");
+      expect(keys).toContain("environment");
+      expect(keys).toHaveLength(4);
     });
 
-    it("healthy component includes latencyMs for endpoint checks", async () => {
+    it("includes latencyMs only for endpoint-based checks", async () => {
       process.env.NODE_ENV = "development";
       setAllRequiredEnv();
-      const { healthRouter } = await importHealthRouter();
-      const app = buildApp(healthRouter);
-
-      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-      existsSyncMock.mockReturnValue(true);
-      readFileSyncMock.mockImplementation((path: string) => {
-        if (path.includes("package.json")) {
-          return JSON.stringify({ version: "1.2.3" });
-        }
-        return JSON.stringify({});
-      });
+      const app = buildApp(await importFreshRouter());
 
       const res = await request(app).get("/health");
 
-      // Endpoint checks (kql, fabric_iq) should include latencyMs
       expect(res.body.components.kql_eventhouse.latencyMs).toBeTypeOf("number");
       expect(res.body.components.fabric_iq_api.latencyMs).toBeTypeOf("number");
-      // Non-endpoint checks may not include latencyMs
       expect(res.body.components.mcp_config.latencyMs).toBeUndefined();
       expect(res.body.components.environment.latencyMs).toBeUndefined();
     });

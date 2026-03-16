@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
 import express, { Express } from "express";
-import { copilotKitRouter } from "../copilotkit";
+import { copilotKitRouter } from "../copilotkit.js";
 import { Observable } from "rxjs";
 import { EventType } from "@ag-ui/client";
 
@@ -96,7 +96,7 @@ describe("CopilotKit SSE Endpoint", () => {
 
   it("should handle errors gracefully", async () => {
     // Mock an error
-    const { CopilotSDKAgent } = await import("../../agents/copilot-sdk-agent");
+    const { CopilotSDKAgent } = await import("../../agents/copilot-sdk-agent.js");
     vi.mocked(CopilotSDKAgent).mockImplementationOnce(() => {
       return {
         initialState: {},

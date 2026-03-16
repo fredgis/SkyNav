@@ -1,5 +1,5 @@
 import { useWorkloadContext } from "../context/WorkloadContext.js";
-import { workloadClient } from "@ms-fabric/workload-client";
+import { workloadClient } from "../lib/fabric-client";
 
 export interface FabricContext {
   getAuthToken: () => Promise<string>;

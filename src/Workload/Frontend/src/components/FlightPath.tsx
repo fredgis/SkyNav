@@ -21,7 +21,7 @@ export function FlightPath({ positions, color }: FlightPathProps) {
   const maxAltitude = Math.max(...positions.map((p) => p.altitude_m));
 
   // Use gradient color if not explicitly provided
-  const pathColor = color || getAltitudeColor(positions[0].altitude_m, maxAltitude);
+  const pathColor = color || getAltitudeColor(positions[0]!.altitude_m, maxAltitude);
 
   return (
     <>

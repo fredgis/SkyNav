@@ -14,7 +14,7 @@ interface RadarFrame {
 export function RadarOverlay({ visible, opacity }: RadarOverlayProps) {
   const [currentFrame, setCurrentFrame] = useState<string | null>(null);
   const [frames, setFrames] = useState<RadarFrame[]>([]);
-  const [frameIndex, setFrameIndex] = useState(0);
+  const [, setFrameIndex] = useState(0);
 
   // Fetch available radar timestamps on mount
   useEffect(() => {
@@ -33,7 +33,7 @@ export function RadarOverlay({ visible, opacity }: RadarOverlayProps) {
           
           setFrames(radarFrames);
           if (radarFrames.length > 0) {
-            setCurrentFrame(radarFrames[0].path);
+            setCurrentFrame(radarFrames[0]?.path ?? null);
           }
         }
       } catch (error) {
@@ -55,7 +55,7 @@ export function RadarOverlay({ visible, opacity }: RadarOverlayProps) {
     const interval = setInterval(() => {
       setFrameIndex((prev) => {
         const next = (prev + 1) % frames.length;
-        setCurrentFrame(frames[next].path);
+        setCurrentFrame(frames[next]?.path ?? null);
         return next;
       });
     }, 500);

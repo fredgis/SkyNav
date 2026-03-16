@@ -4,6 +4,8 @@ import { FLIGHT_PHASE_COLORS } from "../lib/types";
 import type { BalloonTelemetry, FlightPlan, FlightAlert } from "../lib/types";
 import { useFleetState } from "../hooks/useFleetState";
 
+type ChatMessageSender = (msg: { role: string; content: string }) => void;
+
 // ─── BalloonInfoCard ───────────────────────────────────────────────────────
 
 interface BalloonInfoCardProps {
@@ -86,11 +88,11 @@ interface FlightPlanCardProps {
 }
 
 export function FlightPlanCard({ plan }: FlightPlanCardProps) {
-  let appendMessage: ((msg: { role: string; content: string }) => void) | null = null;
+  let appendMessage: ChatMessageSender | null = null;
   try {
     // useCopilotChat may not be available in all render contexts
     const chat = useCopilotChat();
-    appendMessage = chat.appendMessage ?? null;
+    appendMessage = (chat.appendMessage as unknown as ChatMessageSender) ?? null;
   } catch {
     // gracefully degrade — buttons will fall back to window.alert
   }
@@ -215,10 +217,10 @@ interface AlertCardProps {
 export function AlertCard({ alert }: AlertCardProps) {
   const { selectBalloon } = useFleetState();
 
-  let appendMessage: ((msg: { role: string; content: string }) => void) | null = null;
+  let appendMessage: ChatMessageSender | null = null;
   try {
     const chat = useCopilotChat();
-    appendMessage = chat.appendMessage ?? null;
+    appendMessage = (chat.appendMessage as unknown as ChatMessageSender) ?? null;
   } catch {
     // gracefully degrade
   }
@@ -458,14 +460,14 @@ export function useGenerativeUI() {
     parameters: [
       {
         name: "slots",
-        type: "array",
+        type: "object[]" as const,
         description: "Array of time slots with flyability scores",
         required: true,
       },
     ],
     handler: async ({ slots }) => {
       return {
-        component: <ScoringTable slots={slots as TimeSlot[]} />,
+        component: <ScoringTable slots={slots as unknown as TimeSlot[]} />,
       };
     },
   });

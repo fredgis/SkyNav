@@ -1,6 +1,6 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { workloadClient } from "@ms-fabric/workload-client";
+import { workloadClient } from "./lib/fabric-client";
 import { WorkloadProvider } from "./context/WorkloadContext.js";
 import { AppWithCopilot } from "./AppWithCopilot.js";
 

@@ -26,7 +26,7 @@ const mockTelemetryResponse = {
 describe("useTelemetry", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    global.fetch = vi.fn();
+    globalThis.fetch = vi.fn() as unknown as typeof globalThis.fetch;
   });
 
   afterEach(() => {
@@ -35,7 +35,7 @@ describe("useTelemetry", () => {
   });
 
   it("fetches telemetry on mount", async () => {
-    (global.fetch as any).mockResolvedValueOnce({
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: true,
       json: async () => mockTelemetryResponse,
     });
@@ -51,24 +51,24 @@ describe("useTelemetry", () => {
   });
 
   it("polls every 5 seconds", async () => {
-    (global.fetch as any).mockResolvedValue({
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: async () => mockTelemetryResponse,
     });
 
     renderHook(() => useTelemetry());
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(5000);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
 
     vi.advanceTimersByTime(5000);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
   });
 
   it("sets isConnected to false on error", async () => {
-    (global.fetch as any).mockRejectedValueOnce(new Error("Network error"));
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("Network error"));
 
     const { result } = renderHook(() => useTelemetry());
 
@@ -78,7 +78,7 @@ describe("useTelemetry", () => {
   });
 
   it("cleans up on unmount", async () => {
-    (global.fetch as any).mockResolvedValue({
+    (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
       ok: true,
       json: async () => mockTelemetryResponse,
     });
@@ -87,10 +87,10 @@ describe("useTelemetry", () => {
 
     unmount();
 
-    const fetchCallsBefore = (global.fetch as any).mock.calls.length;
+    const fetchCallsBefore = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.length;
     vi.advanceTimersByTime(5000);
     
     // Should not make additional calls after unmount
-    expect((global.fetch as any).mock.calls.length).toBe(fetchCallsBefore);
+    expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.length).toBe(fetchCallsBefore);
   });
 });

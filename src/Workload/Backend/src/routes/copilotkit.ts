@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { CopilotSDKAgent } from "../agents/copilot-sdk-agent.js";
 import { registerSession, unregisterSession } from "../session-registry.js";
-import { INITIAL_AGENT_STATE } from "../../../../shared/types";
+import { INITIAL_AGENT_STATE } from "../shared-types.js";
 
 export const copilotKitRouter = Router();
 
@@ -35,9 +35,11 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
 
     // Prepare run input
     const runInput = {
-      messages: [{ role: "user" as const, content: message }],
+      messages: [{ role: "user" as const, content: message, id: crypto.randomUUID() }],
       threadId: resolvedThreadId,
       runId: crypto.randomUUID(),
+      tools: [] as { name: string; description: string; parameters: unknown }[],
+      context: [] as { description: string; value: string }[],
       state: state || INITIAL_AGENT_STATE,
     };
 

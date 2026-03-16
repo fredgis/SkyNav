@@ -1,4 +1,4 @@
-import { workloadClient } from "@ms-fabric/workload-client";
+import { workloadClient } from "./lib/fabric-client";
 
 // Initialize the workload SDK worker
 workloadClient.initialize();

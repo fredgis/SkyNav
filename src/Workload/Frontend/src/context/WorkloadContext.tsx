@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { workloadClient } from "@ms-fabric/workload-client";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { workloadClient } from "../lib/fabric-client";
 
 export interface WorkloadContextValue {
   workspaceId: string | null;

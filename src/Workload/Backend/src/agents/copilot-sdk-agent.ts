@@ -22,8 +22,7 @@ import { AbstractAgent, EventType } from "@ag-ui/client";
 import type { RunAgentInput, BaseEvent } from "@ag-ui/core";
 import { Observable } from "rxjs";
 import { CopilotClient, approveAll } from "@github/copilot-sdk";
-import type { SkyNavAgentState } from "../../../Frontend/src/lib/types";
-import { INITIAL_AGENT_STATE } from "../../../Frontend/src/lib/types";
+import { INITIAL_AGENT_STATE } from "../shared-types.js";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -212,7 +211,7 @@ export class CopilotSDKAgent extends AbstractAgent {
       systemMessage: { mode: "replace"; content: string };
       onPermissionRequest: typeof approveAll;
       streaming: boolean;
-      mcpServers: Record<string, { type: "stdio"; command: string; args: string[]; env?: Record<string, string> }>;
+      mcpServers: Record<string, { type: "stdio"; command: string; args: string[]; tools: string[]; env?: Record<string, string> }>;
       provider?: CopilotSDKAgentConfig["provider"];
     } = {
       model: this.modelName,
@@ -227,6 +226,7 @@ export class CopilotSDKAgent extends AbstractAgent {
             type: "stdio" as const,
             command: config.command,
             args: config.args,
+            tools: ["*"] as string[],
             env: config.env,
           },
         ])
@@ -397,7 +397,7 @@ export class CopilotSDKAgent extends AbstractAgent {
     const messages = input.messages ?? [];
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i];
-      if (msg.role === "user") {
+      if (msg && msg.role === "user") {
         return (msg as { content?: string }).content ?? "";
       }
     }

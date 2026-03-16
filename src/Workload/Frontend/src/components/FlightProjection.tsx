@@ -1,5 +1,4 @@
 import { Polyline } from "react-leaflet";
-import type { LatLngExpression } from "leaflet";
 
 interface FlightProjectionProps {
   from: { lat: number; lng: number };
@@ -14,7 +13,7 @@ function calculateProjection(
   windDirection: number,
   windSpeed: number,
   descentRate: number
-): LatLngExpression[] {
+): [[number, number], [number, number]] {
   // Simple linear projection for visualization
   // Assume current altitude 500m, descent rate gives time
   const timeMinutes = (500 / descentRate) / 60;
