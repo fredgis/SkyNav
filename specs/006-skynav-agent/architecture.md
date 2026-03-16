@@ -627,6 +627,65 @@ The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent 
 
 ---
 
+## Conversational Agent — How It Works
+
+### Architecture Chain
+
+The agent follows a **Copilot SDK → MCP** pattern — the LLM has zero hardcoded tools and relies entirely on 4 MCP servers for all data access:
+
+```
+User message (CopilotKit React)
+  → POST /api/copilotkit (SSE)
+    → CopilotSDKAgent.run()
+      → CopilotClient.createSession({ model, provider, mcpServers, systemMessage })
+        → Azure OpenAI (gpt-5.2 via Managed Identity)
+          → MCP tool calls (stdio) → results → LLM continues
+      → AG-UI event stream (SSE) → CopilotKit React hooks
+```
+
+`CopilotSDKAgent` (`Backend/src/agents/copilot-sdk-agent.ts`) extends `AbstractAgent` from `@ag-ui/client`. It translates Copilot SDK session events into the AG-UI protocol (SSE) so CopilotKit React hooks (`useCopilotChat`, `useCoAgent`) work unchanged on the frontend.
+
+### System Prompt
+
+Le fichier `src/AGENTS.md` est chargé au démarrage via `readFileSync` et injecté en `systemMessage: { mode: "replace" }` — il remplace entièrement le prompt par défaut du Copilot SDK. Il définit :
+
+- **Persona** : expert Loire Valley, balloon flight dynamics, safety-first mindset, proactif sur les alertes
+- **20 outils** répartis sur 4 MCP servers (pas de tools custom dans le SDK)
+- **Guidelines** : toujours vérifier météo + vent + zones restreintes + NOTAMs avant de recommander un vol
+
+### MCP Servers (20 tools)
+
+La configuration est centralisée dans `src/mcp.json` — le Backend spawne chaque serveur via `stdio` :
+
+| MCP Server | Tools | Data Source |
+|---|---|---|
+| **skynav-data** | 7 — `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight`, `get_notams` | KQL Eventhouse |
+| **skynav-ontology** | 5 — `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ API |
+| **skynav-wind** | 3 — `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level |
+| **open-meteo** | 5 — `get_weather`, `get_forecast`, `get_air_quality`, `geocode_location`, `get_sunrise_sunset` | Open-Meteo public API |
+
+### LLM Provider
+
+Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par défaut). L'authentification est **keyless** — `DefaultAzureCredential` de `@azure/identity` acquiert un Bearer token via le scope `https://cognitiveservices.azure.com/.default`. En production, la Managed Identity de l'App Service est utilisée ; en local, Azure CLI ou VS Code credentials.
+
+Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (endpoint) + `SKYNAV_AZURE_OPENAI_MODEL` (deployment name).
+
+### AG-UI Event Bridge
+
+Le mapping Copilot SDK → AG-UI est fait event par event dans `runCopilotSession()` :
+
+| Copilot SDK Event | AG-UI Event | Effet Frontend |
+|---|---|---|
+| `assistant.message_delta` | `TEXT_MESSAGE_CONTENT` | Streaming texte dans le chat |
+| `tool.execution_start` | `TOOL_CALL_START` + `TOOL_CALL_ARGS` | Indicateur "calling tool…" |
+| `tool.execution_complete` | `TOOL_CALL_END` + `STATE_DELTA` | Map update (pan/zoom/data) |
+| `session.idle` | `TEXT_MESSAGE_END` + `RUN_FINISHED` | Chat message complete |
+| `session.error` | `RUN_ERROR` | Error display |
+
+Les `STATE_DELTA` sont émis intelligemment : `get_balloon_detail` → pan la carte sur le balloon, `get_fleet_status` → update les markers, `get_active_alerts` → update le panneau d'alertes.
+
+---
+
 ## Fabric Extensibility Toolkit — Compliance Audit
 
 An exhaustive compliance audit was performed against the [Microsoft Fabric Extensibility Toolkit conventions](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) (`.ai/context/fabric-workload.md`, ~20 KB reference document covering Item Development Pattern, authentication, manifest, ribbon, layout, scripts, and design tokens). The reference architecture from [FabricPRA](https://github.com/fredgis/FabricPRA) — a working Fabric workload deployed as `FERemote` — was used as the baseline implementation model.
