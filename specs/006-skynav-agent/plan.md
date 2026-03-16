@@ -289,8 +289,7 @@ The SkyNav master plan defines 4 demo scenarios. All 4 are now fully covered by 
 │
 ├── build/
 │   └── scripts/
-│       ├── build-nuget.ps1                NuGet packaging script
-│       └── deploy.ps1                     Azure deployment script
+│       └── deploy-skynav.ps1              Automated deployment script (Azure + Fabric)
 │
 ├── AGENTS.md                              SkyNav agent persona instructions
 └── .env.example                           Environment variables template
@@ -530,8 +529,8 @@ Same pattern as `foot-agui-sample/src/lib/copilot-sdk-agent.ts`:
 
 | ID | Title | Description |
 |----|-------|-------------|
-| `build-scripts` | Build scripts | build-nuget.ps1 for NuGet packaging |
-| `deploy-scripts` | Deploy scripts | deploy.ps1: Azure resources + deploy to `skynav.fredgis.com` |
+| `build-scripts` | Build scripts | NuGet packaging via `nuget pack` (see README Step 7) |
+| `deploy-scripts` | Deploy scripts | `deploy-skynav.ps1`: automated Azure + Fabric deployment, or step-by-step via README |
 | `azure-config` | Azure config | .env.example with all variables: AAD app, `SKYNAV_EVENTHOUSE_CLUSTER_URL`, `SKYNAV_EVENTHOUSE_DATABASE`, `SKYNAV_ONTOLOGY_API_URL`, `SKYNAV_ONTOLOGY_NAME`, `SKYNAV_WEBHOOK_SECRET`, domain `skynav.fredgis.com` |
 | `nuget-package` | NuGet package | .nupkg assembly for Fabric Admin Portal upload |
 

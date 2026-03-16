@@ -336,9 +336,8 @@ npx @azure/static-web-apps-cli deploy ./frontend-dist --deployment-token $TOKEN 
 The NuGet package contains the workload manifest, item definitions, and assets. It tells Fabric where to load the frontend iframe from.
 
 ```powershell
-# Option A: Use the build script
-.\build\scripts\build-nuget.ps1 -Version "1.0.0"
-# Output: build/output/Org.SkyNavAgent.1.0.0.nupkg
+# Option A: Use the automated deployment script
+.\build\scripts\deploy-skynav.ps1
 
 # Option B: Manual build
 cd build
@@ -546,7 +545,7 @@ flowchart TD
     BUILD_FE["🔨 Build Frontend<br/>npm install && npm run build<br/>→ dist/"]:::build
     BUILD_BE["🔨 Build Backend<br/>npm install && npm run build<br/>→ dist/"]:::build
     BUILD_MCP["🔨 Build MCP Servers<br/>npm install && npm run build<br/>→ dist/"]:::build
-    BUILD_NUGET["📦 Build NuGet Package<br/>build-nuget.ps1<br/>→ Org.SkyNavAgent.1.0.0.nupkg"]:::build
+    BUILD_NUGET["📦 Build NuGet Package<br/>nuget pack<br/>→ Org.SkyNavAgent.1.0.0.nupkg"]:::build
 
     %% ── Phase 4: Deploy ──────────────────────────────
     DEPLOY_BE["🚀 Deploy Backend<br/>ZIP → App Service"]:::deploy
@@ -777,8 +776,7 @@ SkyNav/
 │           └── items/
 ├── build/
 │   └── scripts/
-│       ├── build-nuget.ps1                  # Build .nupkg for Fabric Admin Portal
-│       └── deploy.ps1                       # Deploy to Azure (SWA + App Service)
+│       └── deploy-skynav.ps1                # Automated deployment (Azure + Fabric)
 └── specs/
     └── 006-skynav-agent/
         ├── README.md                        # This file

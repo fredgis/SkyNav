@@ -596,7 +596,7 @@ Azure Data Explorer SDK client. Reads from **provided** Eventhouse via `SKYNAV_E
 
 ### [x] build-scripts — Build scripts
 
-build-nuget.ps1 for NuGet packaging
+NuGet packaging via `nuget pack` (see README Step 7)
 
 **Status**: ✅ Done
 
@@ -604,7 +604,7 @@ build-nuget.ps1 for NuGet packaging
 
 ### [x] deploy-scripts — Deploy scripts
 
-deploy.ps1: Azure resources + deploy to `skynav.fredgis.com`
+`deploy-skynav.ps1`: automated Azure + Fabric deployment, or step-by-step via README
 
 **Status**: ✅ Done
 
