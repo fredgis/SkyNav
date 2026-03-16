@@ -1,104 +1,93 @@
-import { Router, Request, Response } from "express";
-import { CopilotSDKAgent } from "../agents/copilot-sdk-agent.js";
-import { registerSession, unregisterSession } from "../session-registry.js";
-import { INITIAL_AGENT_STATE } from "../shared-types.js";
+/**
+ * CopilotKit Runtime endpoint — replaces the old CopilotSDKAgent / AG-UI bridge.
+ *
+ * Uses CopilotRuntime with OpenAIAdapter backed by Azure OpenAI (Managed
+ * Identity / keyless auth via DefaultAzureCredential).
+ *
+ * MCP tool integration:
+ *   Our MCP servers use stdio transport. CopilotKit's built-in `mcpServers`
+ *   config only supports SSE endpoints, so tools are surfaced to the LLM via
+ *   the frontend CopilotKit hooks (useCopilotAction) or will be bridged via
+ *   a custom createMCPClient implementation in a follow-up iteration.
+ *   The system prompt loaded from AGENTS.md describes all available tools so
+ *   the model knows what's possible; the frontend sends it as `instructions`.
+ */
 
-export const copilotKitRouter = Router();
+import {
+  CopilotRuntime,
+  OpenAIAdapter,
+  copilotRuntimeNodeHttpEndpoint,
+} from "@copilotkit/runtime";
+import { AzureOpenAI } from "openai";
+import {
+  DefaultAzureCredential,
+  getBearerTokenProvider,
+} from "@azure/identity";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { IncomingMessage, ServerResponse } from "node:http";
 
-// AG-UI SSE endpoint — streams CopilotKit events from Copilot SDK
-copilotKitRouter.post("/", async (req: Request, res: Response) => {
-  const sessionId = crypto.randomUUID();
-  try {
-    const { message, threadId, state } = req.body;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
-    if (!message || typeof message !== "string") {
-      res.status(400).json({ error: "Missing or invalid 'message' field" });
-      return;
-    }
+// ── Azure OpenAI with Managed Identity (keyless) ────────────────────────────
 
-    // Set up SSE headers
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("Connection", "keep-alive");
-    res.flushHeaders();
+const credential = new DefaultAzureCredential();
+const azureADTokenProvider = getBearerTokenProvider(
+  credential,
+  "https://cognitiveservices.azure.com/.default",
+);
 
-    const resolvedThreadId = threadId || crypto.randomUUID();
+const endpoint =
+  process.env["SKYNAV_AZURE_OPENAI_ENDPOINT"] ??
+  "https://fgiai.openai.azure.com/openai/v1/";
+const model =
+  process.env["SKYNAV_AZURE_OPENAI_MODEL"] ?? "gpt-5.2";
 
-    // Register this SSE connection for webhook alert broadcasting
-    registerSession(sessionId, res, resolvedThreadId);
+// Extract resource name from endpoint URL (e.g. "fgiai")
+const resource = new URL(endpoint).hostname.split(".")[0] ?? "unknown";
 
-    // Create/reuse agent instance
-    const agent = new CopilotSDKAgent({
-      agentId: "skynav_agent",
-      endpoint: process.env.SKYNAV_AZURE_OPENAI_ENDPOINT || "https://fgiai.openai.azure.com/openai/v1/",
-      model: process.env.SKYNAV_AZURE_OPENAI_MODEL || "gpt-5.2",
-    });
-
-    // Prepare run input
-    const runInput = {
-      messages: [{ role: "user" as const, content: message, id: crypto.randomUUID() }],
-      threadId: resolvedThreadId,
-      runId: crypto.randomUUID(),
-      tools: [] as { name: string; description: string; parameters: unknown }[],
-      context: [] as { description: string; value: string }[],
-      state: state || INITIAL_AGENT_STATE,
-    };
-
-    // Subscribe to event stream
-    const eventStream = agent.run(runInput);
-    let completed = false;
-
-    const subscription = eventStream.subscribe({
-      next: (event) => {
-        if (!completed) {
-          res.write(`data: ${JSON.stringify(event)}\n\n`);
-        }
-      },
-      error: (err) => {
-        console.error("[CopilotKit SSE] Error:", err);
-        completed = true;
-        unregisterSession(sessionId);
-        const errorEvent = {
-          type: "RUN_ERROR",
-          message: err instanceof Error ? err.message : String(err),
-          timestamp: Date.now(),
-          rawEvent: {},
-        };
-        res.write(`data: ${JSON.stringify(errorEvent)}\n\n`);
-        res.end();
-      },
-      complete: () => {
-        console.log("[CopilotKit SSE] Stream complete");
-        completed = true;
-        unregisterSession(sessionId);
-        res.end();
-      },
-    });
-
-    // Handle client disconnect
-    req.on("close", () => {
-      console.log("[CopilotKit SSE] Client disconnected");
-      completed = true;
-      unregisterSession(sessionId);
-      try { subscription.unsubscribe(); } catch { /* already closed */ }
-    });
-  } catch (err) {
-    console.error("[CopilotKit SSE] Fatal error:", err);
-    unregisterSession(sessionId);
-    if (!res.headersSent) {
-      res.status(500).json({
-        error: "Internal server error",
-        details: err instanceof Error ? err.message : String(err),
-      });
-    } else {
-      const errorEvent = {
-        type: "RUN_ERROR",
-        message: err instanceof Error ? err.message : String(err),
-        timestamp: Date.now(),
-        rawEvent: {},
-      };
-      res.write(`data: ${JSON.stringify(errorEvent)}\n\n`);
-      res.end();
-    }
-  }
+const openai = new AzureOpenAI({
+  azureADTokenProvider,
+  deployment: model,
+  apiVersion: "2024-10-21",
+  endpoint: `https://${resource}.openai.azure.com`,
 });
+
+const serviceAdapter = new OpenAIAdapter({ openai, model });
+
+// ── System Prompt ───────────────────────────────────────────────────────────
+// Loaded for reference / future injection. In CopilotKit the frontend
+// typically provides instructions via <CopilotKit instructions={...}>.
+
+export const systemPrompt = readFileSync(
+  join(__dirname, "..", "..", "..", "..", "AGENTS.md"),
+  "utf-8",
+);
+
+// ── CopilotRuntime ──────────────────────────────────────────────────────────
+
+const runtime = new CopilotRuntime();
+
+// ── Express-compatible endpoint handler ─────────────────────────────────────
+
+const handler = copilotRuntimeNodeHttpEndpoint({
+  endpoint: "/api/copilotkit",
+  runtime,
+  serviceAdapter,
+});
+
+/**
+ * Express middleware wrapper around the CopilotKit handler.
+ * `copilotRuntimeNodeHttpEndpoint` returns `(req, res?) => ...` which is
+ * compatible at runtime but needs a thin adapter for Express's 3-arg
+ * middleware signature.
+ */
+export function copilotKitRouter(
+  req: IncomingMessage,
+  res: ServerResponse,
+  _next: () => void,
+): void {
+  void handler(req, res);
+}

@@ -1,128 +1,104 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import request from "supertest";
-import express, { Express } from "express";
-import { copilotKitRouter } from "../copilotkit.js";
-import { Observable } from "rxjs";
-import { EventType } from "@ag-ui/client";
+import { describe, it, expect, vi, beforeAll } from "vitest";
 
-// Mock the CopilotSDKAgent
-vi.mock("../../agents/copilot-sdk-agent", () => ({
-  CopilotSDKAgent: vi.fn().mockImplementation(() => ({
-    initialState: {
-      selectedBalloonId: null,
-      fleetData: [],
-      activeAlerts: [],
-      mapCenter: null,
-      mapZoom: null,
-      weatherLayers: {
-        radar: false,
-        wind: false,
-        temperature: false,
-        clouds: false,
-      },
-      activeTab: "map",
-    },
-    run: vi.fn().mockImplementation(() => {
-      return new Observable((subscriber) => {
-        subscriber.next({
-          type: EventType.RUN_STARTED,
-          runId: "run-123",
-          threadId: "thread-123",
-          timestamp: Date.now(),
-          rawEvent: {},
-        });
-        subscriber.next({
-          type: EventType.TEXT_MESSAGE_START,
-          messageId: "msg-123",
-          role: "assistant",
-          timestamp: Date.now(),
-          rawEvent: {},
-        });
-        subscriber.next({
-          type: EventType.TEXT_MESSAGE_CONTENT,
-          messageId: "msg-123",
-          delta: "Hello from SkyNav!",
-          timestamp: Date.now(),
-          rawEvent: {},
-        });
-        subscriber.next({
-          type: EventType.TEXT_MESSAGE_END,
-          messageId: "msg-123",
-          timestamp: Date.now(),
-          rawEvent: {},
-        });
-        subscriber.next({
-          type: EventType.RUN_FINISHED,
-          runId: "run-123",
-          threadId: "thread-123",
-          timestamp: Date.now(),
-          rawEvent: {},
-        });
-        subscriber.complete();
-      });
-    }),
-  })),
+// ─── Mocks (hoisted by vitest before any imports) ───────────────────────────
+
+// Mock fs so module-level readFileSync calls succeed without real files
+vi.mock("node:fs", () => ({
+  readFileSync: vi
+    .fn()
+    .mockReturnValue("# SkyNav Agent — mock system prompt"),
 }));
 
-describe("CopilotKit SSE Endpoint", () => {
-  let app: Express;
+// Mock Azure Identity
+vi.mock("@azure/identity", () => ({
+  DefaultAzureCredential: vi.fn(),
+  getBearerTokenProvider: vi
+    .fn()
+    .mockReturnValue(() => Promise.resolve("mock-token")),
+}));
 
-  beforeEach(() => {
-    app = express();
-    app.use(express.json());
-    app.use("/api/copilotkit", copilotKitRouter);
+// Mock OpenAI
+vi.mock("openai", () => ({
+  AzureOpenAI: vi.fn(),
+}));
+
+// Capture constructor args for assertions
+const capturedRuntimeArgs: unknown[] = [];
+const capturedAdapterArgs: unknown[] = [];
+const capturedEndpointArgs: unknown[] = [];
+
+const mockInnerHandler = vi.fn();
+
+vi.mock("@copilotkit/runtime", () => ({
+  CopilotRuntime: vi.fn().mockImplementation((...args: unknown[]) => {
+    capturedRuntimeArgs.push(...args);
+    return { __mock: "runtime" };
+  }),
+  OpenAIAdapter: vi.fn().mockImplementation((...args: unknown[]) => {
+    capturedAdapterArgs.push(...args);
+    return { __mock: "adapter" };
+  }),
+  copilotRuntimeNodeHttpEndpoint: vi
+    .fn()
+    .mockImplementation((...args: unknown[]) => {
+      capturedEndpointArgs.push(...args);
+      return mockInnerHandler;
+    }),
+}));
+
+// ─── Tests ──────────────────────────────────────────────────────────────────
+
+describe("CopilotKit Runtime Endpoint", () => {
+  let copilotKitRouter: unknown;
+  let systemPrompt: unknown;
+
+  beforeAll(async () => {
+    const mod = await import("../copilotkit.js");
+    copilotKitRouter = mod.copilotKitRouter;
+    systemPrompt = mod.systemPrompt;
   });
 
-  it("should return 400 if message is missing", async () => {
-    const response = await request(app).post("/api/copilotkit").send({});
-
-    expect(response.status).toBe(400);
-    expect(response.body.error).toContain("Missing or invalid");
+  it("exports copilotKitRouter as a function (Express middleware)", () => {
+    expect(copilotKitRouter).toBeDefined();
+    expect(typeof copilotKitRouter).toBe("function");
   });
 
-  it("should stream SSE events for a valid message", async () => {
-    const response = await request(app).post("/api/copilotkit").send({
-      message: "Where are our balloons?",
-      threadId: "thread-123",
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.headers["content-type"]).toBe("text/event-stream");
-    expect(response.text).toContain("RUN_STARTED");
-    expect(response.text).toContain("TEXT_MESSAGE_START");
-    expect(response.text).toContain("TEXT_MESSAGE_CONTENT");
-    expect(response.text).toContain("RUN_FINISHED");
+  it("exports systemPrompt loaded from AGENTS.md", () => {
+    expect(typeof systemPrompt).toBe("string");
+    expect(systemPrompt).toContain("SkyNav");
   });
 
-  it("should handle errors gracefully", async () => {
-    // Mock an error
-    const { CopilotSDKAgent } = await import("../../agents/copilot-sdk-agent.js");
-    vi.mocked(CopilotSDKAgent).mockImplementationOnce(() => {
-      return {
-        initialState: {},
-        run: vi.fn().mockImplementation(() => {
-          return new Observable((subscriber) => {
-            subscriber.error(new Error("Test error"));
-          });
-        }),
-      } as any;
-    });
-
-    const response = await request(app).post("/api/copilotkit").send({
-      message: "Cause an error",
-      threadId: "thread-123",
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.text).toContain("RUN_ERROR");
+  it("creates CopilotRuntime (no args — MCP tools provided by frontend)", async () => {
+    const { CopilotRuntime } = await import("@copilotkit/runtime");
+    expect(CopilotRuntime).toHaveBeenCalledTimes(1);
   });
 
-  it("should generate threadId and runId if not provided", async () => {
-    const response = await request(app).post("/api/copilotkit").send({
-      message: "Hello",
-    });
+  it("creates OpenAIAdapter with an AzureOpenAI client and model", async () => {
+    const { OpenAIAdapter } = await import("@copilotkit/runtime");
+    expect(OpenAIAdapter).toHaveBeenCalledTimes(1);
+    const adapterArg = capturedAdapterArgs[0] as Record<string, unknown>;
+    expect(adapterArg).toHaveProperty("openai");
+    expect(adapterArg).toHaveProperty("model");
+  });
 
-    expect(response.status).toBe(200);
-    expect(response.text).toContain("RUN_STARTED");
+  it("calls copilotRuntimeNodeHttpEndpoint with runtime and serviceAdapter", async () => {
+    const { copilotRuntimeNodeHttpEndpoint } = await import(
+      "@copilotkit/runtime"
+    );
+    expect(copilotRuntimeNodeHttpEndpoint).toHaveBeenCalledTimes(1);
+
+    const endpointArg = capturedEndpointArgs[0] as Record<string, unknown>;
+    expect(endpointArg).toHaveProperty("endpoint", "/api/copilotkit");
+    expect(endpointArg).toHaveProperty("runtime");
+    expect(endpointArg).toHaveProperty("serviceAdapter");
+  });
+
+  it("copilotKitRouter delegates to the inner handler", () => {
+    const fakeReq = {} as import("node:http").IncomingMessage;
+    const fakeRes = {} as import("node:http").ServerResponse;
+    const fakeNext = vi.fn();
+
+    (copilotKitRouter as Function)(fakeReq, fakeRes, fakeNext);
+    expect(mockInnerHandler).toHaveBeenCalledWith(fakeReq, fakeRes);
   });
 });

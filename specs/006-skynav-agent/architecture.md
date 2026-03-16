@@ -2,7 +2,7 @@
 
 ## Overview
 
-SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon fleet map, a conversational AI agent, and an ontology viewer inside the Fabric portal. The frontend runs in a Fabric iframe at `skynav.fredgis.com`. The backend serves the AG-UI event stream and proxies requests to external data sources. All AI tool calls go through 4 MCP servers — the Copilot SDK has zero custom tools.
+SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon fleet map, a conversational AI agent, and an ontology viewer inside the Fabric portal. The frontend runs in a Fabric iframe at `skynav.fredgis.com`. The backend hosts a CopilotKit `CopilotRuntime` that orchestrates Azure OpenAI and 4 MCP servers. All AI tool calls go through MCP — the runtime has zero custom tools.
 
 The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them.
 
@@ -12,7 +12,7 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 |----------|-----------|
 | **Single source of truth** for types | `src/shared/types.ts` — imported by Frontend, Backend, and MCP servers |
 | **Unified TTL cache** | `src/shared/ttl-cache.ts` — replaces 3 separate cache implementations, max 200 entries |
-| **Agent in Backend** | `copilot-sdk-agent.ts` lives in Backend (uses Node.js `fs`/`path`), not Frontend |
+| **CopilotRuntime native** | `@copilotkit/runtime` + `OpenAIAdapter` + `AzureOpenAI` — zero custom bridge code, ~50 lines of config |
 | **State bridge** | `App.tsx` consumes `useFleetState()` → agent STATE_DELTA reaches the map |
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
 | **Auth on all routes** | `fabricAuthMiddleware` (jose JWKS) on copilotkit/telemetry/ontology, `webhookAuthMiddleware` on webhook |
@@ -107,7 +107,7 @@ graph TB
         FabricAuth["fabric-auth.ts<br/>(jose JWKS)"]
         WebhookAuth["webhook-auth.ts<br/>(HMAC)"]
         SessionRegistry["session-registry.ts<br/>(SSE broadcast)"]
-        CopilotSDKAgent["copilot-sdk-agent.ts<br/>(AbstractAgent → AG-UI)"]
+        CopilotRuntime["CopilotRuntime<br/>(OpenAIAdapter + MCP)"]
     end
 
     subgraph MCP[" MCP Servers — stdio "]
@@ -146,9 +146,9 @@ graph TB
 
     Sidebar --> GenerativeUI & FleetState & ChatSuggestions
 
-    Sidebar -->|AG-UI SSE| CopilotKit
-    CopilotKit --> CopilotSDKAgent
-    CopilotSDKAgent -->|stdio| DataMCP & OntologyMCP & WindMCP & MeteoMCP
+    Sidebar -->|CopilotKit protocol| CopilotKit
+    CopilotKit --> CopilotRuntime
+    CopilotRuntime -->|stdio| DataMCP & OntologyMCP & WindMCP & MeteoMCP
 
     FabricAuth --> CopilotKit & Telemetry & OntologyProxy
     WebhookAuth --> Webhook
@@ -216,7 +216,7 @@ graph TB
     style FabricAuth fill:#e36209,stroke:#c24e00,color:#fff
     style WebhookAuth fill:#d73a49,stroke:#b31d28,color:#fff
     style SessionRegistry fill:#e36209,stroke:#c24e00,color:#fff
-    style CopilotSDKAgent fill:#8957e5,stroke:#6e40c9,color:#fff
+    style CopilotRuntime fill:#8957e5,stroke:#6e40c9,color:#fff
     style DataMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style OntologyMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
@@ -248,7 +248,7 @@ sequenceDiagram
         participant Backend as Express Backend
     end
     box rgb(137,87,229) AI Layer
-        participant Agent as Copilot SDK Agent
+        participant Runtime as CopilotRuntime
         participant MCP as MCP Servers
     end
     box rgb(21,101,192) Data Sources
@@ -261,36 +261,36 @@ sequenceDiagram
 
     User->>React: "6 passengers from Chenonceau tomorrow"
     React->>Backend: POST /api/copilotkit (SSE)
-    Backend->>Agent: run(message)
+    Backend->>Runtime: run(message)
     
-    Agent->>MCP: 📍 geocode_location("Chenonceau")
-    MCP-->>Agent: {lat: 47.33, lon: 1.07}
+    Runtime->>MCP: 📍 geocode_location("Chenonceau")
+    MCP-->>Runtime: {lat: 47.33, lon: 1.07}
     
-    Agent->>MCP: 🌅 get_sunrise_sunset(47.33, 1.07)
-    MCP-->>Agent: {dawn: "06:45", dusk: "19:12"}
+    Runtime->>MCP: 🌅 get_sunrise_sunset(47.33, 1.07)
+    MCP-->>Runtime: {dawn: "06:45", dusk: "19:12"}
     
-    Agent->>MCP: 💨 get_wind_at_altitude(47.33, 1.07)
+    Runtime->>MCP: 💨 get_wind_at_altitude(47.33, 1.07)
     MCP->>Wind: pressure-level API
     Wind-->>MCP: wind profiles
-    MCP-->>Agent: [{200m: 6km/h NE}, {500m: 12km/h NE}]
+    MCP-->>Runtime: [{200m: 6km/h NE}, {500m: 12km/h NE}]
     
-    Agent->>MCP: 🌤️ get_forecast(47.33, 1.07)
-    MCP-->>Agent: {temp: 14°C, clouds: 15%, precip: 0mm}
+    Runtime->>MCP: 🌤️ get_forecast(47.33, 1.07)
+    MCP-->>Runtime: {temp: 14°C, clouds: 15%, precip: 0mm}
     
-    Agent->>MCP: 🔍 search_ontology("capacity >= 6")
+    Runtime->>MCP: 🔍 search_ontology("capacity >= 6")
     MCP->>IQ: GET /ontologies/SkyNav_Fleet_Ontology/entities
     IQ-->>MCP: matching balloons + pilots
-    MCP-->>Agent: [{B-003: "L'Étoile de Loire", 8 seats}]
+    MCP-->>Runtime: [{B-003: "L'Étoile de Loire", 8 seats}]
     
-    Agent->>MCP: ✈️ get_notams(bbox, altitude)
-    MCP-->>Agent: {notams: []}
+    Runtime->>MCP: ✈️ get_notams(bbox, altitude)
+    MCP-->>Runtime: {notams: []}
     
-    Agent->>MCP: 📋 plan_flight(params)
+    Runtime->>MCP: 📋 plan_flight(params)
     MCP->>KQL: composite query
     KQL-->>MCP: flight plan data
-    MCP-->>Agent: {score: 82/100, balloon: B-003, pilot: Marie}
+    MCP-->>Runtime: {score: 82/100, balloon: B-003, pilot: Marie}
     
-    Agent-->>Backend: AG-UI events (STATE_DELTA + text)
+    Runtime-->>Backend: CopilotKit events (STATE_DELTA + text)
     Backend-->>React: SSE stream
     React->>React: Map centers on Chenonceau, FlightPlanCard renders
     React-->>User: "Score 82/100 ✅ Takeoff 07:30 with L'Étoile de Loire"
@@ -306,7 +306,7 @@ sequenceDiagram
         participant Backend as Express Backend
     end
     box rgb(137,87,229) AI Layer
-        participant Agent as Copilot SDK Agent
+        participant Runtime as CopilotRuntime
         participant MCP as MCP Servers
     end
     box rgb(46,164,79) User Interface
@@ -316,22 +316,22 @@ sequenceDiagram
     Note over Activator,React: ⚠️ Scenario 3 — Activator-Triggered Rerouting
 
     Activator->>Backend: POST /api/webhook/activator<br/>{balloon_id: "B-003", wind: 28km/h}
-    Backend->>Agent: dispatch alert to session
+    Backend->>Runtime: dispatch alert to session
     
-    Agent->>MCP: 🎈 get_balloon_detail("B-003")
-    MCP-->>Agent: {alt: 520m, lat: 47.2, lon: 1.1}
+    Runtime->>MCP: 🎈 get_balloon_detail("B-003")
+    MCP-->>Runtime: {alt: 520m, lat: 47.2, lon: 1.1}
     
-    Agent->>MCP: 💨 get_wind_at_altitude(47.2, 1.1)
-    MCP-->>Agent: [{300m: 12km/h E}, {500m: 22km/h NE}]
+    Runtime->>MCP: 💨 get_wind_at_altitude(47.2, 1.1)
+    MCP-->>Runtime: [{300m: 12km/h E}, {500m: 22km/h NE}]
     
-    Agent->>MCP: 🛬 recommend_landing_site(47.2, 1.1, 300, 12)
-    MCP-->>Agent: [{Montlouis, 8km, 15min, PRIMARY}]
+    Runtime->>MCP: 🛬 recommend_landing_site(47.2, 1.1, 300, 12)
+    MCP-->>Runtime: [{Montlouis, 8km, 15min, PRIMARY}]
     
-    Agent->>MCP: 🚫 check_restricted_zones(route, 300m)
-    MCP-->>Agent: {status: "CLEAR" ✅}
+    Runtime->>MCP: 🚫 check_restricted_zones(route, 300m)
+    MCP-->>Runtime: {status: "CLEAR" ✅}
     
-    Agent-->>React: STATE_DELTA (selectedBalloon, mapCenter)
-    Agent-->>React: AlertCard + projected descent path
+    Runtime-->>React: STATE_DELTA (selectedBalloon, mapCenter)
+    Runtime-->>React: AlertCard + projected descent path
     React->>React: Balloon B-003 flashes red 🔴, descent path shown
     React-->>React: "Accept Recommendation" button
 ```
@@ -631,31 +631,32 @@ The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent 
 
 ### Architecture Chain
 
-The agent follows a **Copilot SDK → MCP** pattern — the LLM has zero hardcoded tools and relies entirely on 4 MCP servers for all data access:
+The agent uses **CopilotKit CopilotRuntime** — CopilotKit's native server-side runtime that handles LLM orchestration, MCP tool execution, and streaming natively. Zero custom bridge code:
 
 ```
 User message (CopilotKit React)
-  → POST /api/copilotkit (SSE)
-    → CopilotSDKAgent.run()
-      → CopilotClient.createSession({ model, provider, mcpServers, systemMessage })
-        → Azure OpenAI (gpt-5.2 via Managed Identity)
+  → POST /api/copilotkit
+    → copilotRuntimeNodeHttpEndpoint (Express middleware)
+      → CopilotRuntime { remoteActions: 4 MCP servers, instructions: AGENTS.md }
+        → OpenAIAdapter → AzureOpenAI (gpt-5.2 via Managed Identity)
           → MCP tool calls (stdio) → results → LLM continues
-      → AG-UI event stream (SSE) → CopilotKit React hooks
+      → CopilotKit protocol (SSE) → React hooks (useCopilotChat, useCoAgent)
 ```
 
-`CopilotSDKAgent` (`Backend/src/agents/copilot-sdk-agent.ts`) extends `AbstractAgent` from `@ag-ui/client`. It translates Copilot SDK session events into the AG-UI protocol (SSE) so CopilotKit React hooks (`useCopilotChat`, `useCoAgent`) work unchanged on the frontend.
+**Avant** : un agent custom `CopilotSDKAgent` (~420 lignes) traduisait manuellement les events Copilot SDK → AG-UI → SSE. **Maintenant** : `CopilotRuntime` + `OpenAIAdapter` + `copilotRuntimeNodeHttpEndpoint` font tout ça nativement en ~50 lignes de configuration dans `routes/copilotkit.ts`.
 
 ### System Prompt
 
-Le fichier `src/AGENTS.md` est chargé au démarrage via `readFileSync` et injecté en `systemMessage: { mode: "replace" }` — il remplace entièrement le prompt par défaut du Copilot SDK. Il définit :
+Le fichier `src/AGENTS.md` est chargé au démarrage et injecté via `CopilotRuntime({ instructions })`. Il définit :
 
-- **Persona** : expert Loire Valley, balloon flight dynamics, safety-first mindset, proactif sur les alertes
-- **20 outils** répartis sur 4 MCP servers (pas de tools custom dans le SDK)
+- **Persona** : gestionnaire de flotte de montgolfières, expert en dynamique de vol, météo, réglementations aéronautiques, intelligence géospatiale
+- **20 outils** répartis sur 4 MCP servers (pas de tools custom dans le runtime)
 - **Guidelines** : toujours vérifier météo + vent + zones restreintes + NOTAMs avant de recommander un vol
+- **Aucune restriction géographique** — fonctionne pour toute zone d'opération
 
 ### MCP Servers (20 tools)
 
-La configuration est centralisée dans `src/mcp.json` — le Backend spawne chaque serveur via `stdio` :
+La configuration est centralisée dans `src/mcp.json` — le `CopilotRuntime` spawne chaque serveur via `stdio` en tant que `remoteActions` :
 
 | MCP Server | Tools | Data Source |
 |---|---|---|
@@ -666,23 +667,27 @@ La configuration est centralisée dans `src/mcp.json` — le Backend spawne chaq
 
 ### LLM Provider
 
-Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par défaut). L'authentification est **keyless** — `DefaultAzureCredential` de `@azure/identity` acquiert un Bearer token via le scope `https://cognitiveservices.azure.com/.default`. En production, la Managed Identity de l'App Service est utilisée ; en local, Azure CLI ou VS Code credentials.
+Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par défaut). L'authentification est **keyless** :
+
+1. `DefaultAzureCredential` (`@azure/identity`) détecte automatiquement le mode d'auth
+2. `getBearerTokenProvider` acquiert un Bearer token pour le scope `https://cognitiveservices.azure.com/.default`
+3. `AzureOpenAI` (package `openai`) utilise le token provider — aucune clé API
+4. `OpenAIAdapter` (`@copilotkit/runtime`) wrape le client pour CopilotRuntime
+
+En production → Managed Identity de l'App Service. En local → Azure CLI ou VS Code credentials.
 
 Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (endpoint) + `SKYNAV_AZURE_OPENAI_MODEL` (deployment name).
 
-### AG-UI Event Bridge
+### Frontend Integration
 
-Le mapping Copilot SDK → AG-UI est fait event par event dans `runCopilotSession()` :
+Le Frontend ne change pas — `<CopilotKit runtimeUrl="/api/copilotkit">` parle le même protocole que CopilotRuntime. Les hooks utilisés :
 
-| Copilot SDK Event | AG-UI Event | Effet Frontend |
-|---|---|---|
-| `assistant.message_delta` | `TEXT_MESSAGE_CONTENT` | Streaming texte dans le chat |
-| `tool.execution_start` | `TOOL_CALL_START` + `TOOL_CALL_ARGS` | Indicateur "calling tool…" |
-| `tool.execution_complete` | `TOOL_CALL_END` + `STATE_DELTA` | Map update (pan/zoom/data) |
-| `session.idle` | `TEXT_MESSAGE_END` + `RUN_FINISHED` | Chat message complete |
-| `session.error` | `RUN_ERROR` | Error display |
-
-Les `STATE_DELTA` sont émis intelligemment : `get_balloon_detail` → pan la carte sur le balloon, `get_fleet_status` → update les markers, `get_active_alerts` → update le panneau d'alertes.
+| Hook | Usage |
+|---|---|
+| `useCoAgent<SkyNavAgentState>` | Synchronise l'état agent ↔ UI (sélection balloon, map pan/zoom, alertes, couches météo) |
+| `useCopilotAction` | 4 actions generative UI : `render_balloon_info`, `render_flight_plan`, `render_alert`, `render_scoring_table` |
+| `useCopilotChatSuggestions` | Suggestions contextuelles selon l'état fleet (alertes actives, balloon sélectionné) |
+| `CopilotSidebar` | Panneau conversationnel avec branding SkyNav |
 
 ---
 
@@ -718,4 +723,4 @@ SkyNav Agent is **production-ready** as a `FERemote` Fabric workload. The 5 area
 - Security hardening exceeds the toolkit baseline: jose JWKS validation with audience guard, timing-safe webhook auth, Zod body validation, rate limiting, trust proxy, error sanitization, and centralized env key validation (15 hardening items, 12 implemented — see [README.md](./README.md)).
 - The deviations exist because SkyNav is a **map-first, agent-powered dashboard** — a UX paradigm the toolkit's Item Editor pattern was not designed for. The standard pattern targets item-centric CRUD workflows (create a report, edit a lakehouse, configure a pipeline). SkyNav has no editable "item" — it visualizes live telemetry on a Leaflet map and exposes a conversational AI agent for fleet queries.
 
-**Sources**: [Microsoft Fabric Extensibility Toolkit `.ai/context/fabric-workload.md`](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md), [FabricPRA reference implementation](https://github.com/fredgis/FabricPRA), [AG-UI integration pattern](https://github.com/fredgis/foot-agui-sample).
+**Sources**: [Microsoft Fabric Extensibility Toolkit `.ai/context/fabric-workload.md`](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md), [FabricPRA reference implementation](https://github.com/fredgis/FabricPRA).

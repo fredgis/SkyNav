@@ -8,7 +8,7 @@
 |-------|-------|-------|---|
 | Frontend (React + Leaflet + CopilotKit) | 58 | 5,027 | 34% |
 | Specs & Documentation | 13 | 4,634 | 31% |
-| Backend (Express + AG-UI bridge) | 18 | 2,502 | 17% |
+| Backend (Express + CopilotRuntime) | 18 | 2,502 | 17% |
 | MCP Servers (3 servers, 15 tools) | 30 | 1,629 | 11% |
 | Build & Deploy scripts | 1 | 638 | 4% |
 | Shared (types.ts + ttl-cache.ts) | 2 | 208 | 1% |
@@ -42,7 +42,7 @@
 | 2 | reactjs | WeatherToolbar, WindLayer (canvas), RadarOverlay, TemperatureHeatmap, CloudCoverOverlay, WeatherLegend |
 | 3 | reactjs | OntologyViewer, OntologyGraph (d3-force), OntologyDetail, OntologyRelationshipViz, OntologySearch |
 | 4 | mcp | skynav-data (7 tools + KqlExecutor), skynav-ontology (5 tools + FabricIqClient), skynav-wind (3 tools) |
-| 5 | general-purpose | CopilotSDKAgent, AgentSidebar, GenerativeUI, AppWithCopilot, hooks |
+| 5 | general-purpose | CopilotRuntime route, AgentSidebar, GenerativeUI, AppWithCopilot, hooks |
 | 6 | general-purpose | Express server, routes, fabric-auth, useFabricContext |
 
 ## Totals

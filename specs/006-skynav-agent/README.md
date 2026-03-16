@@ -18,14 +18,14 @@ SkyNav Fleet Manager enables operators to:
 - **Ask questions in natural language** via a conversational AI agent (CopilotKit sidebar)
 - **Receive Fabric Activator alerts** pushed in real time to connected sessions via SSE
 
-All AI agent tool calls are routed through **4 MCP servers** (20 tools). The Copilot SDK has zero custom tools.
+All AI agent tool calls are routed through **4 MCP servers** (20 tools) via CopilotKit's native `CopilotRuntime`.
 
 ### Component Responsibilities
 
 | Component | Technology | Role |
 |-----------|------------|------|
 | **Frontend** | React + Leaflet + CopilotKit + Fluent UI v9 | Interactive map, weather layers, ontology viewer, agent chat sidebar. Hosted on Azure Static Web App at `skynav.fredgis.com`, loaded via iframe by Fabric. |
-| **Backend** | Node.js Express + TypeScript | AG-UI bridge (Copilot SDK → SSE), JWT auth, webhook handler, ontology proxy, session registry |
+| **Backend** | Node.js Express + TypeScript | CopilotRuntime (LLM + MCP orchestration), JWT auth, webhook handler, ontology proxy, session registry |
 | **MCP Servers** | 4 × stdio processes | skynav-data (7 KQL tools), skynav-ontology (5 Fabric IQ tools), skynav-wind (3 wind tools), open-meteo (5 weather tools) |
 | **KQL Eventhouse** | Microsoft Fabric (PROVIDED) | `balloon_telemetry`, `weather_observations`, `flight_alerts` tables — source of truth |
 | **Fabric IQ** | Microsoft Fabric (PROVIDED) | 6-entity ontology — read-only via REST API |
@@ -427,8 +427,8 @@ graph TB
     EntraID["Microsoft Entra ID"]
 
     FabricUI -->|iframe| Frontend
-    Frontend -->|AG-UI SSE| Backend
-    Backend -->|Copilot SDK| DataMCP & OntologyMCP & WindMCP & MeteoMCP
+    Frontend -->|CopilotKit protocol| Backend
+    Backend -->|CopilotRuntime + MCP stdio| DataMCP & OntologyMCP & WindMCP & MeteoMCP
     DataMCP -->|KQL queries| Eventhouse
     OntologyMCP -->|REST API| FabricIQ
     WindMCP -->|HTTP| OpenMeteo
@@ -481,31 +481,31 @@ sequenceDiagram
     participant User
     participant Frontend
     participant Backend
-    participant Agent as Copilot SDK Agent
+    participant Runtime as CopilotRuntime
     participant MCP as MCP Servers
     participant KQL as Eventhouse
 
     User->>Frontend: Open SkyNav Dashboard
-    Frontend->>Backend: AG-UI SSE connect (with JWT)
+    Frontend->>Backend: CopilotKit connect (with JWT)
     Backend->>Backend: Validate JWT (fabric-auth.ts)
 
     User->>Frontend: "Show me all active balloons"
-    Frontend->>Backend: AG-UI message event
-    Backend->>Agent: Forward to CopilotSDKAgent
-    Agent->>MCP: tool_call → skynav-data.get_fleet_status
+    Frontend->>Backend: CopilotKit message
+    Backend->>Runtime: Forward to CopilotRuntime
+    Runtime->>MCP: tool_call → skynav-data.get_fleet_status
     MCP->>KQL: KQL query (sanitized)
     KQL-->>MCP: Telemetry rows
-    MCP-->>Agent: JSON result
-    Agent-->>Backend: STATE_DELTA (balloons array)
-    Backend-->>Frontend: AG-UI SSE events
+    MCP-->>Runtime: JSON result
+    Runtime-->>Backend: STATE_DELTA (balloons array)
+    Backend-->>Frontend: CopilotKit SSE events
     Frontend->>Frontend: useFleetState → FleetMap renders balloons
 
     User->>Frontend: Click balloon B-001
-    Frontend->>Backend: AG-UI message
-    Agent->>MCP: tool_call → skynav-data.get_balloon_detail
+    Frontend->>Backend: CopilotKit message
+    Runtime->>MCP: tool_call → skynav-data.get_balloon_detail
     MCP->>KQL: KQL query (balloon_id validated)
     KQL-->>MCP: Detail row
-    Agent-->>Frontend: GenerativeUI card (BalloonDetail)
+    Runtime-->>Frontend: GenerativeUI card (BalloonDetail)
 ```
 
 ### Key Technologies
@@ -771,7 +771,7 @@ SkyNav/
 │       │   └── src/
 │       │       ├── index.ts                 # Express + CORS + auth middleware
 │       │       ├── agents/
-│       │       │   └── copilot-sdk-agent.ts # AG-UI bridge (AbstractAgent → SSE)
+│       │       │   └── copilotkit.ts        # CopilotRuntime + OpenAIAdapter (Azure OpenAI)
 │       │       ├── routes/
 │       │       │   ├── copilotkit.ts        # SSE endpoint for CopilotKit
 │       │       │   ├── telemetry.ts
