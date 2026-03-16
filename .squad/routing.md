@@ -62,3 +62,21 @@ When triaging, the Lead should ask:
 | Event Hubs, serialization | Sirocco | — |
 | pytest, Hypothesis, quality | Cirrus | — |
 
+### RTI Squad Routing
+
+| Work Type | Primary | Secondary |
+|-----------|---------|----------|
+| KQL tables, Eventhouse, Eventstream, JSON mappings, az CLI | Stratus | — |
+| Activator/Reflex rules, Teams webhooks, Power BI streaming | Foudre | — |
+| KQL query tests, latency benchmarks, e2e validation | Grêle | — |
+| Azure infrastructure provisioning | Stratus | — |
+| Alert payload contracts, adaptive cards | Foudre | — |
+| Data pipeline integrity | Grêle | Stratus |
+
+### RTI Squad Rules
+
+1. **No PR merges.** All PRs are reviewed by Fred (fredgis). Do NOT merge any PR.
+2. **Stratus owns spec 002** (Eventhouse/KQL infrastructure). **Foudre owns spec 003** (Activator rules).
+3. **Grêle validates both specs** — KQL query correctness and Activator rule behavior.
+4. **Spec contracts are authoritative** — always reference `specs/*/contracts/` before implementing.
+
