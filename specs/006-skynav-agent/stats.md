@@ -51,14 +51,39 @@
 
 ## Estimated Premium Request Usage
 
-| Model | Role | Estimated Turns | Cost Weight |
-|-------|------|-----------------|-------------|
-| **Claude Opus 4.6** | Orchestrator (me) | ~62 | 1× per turn |
-| **Claude Sonnet 4.5** | Builder agents (6 phases) | ~60 | 0.2× per turn |
-| **Claude Haiku 4.5** | Reviewers, fixers, migration | ~100 | 0.05× per turn |
-| **Total estimated** | | **~220 turns** | **~77 premium eq.** |
+| Model | Role | Estimated Turns | Premium Rate | Premium Requests |
+|-------|------|-----------------|--------------|------------------|
+| **Claude Opus 4.6** | Orchestrator | ~62 | 1× | **~62** |
+| **Claude Sonnet 4.5** | Builder agents (6 phases) | ~60 | 0.2× | **~12** |
+| **Claude Haiku 4.5** | Reviewers, fixers, migration | ~100 | 0.05× | **~5** |
+| | | **~220 turns** | | **~79 premium requests** |
 
-> ⚠️ Estimations basées sur le comptage des turns — pas d'accès à l'API de billing.
+### Breakdown by Phase
+
+| Phase | Model | Turns | Premium Eq. |
+|-------|-------|-------|-------------|
+| Planning & Spec Analysis | Opus 4.6 | ~12 | 12 |
+| Scaffold (Phase 0) | Opus 4.6 | ~4 | 4 |
+| Build (Phases 1-3, 6 parallel) | Sonnet 4.5 | ~30 | 6 |
+| Code Review #1 | Sonnet 4.5 | ~4 | 0.8 |
+| Docs (Phase 5) | Sonnet 4.5 | ~6 | 1.2 |
+| Architecture & Mermaid | Opus 4.6 | ~10 | 10 |
+| Adversarial Review (3 parallel) | Haiku 4.5 | ~18 | 0.9 |
+| Optimization (4 parallel) | Sonnet 4.5 | ~16 | 3.2 |
+| Hardening (2 parallel) | Sonnet 4.5 | ~4 | 0.8 |
+| Deep Review (3 parallel) | Haiku 4.5 | ~12 | 0.6 |
+| Deep Review Fixes | Opus + Sonnet | ~10 | 6 |
+| Doc Updates | Opus 4.6 | ~8 | 8 |
+| Deployment Automation | Opus 4.6 | ~12 | 12 |
+| Polish & Assets | Opus 4.6 | ~8 | 8 |
+| Build Fixes (3 packages) | Haiku 4.5 | ~30 | 1.5 |
+| Compliance Audit | Haiku 4.5 | ~6 | 0.3 |
+| Azure OpenAI Config | Opus 4.6 | ~8 | 8 |
+| CopilotRuntime Migration | Haiku + Opus | ~26 | 3 |
+| **Total** | | **~224** | **~79** |
+
+> ⚠️ Estimations basées sur le comptage des turns de conversation — pas d'accès à l'API de billing GitHub.
+> Les taux premium sont : Opus = 1×, Sonnet = 0.2×, Haiku = 0.05× par turn.
 
 ## Totals
 
@@ -69,6 +94,8 @@
 | Lines (git insertions) | ~14,400 |
 | Agent invocations | 28 |
 | Max parallel agents | 6 |
+| **Total turns (all models)** | **~224** |
+| **Premium requests (estimated)** | **~79** |
 | Models | Opus 4.6 (orchestrator), Sonnet 4.5 (builders), Haiku 4.5 (reviewers) |
 | Optimization fixes | 22 |
 | Hardening fixes | 4 (jose JWKS, rate limit, deep health, ontology auth) |
