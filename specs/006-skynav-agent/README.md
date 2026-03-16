@@ -247,6 +247,8 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 | `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID (JWKS endpoint + issuer) |
 | `SKYNAV_WEBHOOK_SECRET` | ✅ | HMAC secret for Fabric Activator webhook authentication |
 | `SKYNAV_DOMAIN` | ✅ | `skynav.fredgis.com` |
+| `SKYNAV_AZURE_OPENAI_ENDPOINT` | ✅ | Azure OpenAI / Foundry endpoint (e.g. `https://fgiai.openai.azure.com/openai/v1/`) |
+| `SKYNAV_AZURE_OPENAI_MODEL` | ❌ | Model deployment name (default: `gpt-5.2`) |
 
 ```powershell
 # Generate a webhook HMAC secret
@@ -267,7 +269,17 @@ az webapp config appsettings set `
     SKYNAV_AAD_CLIENT_ID="your-app-client-id" `
     SKYNAV_AAD_TENANT_ID="your-tenant-id" `
     SKYNAV_WEBHOOK_SECRET="$WEBHOOK_SECRET" `
-    SKYNAV_DOMAIN="skynav.fredgis.com"
+    SKYNAV_DOMAIN="skynav.fredgis.com" `
+    SKYNAV_AZURE_OPENAI_ENDPOINT="https://fgiai.openai.azure.com/openai/v1/" `
+    SKYNAV_AZURE_OPENAI_MODEL="gpt-5.2"
+
+# Grant Cognitive Services User role to Managed Identity (for Azure OpenAI keyless auth)
+$MI_PRINCIPAL_ID = (az webapp identity show --name skynav-agent-backend --resource-group rg-skynav-agent --query principalId -o tsv)
+az role assignment create `
+  --role "Cognitive Services User" `
+  --assignee-object-id $MI_PRINCIPAL_ID `
+  --assignee-principal-type ServicePrincipal `
+  --scope "/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.CognitiveServices/accounts/{aoai-name}"
 
 # Configure startup command
 az webapp config set `
@@ -799,7 +811,7 @@ SkyNav/
 | ~~🟠 High~~ | **Audience Guard** | ✅ Implemented | `SKYNAV_AAD_CLIENT_ID` null check before `jwtVerify` — prevents any-tenant JWT acceptance |
 | ~~🟡 Medium~~ | **Health Check** | ✅ Implemented | Deep `/health` checks KQL, Fabric IQ, MCP config, env vars — returns 200/503 |
 | ~~🟡 Medium~~ | **Ontology Auth** | ✅ Implemented | `fabricAuthMiddleware` added to `/api/ontology` route (no longer duplicated) |
-| ~~🟡 Medium~~ | **No Client Secrets** | ✅ Implemented | JWT via JWKS public keys, KQL via Managed Identity — `SKYNAV_AAD_CLIENT_SECRET` removed |
+| ~~🟡 Medium~~ | **No Client Secrets** | ✅ Implemented | JWT via JWKS public keys, KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` — zero API keys in config |
 | ~~🟡 Medium~~ | **Trust Proxy** | ✅ Implemented | `app.set("trust proxy", 1)` — rate limiter uses real client IP behind Azure App Service |
 | ~~🟡 Medium~~ | **Timing-Safe Secret** | ✅ Implemented | `crypto.timingSafeEqual` for webhook HMAC — prevents timing side-channel |
 | ~~🟡 Medium~~ | **Webhook Validation** | ✅ Implemented | Zod schema validates Activator payload — prevents log injection and type confusion |
@@ -823,6 +835,7 @@ SkyNav/
 | Iframe shows blank page | Custom domain not verified in Entra ID | Verify domain in entra.microsoft.com → Domain names |
 | Map shows no balloons | KQL Eventhouse not reachable or wrong env vars | Check `SKYNAV_EVENTHOUSE_CLUSTER_URL` and database name; verify Managed Identity has Viewer role |
 | Agent responses are empty | MCP servers not spawning | Run `npm run build` in `src/mcp-servers/`; check that `src/mcp.json` paths resolve to `.js` files |
+| Agent returns "token acquisition failed" | Managed Identity cannot reach Azure OpenAI | Verify `Cognitive Services User` role assigned to App Service MI on the Azure OpenAI resource |
 | "401 Unauthorized" on API calls | JWT validation failing | Verify `SKYNAV_AAD_CLIENT_ID` and `SKYNAV_AAD_TENANT_ID` match the Entra ID app |
 | CORS blocked | Production CORS is restricted | Add your domain to the allowlist in `Backend/src/index.ts` |
 | Webhook returns 401 | Wrong HMAC secret | Verify `SKYNAV_WEBHOOK_SECRET` matches Fabric Activator config |

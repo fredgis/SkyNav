@@ -22,6 +22,7 @@ import { AbstractAgent, EventType } from "@ag-ui/client";
 import type { RunAgentInput, BaseEvent } from "@ag-ui/core";
 import { Observable } from "rxjs";
 import { CopilotClient, approveAll } from "@github/copilot-sdk";
+import { DefaultAzureCredential, getBearerTokenProvider } from "@azure/identity";
 import { INITIAL_AGENT_STATE } from "../shared-types.js";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
@@ -104,34 +105,45 @@ function trackProcessedMessage(threadId: string, msg: string): void {
   _processedMessages.add(key);
 }
 
+// ── Azure OpenAI Token Provider (Managed Identity) ──────────────────────────
+// Uses DefaultAzureCredential → works with System-Assigned Managed Identity on
+// Azure App Service, and with Azure CLI / VS Code credentials locally.
+// The token is auto-refreshed by the SDK — no manual cache needed.
+
+const AZURE_OPENAI_SCOPE = "https://cognitiveservices.azure.com/.default";
+let _azureTokenProvider: (() => Promise<string>) | null = null;
+
+function getAzureOpenAITokenProvider(): () => Promise<string> {
+  if (!_azureTokenProvider) {
+    const credential = new DefaultAzureCredential();
+    _azureTokenProvider = getBearerTokenProvider(credential, AZURE_OPENAI_SCOPE);
+    console.log("[CopilotSDKAgent] Azure OpenAI token provider initialized (Managed Identity / DefaultAzureCredential)");
+  }
+  return _azureTokenProvider;
+}
+
 // ── CopilotSDKAgent — custom AG-UI agent ────────────────────────────────────
 
 interface CopilotSDKAgentConfig {
   agentId?: string;
-  /** BYOK provider config (Azure OpenAI, OpenAI, Anthropic) */
-  provider?: {
-    type: "azure" | "openai" | "anthropic";
-    baseUrl: string;
-    apiKey?: string;
-    bearerToken?: string;
-    azure?: { apiVersion?: string };
-  };
-  /** Model name */
+  /** Azure OpenAI endpoint (e.g. "https://fgiai.openai.azure.com/openai/v1/") */
+  endpoint: string;
+  /** Model / deployment name (e.g. "gpt-5.2") */
   model?: string;
 }
 
 export class CopilotSDKAgent extends AbstractAgent {
-  private providerConfig: CopilotSDKAgentConfig["provider"];
+  private endpoint: string;
   private modelName: string;
 
-  constructor(config: CopilotSDKAgentConfig = {}) {
+  constructor(config: CopilotSDKAgentConfig) {
     super({
       agentId: config.agentId ?? "skynav_agent",
       description: "SkyNav 🎈 — Loire Valley balloon fleet manager powered by GitHub Copilot SDK",
       initialState: INITIAL_AGENT_STATE,
     });
-    this.providerConfig = config.provider;
-    this.modelName = config.model ?? "gpt-4o-mini";
+    this.endpoint = config.endpoint;
+    this.modelName = config.model ?? "gpt-5.2";
   }
 
   run(input: RunAgentInput): Observable<BaseEvent> {
@@ -203,8 +215,11 @@ export class CopilotSDKAgent extends AbstractAgent {
     // 2. Get the shared CopilotClient (singleton)
     const client = await getSharedClient();
 
-    // 3. Build session config with MCP servers
+    // 3. Build session config with MCP servers + Azure OpenAI provider
     const mcpServers = loadMCPServers();
+    const tokenProvider = getAzureOpenAITokenProvider();
+    const bearerToken = await tokenProvider();
+
     const sessionConfig: {
       model: string;
       tools: never[];
@@ -212,7 +227,7 @@ export class CopilotSDKAgent extends AbstractAgent {
       onPermissionRequest: typeof approveAll;
       streaming: boolean;
       mcpServers: Record<string, { type: "stdio"; command: string; args: string[]; tools: string[]; env?: Record<string, string> }>;
-      provider?: CopilotSDKAgentConfig["provider"];
+      provider: { type: "azure"; baseUrl: string; bearerToken: string; azure: { apiVersion: string } };
     } = {
       model: this.modelName,
       tools: [], // NO custom tools — all 20 tools come from MCP servers
@@ -231,11 +246,15 @@ export class CopilotSDKAgent extends AbstractAgent {
           },
         ])
       ),
+      provider: {
+        type: "azure",
+        baseUrl: this.endpoint,
+        bearerToken,
+        azure: { apiVersion: "2024-10-21" },
+      },
     };
 
-    if (this.providerConfig) {
-      sessionConfig.provider = this.providerConfig;
-    }
+    console.log(`[CopilotSDKAgent] Azure OpenAI: ${this.endpoint} / model: ${this.modelName}`);
 
     // 4. Create a session
     console.log("[CopilotSDKAgent] Creating session…");
@@ -407,7 +426,7 @@ export class CopilotSDKAgent extends AbstractAgent {
   clone(): CopilotSDKAgent {
     return new CopilotSDKAgent({
       agentId: this.agentId,
-      provider: this.providerConfig,
+      endpoint: this.endpoint,
       model: this.modelName,
     });
   }

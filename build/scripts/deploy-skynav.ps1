@@ -54,6 +54,12 @@
 .PARAMETER OntologyName
     Nom de l'ontologie Fabric IQ
 
+.PARAMETER AzureOpenAIEndpoint
+    Endpoint Azure OpenAI / Foundry (REQUIS — ex: https://fgiai.openai.azure.com/openai/v1/)
+
+.PARAMETER AzureOpenAIModel
+    Nom du déploiement / modèle Azure OpenAI (défaut: gpt-5.2)
+
 .PARAMETER RepoRoot
     Chemin local du repo SkyNav cloné
 
@@ -109,6 +115,11 @@ param(
     [string]$OntologyApiUrl       = "",
 
     [string]$OntologyName         = "SkyNav_Fleet_Ontology",
+
+    [string]$AzureOpenAIEndpoint  = "",
+
+    [string]$AzureOpenAIModel     = "gpt-5.2",
+
     [string]$RepoRoot             = (Split-Path $PSScriptRoot -Parent | Split-Path -Parent),
     [string]$NuGetVersion         = "1.0.0",
 
@@ -333,6 +344,26 @@ $identity = az webapp identity assign `
 $MI_PRINCIPAL_ID = $identity.principalId
 Write-Ok "Managed Identity — Principal ID : $MI_PRINCIPAL_ID"
 
+# 3.4b — Cognitive Services User role for Azure OpenAI (Managed Identity auth)
+if ($AzureOpenAIEndpoint) {
+    Write-Step "Attribution rôle 'Cognitive Services User' sur Azure OpenAI..."
+    $aoaiResourceName = ([Uri]$AzureOpenAIEndpoint).Host.Split('.')[0]
+    $aoaiResource = az cognitiveservices account list --query "[?name=='$aoaiResourceName']" -o json 2>$null | ConvertFrom-Json
+    if ($aoaiResource -and $aoaiResource.Count -gt 0) {
+        az role assignment create `
+            --role "Cognitive Services User" `
+            --assignee-object-id $MI_PRINCIPAL_ID `
+            --assignee-principal-type ServicePrincipal `
+            --scope $aoaiResource[0].id `
+            -o none 2>$null
+        Write-Ok "Rôle 'Cognitive Services User' attribué sur $aoaiResourceName"
+    } else {
+        Write-Warn "Ressource Azure OpenAI '$aoaiResourceName' non trouvée — attribuez le rôle manuellement"
+    }
+} else {
+    Write-Warn "AzureOpenAIEndpoint non fourni — rôle Cognitive Services User non attribué"
+}
+
 # 3.5 — Static Web App
 Write-Step "Static Web App '$SwaName' (Standard)..."
 az staticwebapp create `
@@ -449,7 +480,7 @@ $WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Max
 Write-Step "Webhook HMAC secret généré (64 hex chars)"
 
 # 6.2 — Variables d'environnement
-Write-Step "Configuration des variables d'environnement (10 vars)..."
+Write-Step "Configuration des variables d'environnement (12 vars)..."
 az webapp config appsettings set `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
@@ -464,6 +495,8 @@ az webapp config appsettings set `
         SKYNAV_AAD_TENANT_ID="$TENANT_ID" `
         SKYNAV_WEBHOOK_SECRET="$WEBHOOK_SECRET" `
         SKYNAV_DOMAIN="$CustomDomain" `
+        SKYNAV_AZURE_OPENAI_ENDPOINT="$AzureOpenAIEndpoint" `
+        SKYNAV_AZURE_OPENAI_MODEL="$AzureOpenAIModel" `
     -o none
 Write-Ok "Variables d'environnement configurées"
 

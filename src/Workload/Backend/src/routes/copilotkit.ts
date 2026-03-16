@@ -30,7 +30,8 @@ copilotKitRouter.post("/", async (req: Request, res: Response) => {
     // Create/reuse agent instance
     const agent = new CopilotSDKAgent({
       agentId: "skynav_agent",
-      model: process.env.COPILOT_MODEL || "gpt-4o-mini",
+      endpoint: process.env.SKYNAV_AZURE_OPENAI_ENDPOINT || "https://fgiai.openai.azure.com/openai/v1/",
+      model: process.env.SKYNAV_AZURE_OPENAI_MODEL || "gpt-5.2",
     });
 
     // Prepare run input

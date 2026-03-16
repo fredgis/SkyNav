@@ -6,6 +6,7 @@ export const REQUIRED_ENV_KEYS = [
   "SKYNAV_ONTOLOGY_NAME",
   "SKYNAV_AAD_CLIENT_ID",
   "SKYNAV_AAD_TENANT_ID",
+  "SKYNAV_AZURE_OPENAI_ENDPOINT",
 ] as const;
 
 export interface BackendConfig {
@@ -16,6 +17,8 @@ export interface BackendConfig {
   readonly ontologyName: string;
   readonly aadClientId: string;
   readonly aadTenantId: string;
+  readonly azureOpenAIEndpoint: string;
+  readonly azureOpenAIModel: string;
 }
 
 export function loadConfig(): BackendConfig {
@@ -27,6 +30,8 @@ export function loadConfig(): BackendConfig {
     ontologyName: requireEnv("SKYNAV_ONTOLOGY_NAME"),
     aadClientId: requireEnv("SKYNAV_AAD_CLIENT_ID"),
     aadTenantId: requireEnv("SKYNAV_AAD_TENANT_ID"),
+    azureOpenAIEndpoint: requireEnv("SKYNAV_AZURE_OPENAI_ENDPOINT"),
+    azureOpenAIModel: process.env.SKYNAV_AZURE_OPENAI_MODEL ?? "gpt-5.2",
   };
 }
 

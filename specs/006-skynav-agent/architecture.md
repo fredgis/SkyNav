@@ -17,7 +17,7 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
 | **Auth on all routes** | `fabricAuthMiddleware` (jose JWKS) on copilotkit/telemetry/ontology, `webhookAuthMiddleware` on webhook |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
-| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity — zero secrets for auth |
+| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider` — zero API keys |
 | **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (10/min) and `/api/webhook` (30/min) |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
 | **NODE_ENV strict** | `=== "development"` for auth bypass (not `!== "production"`) — default-deny in unknown environments |
