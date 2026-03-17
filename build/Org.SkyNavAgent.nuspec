@@ -8,12 +8,12 @@
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
   </metadata>
   <files>
-    <!-- Workload Manifest -->
-    <file src="..\src\Workload\Manifest\WorkloadManifest.xml" target="WorkloadManifest.xml" />
-    <file src="..\src\Workload\Manifest\Product.json" target="Product.json" />
-    <!-- Item definitions -->
-    <file src="..\src\Workload\Manifest\items\**\*" target="items" />
-    <!-- Assets (icons) -->
-    <file src="..\src\Workload\Manifest\assets\**\*" target="assets" />
+    <!-- BE folder: WorkloadManifest.xml + item XML definitions (flat) -->
+    <file src="..\src\Workload\Manifest\WorkloadManifest.xml" target="BE\WorkloadManifest.xml" />
+    <file src="..\src\Workload\Manifest\items\SkyNavDashboard\SkyNavDashboardItem.xml" target="BE\SkyNavDashboardItem.xml" />
+    <!-- FE folder: Product.json + item JSON definitions + Assets -->
+    <file src="..\src\Workload\Manifest\Product.json" target="FE\Product.json" />
+    <file src="..\src\Workload\Manifest\items\SkyNavDashboard\SkyNavDashboardItem.json" target="FE\SkyNavDashboardItem.json" />
+    <file src="..\src\Workload\Manifest\assets\**\*" target="FE\Assets" />
   </files>
 </package>

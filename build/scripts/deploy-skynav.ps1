@@ -680,45 +680,50 @@ $nuspecPath = Join-Path $nugetOutputDir "Org.SkyNavAgent.nuspec"
     <description>SkyNav Fleet Manager — Fabric Workload for hot air balloon fleet management</description>
   </metadata>
   <files>
-    <file src="ManifestPackage\**\*" target="ManifestPackage" />
+    <file src="BE\**\*" target="BE" />
+    <file src="FE\**\*" target="FE" />
   </files>
 </package>
 "@ | Set-Content $nuspecPath -NoNewline
 
-# 8.2 — ManifestPackage contents
-$manifestPkg = Join-Path $nugetOutputDir "ManifestPackage"
-if (Test-Path $manifestPkg) { Remove-Item $manifestPkg -Recurse -Force }
-New-Item $manifestPkg -ItemType Directory -Force | Out-Null
+# 8.2 — BE folder (WorkloadManifest.xml + item .xml files)
+$beDir = Join-Path $nugetOutputDir "BE"
+if (Test-Path $beDir) { Remove-Item $beDir -Recurse -Force }
+New-Item $beDir -ItemType Directory -Force | Out-Null
 
 $manifestSrc = Join-Path $RepoRoot "src\Workload\Manifest"
-Copy-Item "$manifestSrc\WorkloadManifest.xml" "$manifestPkg\WorkloadManifest.xml"
-Copy-Item "$manifestSrc\Product.json"         "$manifestPkg\Product.json"
+Copy-Item "$manifestSrc\WorkloadManifest.xml" "$beDir\WorkloadManifest.xml"
 
-# Items
 $itemsSrc = Join-Path $manifestSrc "items"
 if (Test-Path $itemsSrc) {
-    Copy-Item $itemsSrc "$manifestPkg\items" -Recurse
+    Get-ChildItem $itemsSrc -Recurse -Filter "*.xml" | ForEach-Object {
+        Copy-Item $_.FullName "$beDir\$($_.Name)"
+    }
 }
 
-# Assets
-$assetsDest = Join-Path $manifestPkg "assets"
+# 8.3 — FE folder (Product.json + item .json files + Assets)
+$feDir = Join-Path $nugetOutputDir "FE"
+if (Test-Path $feDir) { Remove-Item $feDir -Recurse -Force }
+New-Item $feDir -ItemType Directory -Force | Out-Null
+
+Copy-Item "$manifestSrc\Product.json" "$feDir\Product.json"
+
+if (Test-Path $itemsSrc) {
+    Get-ChildItem $itemsSrc -Recurse -Filter "*.json" | ForEach-Object {
+        Copy-Item $_.FullName "$feDir\$($_.Name)"
+    }
+}
+
+$assetsDest = Join-Path $feDir "Assets"
 New-Item $assetsDest -ItemType Directory -Force | Out-Null
 $assetsSrc = Join-Path $manifestSrc "assets"
 if (Test-Path $assetsSrc) {
     Copy-Item "$assetsSrc\*" $assetsDest -Recurse
 } else {
     Write-Warn "Dossier assets/ absent — le NuGet n'aura pas d'icône"
-    Write-Warn "Ajoutez icon.png dans src/Workload/Manifest/assets/ avant l'upload"
 }
 
-# Frontend dist (embarqué)
-$feDist = Join-Path $RepoRoot "src\Workload\Frontend\dist"
-if (Test-Path $feDist) {
-    Copy-Item $feDist "$manifestPkg\FrontendDist" -Recurse
-    Write-Ok "Frontend dist embarqué dans le NuGet"
-}
-
-# 8.3 — Créer le .nupkg
+# 8.4 — Créer le .nupkg
 Write-Step "Génération du .nupkg..."
 $nupkgPath = Join-Path $nugetOutputDir "Org.SkyNavAgent.$NuGetVersion.nupkg"
 if (Test-Path $nupkgPath) { Remove-Item $nupkgPath }
@@ -730,7 +735,9 @@ if ($nuGetCmd) {
     Pop-Location
 } else {
     Write-Warn "NuGet CLI non trouvé — création manuelle (.nupkg = ZIP renommé)..."
-    Compress-Archive -Path "$manifestPkg\*" -DestinationPath "$nupkgPath.zip" -Force
+    Push-Location $nugetOutputDir
+    tar -cf "$nupkgPath.zip" --format=zip BE FE
+    Pop-Location
     Move-Item "$nupkgPath.zip" $nupkgPath -Force
 }
 
