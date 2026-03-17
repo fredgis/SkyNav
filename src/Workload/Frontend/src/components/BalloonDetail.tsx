@@ -51,7 +51,7 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
             {balloon.balloon_id}
           </h2>
           <p style={{ margin: "4px 0 0", color: "#6B7280", fontSize: "0.9em" }}>
-            Pilot: {balloon.pilot_name}
+            Pilot: {balloon.pilot_name ?? "Unknown"}
           </p>
         </div>
         <Button
@@ -76,11 +76,11 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
             <Card>
               <h3 style={{ margin: "0 0 12px", fontSize: "1rem" }}>Position</h3>
-              <InfoRow label="Latitude" value={balloon.latitude.toFixed(6)} />
-              <InfoRow label="Longitude" value={balloon.longitude.toFixed(6)} />
-              <InfoRow label="Altitude" value={`${balloon.altitude_m.toFixed(0)} m`} />
-              <InfoRow label="Heading" value={`${balloon.heading_deg.toFixed(0)}°`} />
-              <InfoRow label="Speed" value={`${balloon.speed_kmh.toFixed(1)} km/h`} />
+              <InfoRow label="Latitude" value={(balloon.latitude ?? 0).toFixed(6)} />
+              <InfoRow label="Longitude" value={(balloon.longitude ?? 0).toFixed(6)} />
+              <InfoRow label="Altitude" value={`${(balloon.altitude_m ?? 0).toFixed(0)} m`} />
+              <InfoRow label="Heading" value={`${(balloon.heading_deg ?? 0).toFixed(0)}°`} />
+              <InfoRow label="Speed" value={`${(balloon.speed_kmh ?? 0).toFixed(1)} km/h`} />
             </Card>
 
             <Card>
@@ -88,13 +88,13 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
               <InfoRow label="Phase" value={balloon.flight_phase} />
               <InfoRow
                 label="Propane"
-                value={`${balloon.propane_level_pct.toFixed(0)}%`}
-                valueColor={balloon.propane_level_pct < 20 ? "#DC2626" : undefined}
+                value={`${(balloon.propane_level_pct ?? 0).toFixed(0)}%`}
+                valueColor={(balloon.propane_level_pct ?? 100) < 20 ? "#DC2626" : undefined}
               />
-              <InfoRow label="Passengers" value={balloon.passenger_count.toString()} />
+              <InfoRow label="Passengers" value={String(balloon.passenger_count ?? 0)} />
               <InfoRow
                 label="Temperature"
-                value={`${balloon.temperature_c.toFixed(1)}°C`}
+                value={`${(balloon.temperature_c ?? 0).toFixed(1)}°C`}
               />
             </Card>
 
@@ -102,11 +102,11 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
               <h3 style={{ margin: "0 0 12px", fontSize: "1rem" }}>Wind</h3>
               <InfoRow
                 label="Wind Speed"
-                value={`${balloon.wind_speed_kmh.toFixed(1)} km/h`}
+                value={`${(balloon.wind_speed_kmh ?? 0).toFixed(1)} km/h`}
               />
               <InfoRow
                 label="Wind Direction"
-                value={`${balloon.wind_direction_deg.toFixed(0)}°`}
+                value={`${(balloon.wind_direction_deg ?? 0).toFixed(0)}°`}
               />
             </Card>
 

@@ -50,7 +50,7 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
             <strong>{balloon.balloon_id}</strong>
             <br />
             <span style={{ fontSize: "0.9em", color: "#6B7280" }}>
-              {balloon.altitude_m.toFixed(0)}m • {balloon.speed_kmh.toFixed(1)} km/h
+              {(balloon.altitude_m ?? 0).toFixed(0)}m • {(balloon.speed_kmh ?? 0).toFixed(1)} km/h
             </span>
             <br />
             <span style={{ fontSize: "0.85em", color: "#9CA3AF" }}>

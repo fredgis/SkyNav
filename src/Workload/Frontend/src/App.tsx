@@ -46,8 +46,8 @@ function App() {
       activeFilters.size === 0 || activeFilters.has(balloon.flight_phase);
     const searchMatch =
       searchQuery === "" ||
-      balloon.balloon_id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      balloon.pilot_name.toLowerCase().includes(searchQuery.toLowerCase());
+      (balloon.balloon_id ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (balloon.pilot_name ?? "").toLowerCase().includes(searchQuery.toLowerCase());
     return phaseMatch && searchMatch;
   });
 

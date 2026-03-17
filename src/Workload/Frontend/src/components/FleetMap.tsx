@@ -72,14 +72,16 @@ export function FleetMap({
         mapZoom={mapZoom}
       />
 
-      {balloons.map((balloon) => (
-        <BalloonMarker
-          key={balloon.balloon_id}
-          balloon={balloon}
-          isSelected={selectedBalloonId === balloon.balloon_id}
-          onClick={() => onBalloonClick(balloon.balloon_id)}
-        />
-      ))}
+      {balloons
+        .filter((b) => typeof b.latitude === "number" && typeof b.longitude === "number" && isFinite(b.latitude) && isFinite(b.longitude))
+        .map((balloon) => (
+          <BalloonMarker
+            key={balloon.balloon_id}
+            balloon={balloon}
+            isSelected={selectedBalloonId === balloon.balloon_id}
+            onClick={() => onBalloonClick(balloon.balloon_id)}
+          />
+        ))}
     </MapContainer>
   );
 }
