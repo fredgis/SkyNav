@@ -85,11 +85,16 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
 
             <Card>
               <h3 style={{ margin: "0 0 12px", fontSize: "1rem" }}>Status</h3>
-              <InfoRow label="Phase" value={balloon.flight_phase} />
+              <InfoRow label="Phase" value={balloon.flight_phase ?? "unknown"} />
               <InfoRow
                 label="Propane"
                 value={`${(balloon.propane_level_pct ?? 0).toFixed(0)}%`}
                 valueColor={(balloon.propane_level_pct ?? 100) < 20 ? "#DC2626" : undefined}
+              />
+              <InfoRow
+                label="Battery"
+                value={`${(balloon.battery_pct ?? 0).toFixed(0)}%`}
+                valueColor={(balloon.battery_pct ?? 100) < 20 ? "#DC2626" : undefined}
               />
               <InfoRow label="Passengers" value={String(balloon.passenger_count ?? 0)} />
               <InfoRow

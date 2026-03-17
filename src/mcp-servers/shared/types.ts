@@ -12,7 +12,7 @@ export const FLIGHT_PHASES = [
 ] as const;
 export type FlightPhase = (typeof FLIGHT_PHASES)[number];
 
-/** Telemetry payload — 14 frozen fields from IoT simulator */
+/** Telemetry payload — 15 fields from IoT simulator (aligned with KQL balloon_telemetry table) */
 export interface BalloonTelemetry {
   readonly balloon_id: string;
   readonly timestamp: string; // ISO 8601 UTC
@@ -28,4 +28,5 @@ export interface BalloonTelemetry {
   readonly passenger_count: number;
   readonly flight_phase: FlightPhase;
   readonly pilot_name: string;
+  readonly battery_pct: number; // 0..100
 }

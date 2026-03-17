@@ -17,7 +17,7 @@ telemetryRouter.get("/fleet", async (_req: Request, res: Response) => {
       | project balloon_id, timestamp, latitude, longitude, altitude_m,
                 heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
                 temperature_c, propane_level_pct, passenger_count,
-                flight_phase, pilot_name
+                flight_phase, pilot_name, battery_pct
       | order by balloon_id asc
     `);
 
@@ -53,7 +53,7 @@ telemetryRouter.get("/balloon/:balloonId", async (req: Request, res: Response) =
       | project balloon_id, timestamp, latitude, longitude, altitude_m,
                 heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
                 temperature_c, propane_level_pct, passenger_count,
-                flight_phase, pilot_name
+                flight_phase, pilot_name, battery_pct
     `);
 
     res.json({ records });

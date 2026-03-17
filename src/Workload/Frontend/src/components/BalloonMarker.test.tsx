@@ -20,6 +20,7 @@ const mockBalloon: BalloonTelemetry = {
   passenger_count: 4,
   flight_phase: "cruising",
   pilot_name: "Jean Dupont",
+  battery_pct: 85,
 };
 
 describe("BalloonMarker", () => {

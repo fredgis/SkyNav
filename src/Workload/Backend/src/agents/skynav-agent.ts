@@ -28,7 +28,7 @@ const TOOLS: ChatCompletionTool[] = [
     function: {
       name: "get_fleet_status",
       description:
-        "Get the current position and status of all balloons in the fleet (latest telemetry per balloon).",
+        "Get the current position and status of all balloons in the fleet (latest telemetry per balloon, including battery level).",
       parameters: { type: "object", properties: {}, required: [] },
     },
   },
@@ -37,7 +37,7 @@ const TOOLS: ChatCompletionTool[] = [
     function: {
       name: "get_balloon_detail",
       description:
-        "Get the last 100 telemetry records for a specific balloon (includes altitude, speed, propane, wind, position history).",
+        "Get the last 100 telemetry records for a specific balloon (includes altitude, speed, propane, battery, wind, position history).",
       parameters: {
         type: "object",
         properties: {
@@ -47,6 +47,51 @@ const TOOLS: ChatCompletionTool[] = [
           },
         },
         required: ["balloon_id"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_active_alerts",
+      description:
+        "Get active flight alerts for the fleet (last 1 hour). Can filter by balloon_id or severity.",
+      parameters: {
+        type: "object",
+        properties: {
+          balloon_id: {
+            type: "string",
+            description: "Optional balloon ID to filter alerts for a specific balloon",
+          },
+          severity: {
+            type: "string",
+            enum: ["info", "warning", "critical"],
+            description: "Optional severity filter",
+          },
+        },
+        required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_weather",
+      description:
+        "Get the latest weather observations near the fleet area (Loire Valley). Includes temperature, humidity, pressure, wind.",
+      parameters: {
+        type: "object",
+        properties: {
+          latitude: {
+            type: "number",
+            description: "Optional latitude to get weather near a specific point (defaults to Loire Valley center)",
+          },
+          longitude: {
+            type: "number",
+            description: "Optional longitude to get weather near a specific point",
+          },
+        },
+        required: [],
       },
     },
   },
@@ -67,7 +112,7 @@ async function executeTool(
           | project balloon_id, timestamp, latitude, longitude, altitude_m,
                     heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
                     temperature_c, propane_level_pct, passenger_count,
-                    flight_phase, pilot_name
+                    flight_phase, pilot_name, battery_pct
           | order by balloon_id asc
         `);
         return JSON.stringify({ balloons, count: balloons.length });
@@ -86,9 +131,56 @@ async function executeTool(
           | project balloon_id, timestamp, latitude, longitude, altitude_m,
                     heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
                     temperature_c, propane_level_pct, passenger_count,
-                    flight_phase, pilot_name
+                    flight_phase, pilot_name, battery_pct
         `);
         return JSON.stringify({ records, count: records.length });
+      }
+
+      case "get_active_alerts": {
+        const filters: string[] = [];
+        if (args.balloon_id) {
+          const bid = String(args.balloon_id);
+          if (!/^[A-Za-z0-9_-]+$/.test(bid)) {
+            return JSON.stringify({ error: "Invalid balloon_id format" });
+          }
+          filters.push(`| where balloon_id == "${bid}"`);
+        }
+        if (args.severity) {
+          const sev = String(args.severity);
+          if (!["info", "warning", "critical"].includes(sev)) {
+            return JSON.stringify({ error: "Invalid severity" });
+          }
+          filters.push(`| where severity == "${sev}"`);
+        }
+        const alerts = await executeKql(`
+          flight_alerts
+          | where timestamp > ago(1h)
+          ${filters.join("\n          ")}
+          | order by timestamp desc
+          | take 50
+          | project alert_id, balloon_id, timestamp, alert_type, severity,
+                    message, triggering_metric_value
+        `);
+        return JSON.stringify({ alerts, count: alerts.length });
+      }
+
+      case "get_weather": {
+        const lat = Number(args.latitude) || 47.25;
+        const lon = Number(args.longitude) || 0.98;
+        const radius = 0.25; // ~25km
+        const observations = await executeKql(`
+          weather_observations
+          | where timestamp > ago(30m)
+          | where latitude between (${(lat - radius).toFixed(4)} .. ${(lat + radius).toFixed(4)})
+            and longitude between (${(lon - radius).toFixed(4)} .. ${(lon + radius).toFixed(4)})
+          | summarize arg_max(timestamp, *) by observation_id
+          | order by timestamp desc
+          | take 20
+          | project observation_id, timestamp, latitude, longitude,
+                    ambient_temperature_c, humidity_pct, atmospheric_pressure_mb,
+                    wind_speed_kmh, wind_direction_deg
+        `);
+        return JSON.stringify({ observations, count: observations.length });
       }
 
       default:

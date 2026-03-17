@@ -19,6 +19,7 @@ const mockBalloons: BalloonTelemetry[] = [
     passenger_count: 4,
     flight_phase: "cruising",
     pilot_name: "Jean Dupont",
+    battery_pct: 85,
   },
   {
     balloon_id: "B-002",
@@ -35,18 +36,19 @@ const mockBalloons: BalloonTelemetry[] = [
     passenger_count: 2,
     flight_phase: "ascending",
     pilot_name: "Marie Laurent",
+    battery_pct: 85,
   },
 ];
 
 const mockAlerts: FlightAlert[] = [
   {
-    id: "alert-1",
+    alert_id: "alert-1",
     balloon_id: "B-001",
-    rule_name: "low_fuel",
+    alert_type: "low_fuel",
     severity: "warning",
     message: "Low fuel warning",
     timestamp: "2025-01-15T10:00:00Z",
-    payload: {},
+    triggering_metric_value: 18.5,
   },
 ];
 

@@ -12,13 +12,13 @@ export interface WeatherLayerState {
 }
 
 export interface FlightAlert {
-  readonly id: string;
+  readonly alert_id: string;
   readonly balloon_id: string;
-  readonly rule_name: string;
+  readonly timestamp: string;
+  readonly alert_type: string;
   readonly severity: "info" | "warning" | "critical";
   readonly message: string;
-  readonly timestamp: string;
-  readonly payload: Record<string, unknown>;
+  readonly triggering_metric_value: number;
 }
 
 export interface BalloonTelemetry {
@@ -36,6 +36,7 @@ export interface BalloonTelemetry {
   readonly passenger_count: number;
   readonly flight_phase: string;
   readonly pilot_name: string;
+  readonly battery_pct: number;
 }
 
 export interface SkyNavAgentState {

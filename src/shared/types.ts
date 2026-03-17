@@ -15,7 +15,7 @@ export const FLIGHT_PHASES = [
 ] as const;
 export type FlightPhase = (typeof FLIGHT_PHASES)[number];
 
-/** Telemetry payload — 14 frozen fields from IoT simulator */
+/** Telemetry payload — 15 fields from IoT simulator (aligned with KQL balloon_telemetry table) */
 export interface BalloonTelemetry {
   readonly balloon_id: string;
   readonly timestamp: string; // ISO 8601 UTC
@@ -31,6 +31,7 @@ export interface BalloonTelemetry {
   readonly passenger_count: number;
   readonly flight_phase: FlightPhase;
   readonly pilot_name: string;
+  readonly battery_pct: number; // 0..100
 }
 
 // ─── Ontology Entities (from Fabric IQ — provided externally) ───
@@ -75,13 +76,13 @@ export interface SkyNavAgentState {
 }
 
 export interface FlightAlert {
-  readonly id: string;
+  readonly alert_id: string;
   readonly balloon_id: string;
-  readonly rule_name: string;
+  readonly timestamp: string; // ISO 8601 UTC
+  readonly alert_type: string;
   readonly severity: "info" | "warning" | "critical";
   readonly message: string;
-  readonly timestamp: string;
-  readonly payload: Record<string, unknown>;
+  readonly triggering_metric_value: number;
 }
 
 export interface WeatherLayerState {
@@ -89,6 +90,20 @@ export interface WeatherLayerState {
   wind: boolean;
   temperature: boolean;
   clouds: boolean;
+}
+
+// ─── Weather Observations (from KQL weather_observations table) ───
+
+export interface WeatherObservation {
+  readonly observation_id: string;
+  readonly timestamp: string; // ISO 8601 UTC
+  readonly latitude: number;
+  readonly longitude: number;
+  readonly ambient_temperature_c: number;
+  readonly humidity_pct: number;
+  readonly atmospheric_pressure_mb: number;
+  readonly wind_speed_kmh: number;
+  readonly wind_direction_deg: number;
 }
 
 // ─── Wind Data (from skynav-wind-mcp) ───

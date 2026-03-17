@@ -12,11 +12,11 @@ export const getActiveAlertsSchema = z.object({
 export interface FlightAlert {
   alert_id: string;
   balloon_id: string;
-  severity: string;
-  alert_type: string;
-  message: string;
   timestamp: string;
-  acknowledged: boolean;
+  alert_type: string;
+  severity: string;
+  message: string;
+  triggering_metric_value: number;
 }
 
 export async function getActiveAlerts(
@@ -32,17 +32,20 @@ export async function getActiveAlerts(
     | where severity in ("warning", "critical")
     ${balloonFilter}
     | order by timestamp desc
+    | take 50
+    | project alert_id, balloon_id, timestamp, alert_type, severity,
+              message, triggering_metric_value
   `;
 
   const rows = await executor.query(kql);
   const alerts = rows.map((row) => ({
     alert_id: row["alert_id"] as string,
     balloon_id: row["balloon_id"] as string,
-    severity: row["severity"] as string,
-    alert_type: row["alert_type"] as string,
-    message: row["message"] as string,
     timestamp: row["timestamp"] as string,
-    acknowledged: row["acknowledged"] as boolean,
+    alert_type: row["alert_type"] as string,
+    severity: row["severity"] as string,
+    message: row["message"] as string,
+    triggering_metric_value: row["triggering_metric_value"] as number,
   }));
 
   return { alerts };

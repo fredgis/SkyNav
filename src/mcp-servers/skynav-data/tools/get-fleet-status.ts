@@ -29,6 +29,7 @@ export async function getFleetStatus(
     passenger_count: row["passenger_count"] as number,
     flight_phase: row["flight_phase"] as BalloonTelemetry["flight_phase"],
     pilot_name: row["pilot_name"] as string,
+    battery_pct: row["battery_pct"] as number,
   }));
 
   return { balloons };

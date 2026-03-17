@@ -26,6 +26,7 @@ describe("GenerativeUI Components", () => {
         passenger_count: 4,
         flight_phase: "cruising",
         pilot_name: "Jean Dupont",
+        battery_pct: 85,
       };
 
       render(<BalloonInfoCard balloon={mockBalloon} />);
@@ -75,13 +76,13 @@ describe("GenerativeUI Components", () => {
   describe("AlertCard", () => {
     it("should render critical alert with red styling", () => {
       const mockAlert: FlightAlert = {
-        id: "alert-001",
+        alert_id: "alert-001",
         balloon_id: "B-002",
-        rule_name: "low_propane",
+        alert_type: "low_propane",
         severity: "critical",
         message: "Propane level below 20%",
         timestamp: "2024-01-15T10:30:00Z",
-        payload: {},
+        triggering_metric_value: 15.2,
       };
 
       render(<AlertCard alert={mockAlert} />);
@@ -95,13 +96,13 @@ describe("GenerativeUI Components", () => {
 
     it("should render warning alert with amber styling", () => {
       const mockAlert: FlightAlert = {
-        id: "alert-002",
+        alert_id: "alert-002",
         balloon_id: "B-003",
-        rule_name: "high_wind",
+        alert_type: "high_wind",
         severity: "warning",
         message: "Wind speed approaching threshold",
         timestamp: "2024-01-15T10:30:00Z",
-        payload: {},
+        triggering_metric_value: 28.5,
       };
 
       render(<AlertCard alert={mockAlert} />);

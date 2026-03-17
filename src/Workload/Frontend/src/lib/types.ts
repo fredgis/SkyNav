@@ -15,6 +15,7 @@ export type {
   OntologyRelationship,
   SkyNavAgentState,
   FlightAlert,
+  WeatherObservation,
   WeatherLayerState,
   WindVector,
   WindProfile,

@@ -19,6 +19,7 @@ const mockBalloons: BalloonTelemetry[] = [
     passenger_count: 4,
     flight_phase: "cruising",
     pilot_name: "Jean Dupont",
+    battery_pct: 85,
   },
   {
     balloon_id: "B-002",
@@ -35,6 +36,7 @@ const mockBalloons: BalloonTelemetry[] = [
     passenger_count: 2,
     flight_phase: "ascending",
     pilot_name: "Marie Laurent",
+    battery_pct: 85,
   },
 ];
 
