@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+  <metadata>
+    <id>Org.SkyNavAgent</id>
+    <version>1.0.0</version>
+    <authors>FredGis</authors>
+    <description>SkyNav Fleet Manager — Hot air balloon fleet management workload for Microsoft Fabric with interactive map, real-time telemetry, and conversational AI agent.</description>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+  </metadata>
+  <files>
+    <!-- Workload Manifest -->
+    <file src="..\src\Workload\Manifest\WorkloadManifest.xml" target="WorkloadManifest.xml" />
+    <file src="..\src\Workload\Manifest\Product.json" target="Product.json" />
+    <!-- Item definitions -->
+    <file src="..\src\Workload\Manifest\items\**\*" target="items" />
+    <!-- Assets (icons) -->
+    <file src="..\src\Workload\Manifest\assets\**\*" target="assets" />
+  </files>
+</package>
