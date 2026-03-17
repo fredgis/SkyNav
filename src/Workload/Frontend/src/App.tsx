@@ -5,6 +5,7 @@ import { BalloonDetail } from "./components/BalloonDetail";
 import { StatusBar } from "./components/StatusBar";
 import { MapToolbar } from "./components/MapToolbar";
 import { OntologyViewer } from "./components/OntologyViewer";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useFleetState } from "./hooks/useFleetState";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, type FlightPhase } from "@/lib/types";
@@ -82,6 +83,7 @@ function App() {
 
       {/* Main Content */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <ErrorBoundary>
         {state.activeTab === "map" && (
           <>
             <MapToolbar
@@ -118,6 +120,7 @@ function App() {
         {state.activeTab === "ontology" && (
           <OntologyViewer visible={state.activeTab === "ontology"} />
         )}
+        </ErrorBoundary>
       </div>
 
       {/* Status Bar */}

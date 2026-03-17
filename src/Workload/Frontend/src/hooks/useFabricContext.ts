@@ -11,7 +11,7 @@ export function useFabricContext(): FabricContext {
   const isEmbedded = window.parent !== window;
 
   const getAuthToken = async (): Promise<string> => {
-    if (isEmbedded) {
+    if (isEmbedded && workloadClient) {
       try {
         const result = await workloadClient.auth.acquireAccessToken({
           additionalScopesToConsent: [],

@@ -20,12 +20,8 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const [error, setError] = useState<string | null>(null);
   const [ontologyName, setOntologyName] = useState("SkyNav");
 
-  let workloadClient: ReturnType<typeof useWorkloadClient> | null = null;
-  try {
-    workloadClient = useWorkloadClient();
-  } catch {
-    // Outside WorkloadProvider (e.g., local dev) — token will be undefined
-  }
+  // Always call the hook (React rules) — may be null outside WorkloadProvider
+  const workloadClient = useWorkloadClient();
 
   useEffect(() => {
     if (!visible) return;

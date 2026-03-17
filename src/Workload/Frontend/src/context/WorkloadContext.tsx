@@ -20,11 +20,8 @@ export const WorkloadProvider: React.FC<{
   );
 };
 
-export const useWorkloadClient = (): WorkloadClientAPI => {
+export const useWorkloadClient = (): WorkloadClientAPI | null => {
   const context = useContext(WorkloadContext);
-  if (!context.workloadClient) {
-    throw new Error("useWorkloadClient must be used within a WorkloadProvider");
-  }
   return context.workloadClient;
 };
 

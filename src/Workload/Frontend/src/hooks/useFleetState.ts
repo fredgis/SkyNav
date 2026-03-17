@@ -1,18 +1,55 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import { useCoAgent } from "@copilotkit/react-core";
 import type { SkyNavAgentState } from "../lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, INITIAL_AGENT_STATE } from "../lib/types";
 
 export function useFleetState() {
-  const { state, setState } = useCoAgent<SkyNavAgentState>({
+  // AG-UI connection — syncs state TO the agent (not used for rendering)
+  const { setState: setAgentState, state: agentState } = useCoAgent<SkyNavAgentState>({
     name: "skynav_agent",
     initialState: INITIAL_AGENT_STATE,
   });
+
+  // Local display state — 100% immune to AG-UI STATE_DELTA cascades
+  const [state, setLocalState] = useState<SkyNavAgentState>(INITIAL_AGENT_STATE);
 
   // Keep a ref that always holds the latest state so dispatch closures
   // never read a stale render-cycle snapshot.
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Sync agent STATE_DELTA into local state (one-way: agent → local)
+  const prevAgentRef = useRef(agentState);
+  useEffect(() => {
+    if (agentState !== prevAgentRef.current) {
+      prevAgentRef.current = agentState;
+      // Only accept fleet data and alerts from the agent (it cannot override UI tabs)
+      if (agentState.fleetData?.length > 0) {
+        setLocalState((prev) => ({
+          ...prev,
+          fleetData: agentState.fleetData,
+          activeAlerts: agentState.activeAlerts ?? prev.activeAlerts,
+        }));
+      }
+    }
+  }, [agentState]);
+
+  // setState: updates local + syncs to agent (best effort)
+  const setState = useCallback(
+    (patch: Partial<SkyNavAgentState>) => {
+      setLocalState((prev) => {
+        const next = { ...prev, ...patch };
+        // Also sync to AG-UI agent state (so server knows current view)
+        try {
+          setAgentState(next);
+        } catch {
+          /* best effort */
+        }
+        return next;
+      });
+    },
+    [setAgentState],
+  );
 
   // Derived values
   const selectedBalloon = state.selectedBalloonId
@@ -22,8 +59,7 @@ export function useFleetState() {
   const effectiveMapCenter = state.mapCenter || DEFAULT_MAP_CENTER;
   const effectiveMapZoom = state.mapZoom || DEFAULT_MAP_ZOOM;
 
-  // Dispatch functions — all read from stateRef.current to avoid stale closures.
-  // setState is stable across renders, so these callbacks never go stale.
+  // Dispatch functions
 
   const selectBalloon = useCallback((balloonId: string | null) => {
     const current = stateRef.current;
@@ -31,28 +67,25 @@ export function useFleetState() {
       const balloon = current.fleetData.find((b) => b.balloon_id === balloonId);
       if (balloon) {
         setState({
-          ...current,
           selectedBalloonId: balloonId,
           mapCenter: { lat: balloon.latitude, lng: balloon.longitude },
           mapZoom: 14,
         });
       } else {
-        setState({ ...current, selectedBalloonId: balloonId });
+        setState({ selectedBalloonId: balloonId });
       }
     } else {
-      setState({ ...current, selectedBalloonId: null });
+      setState({ selectedBalloonId: null });
     }
   }, [setState]);
 
   const setMapView = useCallback((center: { lat: number; lng: number }, zoom: number) => {
-    const current = stateRef.current;
-    setState({ ...current, mapCenter: center, mapZoom: zoom });
+    setState({ mapCenter: center, mapZoom: zoom });
   }, [setState]);
 
   const toggleWeatherLayer = useCallback((layer: keyof SkyNavAgentState["weatherLayers"]) => {
     const current = stateRef.current;
     setState({
-      ...current,
       weatherLayers: {
         ...current.weatherLayers,
         [layer]: !current.weatherLayers[layer],
@@ -61,18 +94,15 @@ export function useFleetState() {
   }, [setState]);
 
   const setActiveTab = useCallback((tab: SkyNavAgentState["activeTab"]) => {
-    const current = stateRef.current;
-    setState({ ...current, activeTab: tab });
+    setState({ activeTab: tab });
   }, [setState]);
 
   const updateFleetData = useCallback((fleetData: SkyNavAgentState["fleetData"]) => {
-    const current = stateRef.current;
-    setState({ ...current, fleetData });
+    setState({ fleetData });
   }, [setState]);
 
   const updateActiveAlerts = useCallback((activeAlerts: SkyNavAgentState["activeAlerts"]) => {
-    const current = stateRef.current;
-    setState({ ...current, activeAlerts });
+    setState({ activeAlerts });
   }, [setState]);
 
   return {

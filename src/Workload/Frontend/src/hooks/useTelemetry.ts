@@ -68,7 +68,7 @@ export function useTelemetry() {
         }
 
         const data = await response.json();
-        dispatch({ type: "UPDATE", payload: data.balloons || [] });
+        dispatch({ type: "UPDATE", payload: data.records || data.balloons || [] });
 
         // Success — reset backoff to base delay
         retryDelayRef.current = BASE_DELAY_MS;
