@@ -101,6 +101,18 @@ graph LR
     style O fill:#9C27B0,stroke:#4A148C,color:#fff
 ```
 
+## 🚀 Deployment
+
+The Fabric Workload is developed on branch **`006-SkyNav-Agent`**.
+
+| Guide | Description |
+|-------|-------------|
+| [**Deployment Guide (Manual)**](specs/006-skynav-agent/README.md) | Step-by-step deployment: Azure resources, Entra ID, NuGet package, frontend & backend |
+| [**Deployment Guide (PowerShell)**](specs/006-skynav-agent/deployment_via_pshell.md) | Automated 30-minute deployment via `deploy-skynav.ps1` |
+| [**MCP Servers**](src/mcp-servers/README.md) | Architecture & development of the 3 MCP servers (data, ontology, wind) |
+
+> **Authentication:** The backend runs in `NODE_ENV=development` (auth bypassed) for demos. See [Authentication Flow](specs/006-skynav-agent/README.md#authentication-flow) for production JWT setup.
+
 ## 📄 Documentation
 
 | Document | Description |
@@ -108,3 +120,5 @@ graph LR
 | [**plan.md**](plan.md) | Full project plan — architecture, RTI pipeline, Fabric IQ ontology, agent design, 4 demo scenarios, compete deck, benchmarks, field assets |
 | [**toolchain-plan.md**](toolchain-plan.md) | How **Agent Forge**, **Spec-Kit**, and **Squad** work together to build the project |
 | [**feature-squads-plan.md**](feature-squads-plan.md) | Feature breakdown into 5 parallel squads with dedicated agents and contracts-based parallelism |
+| [**Workload Spec**](specs/006-skynav-agent/spec.md) | Technical specification — Fabric workload architecture, contracts, data model |
+| [**Architecture**](specs/006-skynav-agent/architecture.md) | Component diagram, data flows, MCP tool inventory |
