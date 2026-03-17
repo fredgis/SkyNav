@@ -530,7 +530,7 @@ $manifestPath = Join-Path $RepoRoot "src\Workload\Manifest\WorkloadManifest.xml"
 $manifestContent = Get-Content $manifestPath -Raw
 # Replace placeholder or existing AppId with the one from Entra ID registration
 $manifestContent = $manifestContent -replace '<AppId>[^<]+</AppId>', "<AppId>$AAD_CLIENT_ID</AppId>"
-$manifestContent = $manifestContent -replace '<Url>[^<]+</Url>', "<Url>https://$CustomDomain</Url>"
+$manifestContent = $manifestContent -replace 'Url="[^"]+"', "Url=`"https://$CustomDomain`""
 Set-Content $manifestPath $manifestContent -NoNewline
 Write-Ok "Manifest mis à jour (AppId=$AAD_CLIENT_ID, Frontend=https://$CustomDomain)"
 } else {
