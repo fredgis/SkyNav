@@ -37,7 +37,7 @@ function App() {
   }, [polledBalloons, updateFleetData]);
 
   // Use agent state as the source of truth for balloons
-  const balloons = state.fleetData;
+  const balloons = state.fleetData ?? [];
 
   // Filter balloons by phase and search query
   const filteredBalloons = balloons.filter((balloon) => {
@@ -121,7 +121,7 @@ function App() {
       </div>
 
       {/* Status Bar */}
-      <StatusBar balloons={balloons} alerts={state.activeAlerts} lastUpdate={lastUpdate} />
+      <StatusBar balloons={balloons} alerts={state.activeAlerts ?? []} lastUpdate={lastUpdate} />
     </div>
   );
 }
