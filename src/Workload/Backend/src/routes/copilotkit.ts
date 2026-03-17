@@ -41,18 +41,18 @@ const azureADTokenProvider = getBearerTokenProvider(
 
 const endpoint =
   process.env["SKYNAV_AZURE_OPENAI_ENDPOINT"] ??
-  "https://fgiai.openai.azure.com/openai/v1/";
+  "https://fgiai.cognitiveservices.azure.com";
 const model =
   process.env["SKYNAV_AZURE_OPENAI_MODEL"] ?? "gpt-5.2";
 
-// Extract resource name from endpoint URL (e.g. "fgiai")
-const resource = new URL(endpoint).hostname.split(".")[0] ?? "unknown";
+// Extract base origin from endpoint URL (strips any path like /openai/v1/)
+const endpointOrigin = new URL(endpoint).origin;
 
 const openai = new AzureOpenAI({
   azureADTokenProvider,
   deployment: model,
   apiVersion: "2024-10-21",
-  endpoint: `https://${resource}.openai.azure.com`,
+  endpoint: endpointOrigin,
 });
 
 const serviceAdapter = new OpenAIAdapter({ openai, model });

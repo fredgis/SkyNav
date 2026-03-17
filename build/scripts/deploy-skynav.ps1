@@ -55,7 +55,7 @@
     Nom de l'ontologie Fabric IQ (REQUIS)
 
 .PARAMETER AzureOpenAIEndpoint
-    Endpoint Azure OpenAI / Foundry (REQUIS — ex: https://fgiai.openai.azure.com/openai/v1/)
+    Endpoint Azure OpenAI (REQUIS — ex: https://fgiai.cognitiveservices.azure.com)
 
 .PARAMETER AzureOpenAIModel
     Nom du déploiement / modèle Azure OpenAI (défaut: gpt-5.2)

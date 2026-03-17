@@ -247,7 +247,7 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 | `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID (JWKS endpoint + issuer) |
 | `SKYNAV_WEBHOOK_SECRET` | ✅ | HMAC secret for Fabric Activator webhook authentication |
 | `SKYNAV_DOMAIN` | ✅ | `skynav.fredgis.com` |
-| `SKYNAV_AZURE_OPENAI_ENDPOINT` | ✅ | Azure OpenAI / Foundry endpoint (e.g. `https://fgiai.openai.azure.com/openai/v1/`) |
+| `SKYNAV_AZURE_OPENAI_ENDPOINT` | ✅ | Azure OpenAI endpoint (e.g. `https://fgiai.cognitiveservices.azure.com`) |
 | `SKYNAV_AZURE_OPENAI_MODEL` | ❌ | Model deployment name (default: `gpt-5.2`) |
 
 ```powershell
@@ -270,7 +270,7 @@ az webapp config appsettings set `
     SKYNAV_AAD_TENANT_ID="your-tenant-id" `
     SKYNAV_WEBHOOK_SECRET="$WEBHOOK_SECRET" `
     SKYNAV_DOMAIN="skynav.fredgis.com" `
-    SKYNAV_AZURE_OPENAI_ENDPOINT="https://fgiai.openai.azure.com/openai/v1/" `
+    SKYNAV_AZURE_OPENAI_ENDPOINT="https://fgiai.cognitiveservices.azure.com" `
     SKYNAV_AZURE_OPENAI_MODEL="gpt-5.2"
 
 # Grant Cognitive Services User role to Managed Identity (for Azure OpenAI keyless auth)
