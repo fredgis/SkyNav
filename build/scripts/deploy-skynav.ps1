@@ -197,8 +197,8 @@ Assert-Command "az"   "Azure CLI"
 Assert-Command "git"  "Git"
 
 $nodeVersion = (node --version).Replace("v","")
-if ([version]$nodeVersion -lt [version]"18.0.0") {
-    Write-Err "Node.js 18+ requis (actuel: $nodeVersion)"; exit 1
+if ([version]$nodeVersion -lt [version]"20.0.0") {
+    Write-Err "Node.js 20+ requis (actuel: $nodeVersion)"; exit 1
 }
 Write-Ok "Node.js $nodeVersion"
 
@@ -325,21 +325,21 @@ az group create --name $ResourceGroup --location $Location -o none
 Write-Ok "Resource Group créé"
 
 # 3.2 — App Service Plan
-Write-Step "App Service Plan '$AppServicePlan' (B1, Linux)..."
+Write-Step "App Service Plan '$AppServicePlan' (P2v3, Linux)..."
 az appservice plan create `
     --name $AppServicePlan `
     --resource-group $ResourceGroup `
-    --sku B1 --is-linux `
+    --sku P2v3 --is-linux `
     -o none
 Write-Ok "App Service Plan créé"
 
 # 3.3 — App Service (Backend)
-Write-Step "App Service '$BackendAppName' (Node 18 LTS)..."
+Write-Step "App Service '$BackendAppName' (Node 20 LTS)..."
 az webapp create `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
     --plan $AppServicePlan `
-    --runtime "NODE:18-lts" `
+    --runtime "NODE:20-lts" `
     -o none
 Write-Ok "Backend → https://$BackendAppName.azurewebsites.net"
 

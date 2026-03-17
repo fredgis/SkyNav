@@ -25,7 +25,7 @@ All AI agent tool calls are routed through **4 MCP servers** (20 tools) via Copi
 | Component | Technology | Role |
 |-----------|------------|------|
 | **Frontend** | React + Leaflet + CopilotKit + Fluent UI v9 | Interactive map, weather layers, ontology viewer, agent chat sidebar. Hosted on Azure Static Web App at `skynav.fredgis.com`, loaded via iframe by Fabric. |
-| **Backend** | Node.js Express + TypeScript | CopilotRuntime (LLM + MCP orchestration), JWT auth, webhook handler, ontology proxy, session registry |
+| **Backend** | Node.js 20 Express + TypeScript | CopilotRuntime (LLM + MCP orchestration), JWT auth, webhook handler, ontology proxy, session registry |
 | **MCP Servers** | 4 × stdio processes | skynav-data (7 KQL tools), skynav-ontology (5 Fabric IQ tools), skynav-wind (3 wind tools), open-meteo (5 weather tools) |
 | **KQL Eventhouse** | Microsoft Fabric (PROVIDED) | `balloon_telemetry`, `weather_observations`, `flight_alerts` tables — source of truth |
 | **Fabric IQ** | Microsoft Fabric (PROVIDED) | 6-entity ontology — read-only via REST API |
@@ -60,7 +60,7 @@ All AI agent tool calls are routed through **4 MCP servers** (20 tools) via Copi
 ### Prerequisites
 
 - **PowerShell 7+** (pwsh)
-- **Node.js 18+** and npm
+- **Node.js 20+** and npm
 - **Azure subscription** with permissions to create resources
 - **Microsoft Fabric workspace** with Admin access
 - **Custom domain** verified in Microsoft Entra ID (required for Fabric workloads)
@@ -111,13 +111,13 @@ az staticwebapp create `
 az appservice plan create `
   --name plan-skynav-agent `
   --resource-group rg-skynav-agent `
-  --sku B1 --is-linux
+  --sku P2v3 --is-linux
 
 az webapp create `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
   --plan plan-skynav-agent `
-  --runtime "NODE:18-lts"
+  --runtime "NODE:20-lts"
 
 # Enable Managed Identity on the backend App Service
 az webapp identity assign --name skynav-agent-backend --resource-group rg-skynav-agent
@@ -542,7 +542,7 @@ flowchart TD
 
     %% ── Phase 1: Azure Infrastructure ────────────────
     RG["☁️ Resource Group<br/>rg-skynav-agent"]:::azure
-    PLAN["⚙️ App Service Plan<br/>B1+ · Linux · Node 18"]:::azure
+    PLAN["⚙️ App Service Plan<br/>P2v3 · Linux · Node 20"]:::azure
     APPSVC["🖥️ App Service<br/>skynav-agent-backend"]:::azure
     MI["🪪 Managed Identity<br/>System-assigned on App Service"]:::azure
     KQL_ROLE["📊 KQL Viewer Role<br/>Grant MI on Eventhouse"]:::azure
@@ -823,7 +823,7 @@ SkyNav/
 | 🟡 Medium | **Rollback Strategy** | ⏳ Pending | Define blue-green or slot-swap deployment; NuGet multi-version plan |
 | 🟢 Low | **CI/CD** | ⏳ Pending | Add GitHub Actions: build → test → lint → package |
 | 🟢 Low | **E2E Tests** | ⏳ Pending | Add Playwright E2E tests for the 4 demo scenarios |
-| 🟢 Low | **Cost Estimation** | ⏳ Pending | Azure pricing estimate for B1 App Service + Standard SWA + Eventhouse |
+| 🟢 Low | **Cost Estimation** | ⏳ Pending | Azure pricing estimate for P2v3 App Service + Standard SWA + Eventhouse |
 
 ---
 
