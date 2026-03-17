@@ -185,6 +185,21 @@ The Managed Identity of the App Service needs read access to the KQL Eventhouse 
 
 4. **No client secret needed** — JWT tokens are validated using JWKS public keys (jose library) fetched from Azure AD. The Backend uses `DefaultAzureCredential` (Managed Identity) for KQL access. No `SKYNAV_AAD_CLIENT_SECRET` required.
 
+5. **Update WorkloadManifest.xml** with the App ID:
+   ```powershell
+   # Replace the AppId placeholder in the manifest
+   $manifest = "src/Workload/Manifest/WorkloadManifest.xml"
+   (Get-Content $manifest -Raw) -replace '<AppId>[^<]+</AppId>', '<AppId>YOUR-APP-CLIENT-ID</AppId>' |
+     Set-Content $manifest -NoNewline
+   ```
+   Then rebuild and re-upload the NuGet package:
+   ```powershell
+   cd build
+   nuget pack Org.SkyNavAgent.nuspec -OutputDirectory .
+   # Upload Org.SkyNavAgent.1.0.0.nupkg to Fabric Admin Portal → Workload Publishing
+   ```
+   > 💡 The deploy script (`deploy-skynav.ps1`) does this automatically in Phase 2 + Phase 8.
+
 ### Step 4: Configure Custom Domain
 
 > ⚠️ **Required**: Fabric workloads require a verified custom domain for the frontend endpoint. Azure default URLs (`.azurestaticapps.net`) won't work.

@@ -525,13 +525,14 @@ az webapp config set `
 Write-Ok "Startup command : node dist/index.js"
 
 # 6.4 — Mettre à jour WorkloadManifest.xml
-Write-Step "Mise à jour WorkloadManifest.xml (AppId + Backend URL)..."
+Write-Step "Mise à jour WorkloadManifest.xml (AppId + Frontend URL)..."
 $manifestPath = Join-Path $RepoRoot "src\Workload\Manifest\WorkloadManifest.xml"
 $manifestContent = Get-Content $manifestPath -Raw
-$manifestContent = $manifestContent -replace '\{\{SKYNAV_AAD_APP_ID\}\}', $AAD_CLIENT_ID
-$manifestContent = $manifestContent -replace 'skynav-backend\.azurewebsites\.net', "$BackendAppName.azurewebsites.net"
+# Replace placeholder or existing AppId with the one from Entra ID registration
+$manifestContent = $manifestContent -replace '<AppId>[^<]+</AppId>', "<AppId>$AAD_CLIENT_ID</AppId>"
+$manifestContent = $manifestContent -replace '<Url>[^<]+</Url>', "<Url>https://$CustomDomain</Url>"
 Set-Content $manifestPath $manifestContent -NoNewline
-Write-Ok "Manifest mis à jour"
+Write-Ok "Manifest mis à jour (AppId=$AAD_CLIENT_ID, Frontend=https://$CustomDomain)"
 } else {
     Write-Step "Mode ciblé — les env vars et le manifest ne sont pas modifiés"
 }
