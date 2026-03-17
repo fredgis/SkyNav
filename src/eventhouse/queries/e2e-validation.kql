@@ -1,0 +1,120 @@
+// ============================================================================
+// SkyNav Eventhouse — End-to-End Pipeline Validation
+// ============================================================================
+// Validates the complete pipeline: Simulator → Event Hub → Eventstream →
+// Eventhouse → all query types.
+//
+// Run after the full deployment (provision.sh + Eventhouse + Eventstream)
+// with the IoT simulator actively sending data.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// 1. Verify balloon_telemetry record count is growing
+//    Run twice with 30-second gap; second count should be higher.
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| count
+
+// ---------------------------------------------------------------------------
+// 2. Verify all 14 fields are non-null on sample records
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| take 5
+| where isnotnull(balloon_id)
+    and isnotnull(timestamp)
+    and isnotnull(latitude)
+    and isnotnull(longitude)
+    and isnotnull(altitude_m)
+    and isnotnull(heading_deg)
+    and isnotnull(speed_kmh)
+    and isnotnull(wind_speed_kmh)
+    and isnotnull(wind_direction_deg)
+    and isnotnull(temperature_c)
+    and isnotnull(propane_level_pct)
+    and isnotnull(passenger_count)
+    and isnotnull(flight_phase)
+    and isnotnull(pilot_name)
+| count
+// Expected: 5 (all fields non-null on all sampled records)
+
+// ---------------------------------------------------------------------------
+// 3. Execute fleet-position query: verify one row per balloon
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(24h)
+| summarize arg_max(timestamp, *) by balloon_id
+| project balloon_id, timestamp, latitude, longitude, altitude_m,
+          speed_kmh, heading_deg, flight_phase, pilot_name,
+          propane_level_pct, temperature_c
+| order by balloon_id asc
+
+// ---------------------------------------------------------------------------
+// 4. Execute time-series-agg query: verify aggregated bins
+// ---------------------------------------------------------------------------
+let datetime_start = ago(1h);
+let datetime_end = now();
+balloon_telemetry
+| where timestamp between (datetime_start .. datetime_end)
+| summarize
+    avg_altitude_m = avg(altitude_m),
+    avg_temperature_c = avg(temperature_c),
+    avg_speed_kmh = avg(speed_kmh),
+    min_propane_pct = min(propane_level_pct),
+    max_propane_pct = max(propane_level_pct),
+    record_count = count()
+  by balloon_id, bin(timestamp, 5m)
+| order by balloon_id asc, timestamp asc
+
+// ---------------------------------------------------------------------------
+// 5. Execute alert-generation query and verify alerts
+//    Use .set-or-append to write alerts to flight_alerts table
+// ---------------------------------------------------------------------------
+// First, run the alert detection query to check for breaches:
+let SuppressWindow = 10m;
+let LookbackWindow = 1h;
+let RawAlerts =
+    balloon_telemetry
+    | where timestamp > ago(LookbackWindow)
+    | where propane_level_pct < 15
+        or altitude_m > 1500
+        or wind_speed_kmh > 30
+        or temperature_c < -10
+        or temperature_c > 45
+    | extend
+        alert_type = case(
+            propane_level_pct < 15, "low_propane",
+            altitude_m > 1500, "high_altitude",
+            wind_speed_kmh > 30, "high_wind",
+            temperature_c < -10 or temperature_c > 45, "abnormal_temperature",
+            "unknown"
+        ),
+        severity = case(
+            propane_level_pct < 5, "critical",
+            propane_level_pct < 15, "warning",
+            altitude_m > 1500, "warning",
+            wind_speed_kmh > 30, "warning",
+            "warning"
+        ),
+        triggering_value = case(
+            propane_level_pct < 15, toreal(propane_level_pct),
+            altitude_m > 1500, toreal(altitude_m),
+            wind_speed_kmh > 30, toreal(wind_speed_kmh),
+            toreal(temperature_c)
+        );
+RawAlerts
+| summarize
+    timestamp = min(timestamp),
+    severity = max(severity),
+    triggering_metric_value = min(triggering_value)
+  by balloon_id, alert_type, bin(timestamp, SuppressWindow)
+| extend
+    alert_id = tostring(new_guid()),
+    message = strcat(alert_type, " alert for balloon ", balloon_id,
+                     ": value=", tostring(triggering_metric_value))
+| project alert_id, balloon_id, timestamp, alert_type, severity,
+          message, triggering_metric_value
+
+// Then verify alerts in flight_alerts table:
+// flight_alerts | where timestamp > ago(1h) | count
