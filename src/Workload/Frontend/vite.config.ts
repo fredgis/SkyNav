@@ -13,12 +13,6 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: true,
-    rollupOptions: {
-      input: {
-        ui: resolve(__dirname, "index.html"),
-        worker: resolve(__dirname, "src/index.worker.ts"),
-      },
-    },
   },
   server: {
     port: 60006,

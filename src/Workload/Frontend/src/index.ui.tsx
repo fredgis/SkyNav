@@ -1,23 +1,107 @@
-import React from "react";
+import { createBrowserHistory } from "history";
 import { createRoot } from "react-dom/client";
-import { workloadClient } from "./lib/fabric-client";
-import { WorkloadProvider } from "./context/WorkloadContext.js";
-import { AppWithCopilot } from "./AppWithCopilot.js";
+import { FluentProvider, webLightTheme } from "@fluentui/react-components";
+import { createWorkloadClient, InitParams } from "@ms-fabric/workload-client";
+import { CopilotKit } from "@copilotkit/react-core";
+import { WorkloadProvider } from "./context/WorkloadContext";
+import App from "./App";
+import { AgentSidebar } from "./components/AgentSidebar";
+import { useGenerativeUI } from "./components/GenerativeUI";
+import { useChatSuggestions } from "./hooks/useChatSuggestions";
 
-// Initialize Fabric SDK
-workloadClient.initialize();
+function CopilotIntegration() {
+  useGenerativeUI();
+  useChatSuggestions();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
-  throw new Error("Root element not found");
+  return (
+    <div style={{ display: "flex", height: "100vh", width: "100vw" }}>
+      <div style={{ flex: "0 0 70%", overflow: "hidden" }}>
+        <App />
+      </div>
+      <div
+        style={{
+          flex: "0 0 30%",
+          borderLeft: "1px solid #E5E7EB",
+          overflow: "hidden",
+        }}
+      >
+        <AgentSidebar />
+      </div>
+    </div>
+  );
 }
 
-const root = createRoot(rootElement);
+export async function initialize(params: InitParams) {
+  console.log("🚀 SkyNav UI initialization started with params:", params);
 
-root.render(
-  <React.StrictMode>
-    <WorkloadProvider>
-      <AppWithCopilot />
-    </WorkloadProvider>
-  </React.StrictMode>
-);
+  const workloadClient = createWorkloadClient();
+  console.log("✅ WorkloadClient created successfully");
+
+  const history = createBrowserHistory();
+
+  // Handle navigation events from Fabric
+  workloadClient.navigation.onNavigate((route) => {
+    console.log("🧭 Navigation event:", route);
+    history.replace(route.targetUrl);
+  });
+
+  // Handle tab actions from Fabric
+  workloadClient.action.onAction(async function ({ action, data }) {
+    console.log(`🎯 UI Action received: ${action}`, data);
+    switch (action) {
+      case "item.tab.onInit":
+        return { title: "SkyNav Dashboard" };
+      case "item.tab.canDeactivate":
+        return { canDeactivate: true };
+      case "item.tab.onDeactivate":
+        return {};
+      case "item.tab.canDestroy":
+        return { canDestroy: true };
+      case "item.tab.onDestroy":
+        return {};
+      case "item.tab.onDelete":
+        return {};
+      default:
+        console.warn("Unknown UI action:", action);
+        return {};
+    }
+  });
+
+  const rootElement = document.getElementById("root");
+  if (!rootElement) {
+    console.error("❌ Root element not found!");
+    document.body.innerHTML =
+      '<div style="padding: 20px; color: red;">❌ Error: Root element not found</div>';
+    return;
+  }
+
+  try {
+    const runtimeUrl =
+      import.meta.env.VITE_COPILOT_RUNTIME_URL ||
+      import.meta.env.VITE_API_URL + "/copilotkit" ||
+      "/api/copilotkit";
+
+    const root = createRoot(rootElement);
+    console.log("✅ React root created successfully");
+
+    root.render(
+      <FluentProvider theme={webLightTheme}>
+        <WorkloadProvider workloadClient={workloadClient}>
+          <CopilotKit runtimeUrl={runtimeUrl}>
+            <CopilotIntegration />
+          </CopilotKit>
+        </WorkloadProvider>
+      </FluentProvider>
+    );
+    console.log("✅ SkyNav App rendered successfully");
+  } catch (error: any) {
+    console.error("❌ Error during React rendering:", error);
+    rootElement.innerHTML = `
+      <div style="padding: 20px; color: red; font-family: monospace;">
+        <h2>❌ React Rendering Error</h2>
+        <p>Error: ${error.message}</p>
+        <pre>${error.stack}</pre>
+      </div>
+    `;
+  }
+}

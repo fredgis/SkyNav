@@ -1,40 +1,71 @@
-import { workloadClient } from "./lib/fabric-client";
+import {
+  createWorkloadClient,
+  InitParams,
+  NotificationType,
+} from "@ms-fabric/workload-client";
 
-// Initialize the workload SDK worker
-workloadClient.initialize();
+export async function initialize(params: InitParams) {
+  console.log("🚀 SkyNav Worker initialization started with params:", params);
 
-// Handle navigation events
-workloadClient.navigation.onNavigate((event) => {
-  console.log("Navigation event:", event);
-  // Forward navigation to the main window
-  if (event.path) {
-    window.location.href = event.path;
-  }
-});
+  const workloadClient = createWorkloadClient();
+  console.log("✅ WorkloadClient created successfully");
 
-// Handle authentication events
-workloadClient.auth.onAuthRequired(async () => {
-  console.log("Auth required event triggered");
-  try {
-    const token = await workloadClient.auth.getAccessToken();
-    return token ?? "";
-  } catch (error) {
-    console.error("Failed to get access token:", error);
-    return "";
-  }
-});
+  workloadClient.action.onAction(async function ({ action, data }) {
+    console.log(`🎯 Worker Action received: ${action}`, data);
 
-// Handle item lifecycle events
-workloadClient.item.onCreate((event) => {
-  console.log("Item created:", event);
-});
+    switch (action) {
+      case "item.onCreationSuccess": {
+        const itemData = data as {
+          item: { objectId: string; itemType: string };
+        };
+        console.log("✅ Item created successfully:", itemData.item);
 
-workloadClient.item.onUpdate((event) => {
-  console.log("Item updated:", event);
-});
+        // Navigate to the editor
+        workloadClient.page
+          .open({
+            workloadName: "Org.SkyNavAgent",
+            route: `/skynav-dashboard/${itemData.item.objectId}` as any,
+          })
+          .catch((err: any) => console.error("Navigation error:", err));
+        return { succeeded: true };
+      }
 
-workloadClient.item.onDelete((event) => {
-  console.log("Item deleted:", event);
-});
+      case "item.onCreationFailure": {
+        const failureData = data as {
+          errorCode?: string;
+          resultCode?: string;
+        };
+        console.error("❌ Item creation failed:", failureData);
 
-console.log("Fabric SDK worker initialized");
+        await workloadClient.notification.open({
+          title: "Error creating SkyNav Dashboard",
+          notificationType: NotificationType.Error,
+          message: `Failed to create item. Error: ${failureData.errorCode || "Unknown"}`,
+        });
+        return;
+      }
+
+      case "getItemSettings": {
+        const settingsData = data as {
+          item: { objectId: string; itemType: string };
+        };
+        return [
+          {
+            name: "about",
+            displayName: "About",
+            workloadSettingLocation: {
+              workloadName: "Org.SkyNavAgent",
+              route: `/skynav-dashboard-about/${settingsData.item.objectId}` as any,
+            },
+          },
+        ];
+      }
+
+      default:
+        console.warn("Unknown worker action:", action);
+        return {};
+    }
+  });
+
+  console.log("✅ SkyNav Worker initialized successfully");
+}

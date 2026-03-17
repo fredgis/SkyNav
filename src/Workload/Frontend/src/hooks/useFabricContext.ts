@@ -1,5 +1,4 @@
-import { useWorkloadContext } from "../context/WorkloadContext.js";
-import { workloadClient } from "../lib/fabric-client";
+import { useWorkloadClient } from "../context/WorkloadContext";
 
 export interface FabricContext {
   getAuthToken: () => Promise<string>;
@@ -8,39 +7,29 @@ export interface FabricContext {
 }
 
 export function useFabricContext(): FabricContext {
-  const { workspaceId, authToken, isEmbedded } = useWorkloadContext();
+  const workloadClient = useWorkloadClient();
+  const isEmbedded = window.parent !== window;
 
   const getAuthToken = async (): Promise<string> => {
     if (isEmbedded) {
       try {
-        const token = await workloadClient.auth.getAccessToken();
-        return token ?? "";
+        const result = await workloadClient.auth.acquireAccessToken({
+          additionalScopesToConsent: [],
+        });
+        return result?.token ?? "";
       } catch (error) {
         console.error("Failed to get Fabric auth token:", error);
         return "";
       }
-    } else {
-      // Standalone mode - use environment variable or mock token
-      return import.meta.env.VITE_FABRIC_AUTH_TOKEN ?? authToken ?? "";
     }
+    return import.meta.env.VITE_FABRIC_AUTH_TOKEN ?? "";
   };
 
   const getWorkspaceId = (): string => {
-    if (isEmbedded) {
-      return workspaceId ?? "";
-    } else {
-      // Standalone mode - use environment variable or mock workspace ID
-      return import.meta.env.VITE_WORKSPACE_ID ?? workspaceId ?? "";
-    }
+    return import.meta.env.VITE_WORKSPACE_ID ?? "";
   };
 
-  const isEmbeddedInFabric = (): boolean => {
-    return isEmbedded;
-  };
+  const isEmbeddedInFabric = (): boolean => isEmbedded;
 
-  return {
-    getAuthToken,
-    getWorkspaceId,
-    isEmbeddedInFabric,
-  };
+  return { getAuthToken, getWorkspaceId, isEmbeddedInFabric };
 }
