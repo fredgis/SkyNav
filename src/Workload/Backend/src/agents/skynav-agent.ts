@@ -1,32 +1,115 @@
 /**
- * SkyNavAgent — AG-UI compatible agent backed by Azure OpenAI.
+ * SkyNavAgent — AG-UI compatible agent backed by Azure OpenAI with tool calling.
  *
  * Extends @ag-ui/client's AbstractAgent and implements run() to stream
- * chat completions from Azure OpenAI. Translates OpenAI streaming chunks
- * into AG-UI protocol events so CopilotKit React hooks (useCoAgent) work.
+ * chat completions from Azure OpenAI. When the model invokes a tool
+ * (get_fleet_status, get_balloon_detail), the agent executes it via KQL
+ * and feeds results back to the model for a final answer.
  *
  * Architecture:
- *   CopilotKit React → CopilotRuntime → SkyNavAgent → Azure OpenAI → LLM
- *
- * Event mapping (OpenAI stream → AG-UI):
- *   chunk.choices[0].delta.content → TEXT_MESSAGE_CONTENT (streaming)
- *   stream start                   → TEXT_MESSAGE_START
- *   stream end                     → TEXT_MESSAGE_END + RUN_FINISHED
+ *   CopilotKit React → CopilotRuntime → SkyNavAgent → Azure OpenAI ⇄ KQL
  */
 
 import { AbstractAgent, EventType } from "@ag-ui/client";
 import type { RunAgentInput, BaseEvent } from "@ag-ui/client";
 import { Observable } from "rxjs";
 import type { AzureOpenAI } from "openai";
+import type {
+  ChatCompletionTool,
+  ChatCompletionMessageParam,
+} from "openai/resources/chat/completions";
+import { executeKql } from "../lib/kql-client.js";
 
-// Set of already-processed user messages to avoid duplicate runs
-const _processedMessages = new Set<string>();
+// ── OpenAI Tool Definitions ─────────────────────────────────────────────────
+
+const TOOLS: ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "get_fleet_status",
+      description:
+        "Get the current position and status of all balloons in the fleet (latest telemetry per balloon).",
+      parameters: { type: "object", properties: {}, required: [] },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_balloon_detail",
+      description:
+        "Get the last 100 telemetry records for a specific balloon (includes altitude, speed, propane, wind, position history).",
+      parameters: {
+        type: "object",
+        properties: {
+          balloon_id: {
+            type: "string",
+            description: "Balloon identifier, e.g. B-001",
+          },
+        },
+        required: ["balloon_id"],
+      },
+    },
+  },
+];
+
+// ── Tool Execution ──────────────────────────────────────────────────────────
+
+async function executeTool(
+  name: string,
+  args: Record<string, unknown>,
+): Promise<string> {
+  try {
+    switch (name) {
+      case "get_fleet_status": {
+        const balloons = await executeKql(`
+          balloon_telemetry
+          | summarize arg_max(timestamp, *) by balloon_id
+          | project balloon_id, timestamp, latitude, longitude, altitude_m,
+                    heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
+                    temperature_c, propane_level_pct, passenger_count,
+                    flight_phase, pilot_name
+          | order by balloon_id asc
+        `);
+        return JSON.stringify({ balloons, count: balloons.length });
+      }
+
+      case "get_balloon_detail": {
+        const balloonId = String(args.balloon_id ?? "");
+        if (!/^[A-Za-z0-9_-]+$/.test(balloonId)) {
+          return JSON.stringify({ error: "Invalid balloon_id format" });
+        }
+        const records = await executeKql(`
+          balloon_telemetry
+          | where balloon_id == "${balloonId}"
+          | order by timestamp desc
+          | take 100
+          | project balloon_id, timestamp, latitude, longitude, altitude_m,
+                    heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
+                    temperature_c, propane_level_pct, passenger_count,
+                    flight_phase, pilot_name
+        `);
+        return JSON.stringify({ records, count: records.length });
+      }
+
+      default:
+        return JSON.stringify({ error: `Unknown tool: ${name}` });
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error(`[SkyNavAgent] Tool ${name} failed:`, msg);
+    return JSON.stringify({ error: msg });
+  }
+}
+
+// ── Agent ────────────────────────────────────────────────────────────────────
 
 export interface SkyNavAgentConfig {
   openai: AzureOpenAI;
   model: string;
   systemPrompt: string;
 }
+
+const _processedMessages = new Set<string>();
 
 export class SkyNavAgent extends AbstractAgent {
   private openai: AzureOpenAI;
@@ -44,12 +127,7 @@ export class SkyNavAgent extends AbstractAgent {
         activeAlerts: [],
         mapCenter: null,
         mapZoom: null,
-        weatherLayers: {
-          radar: false,
-          wind: false,
-          temperature: false,
-          clouds: false,
-        },
+        weatherLayers: { radar: false, wind: false, temperature: false, clouds: false },
         activeTab: "map",
       },
     });
@@ -71,23 +149,9 @@ export class SkyNavAgent extends AbstractAgent {
         _processedMessages.has(userMsg);
 
       if (shouldSkip) {
-        console.log(
-          `[SkyNavAgent] Skipping: "${userMsg.slice(0, 50)}…"`,
-        );
-        subscriber.next({
-          type: EventType.RUN_STARTED,
-          runId,
-          threadId,
-          timestamp: ts,
-          rawEvent: {},
-        } as BaseEvent);
-        subscriber.next({
-          type: EventType.RUN_FINISHED,
-          runId,
-          threadId,
-          timestamp: ts,
-          rawEvent: {},
-        } as BaseEvent);
+        console.log(`[SkyNavAgent] Skipping: "${userMsg.slice(0, 50)}…"`);
+        subscriber.next({ type: EventType.RUN_STARTED, runId, threadId, timestamp: ts, rawEvent: {} } as BaseEvent);
+        subscriber.next({ type: EventType.RUN_FINISHED, runId, threadId, timestamp: ts, rawEvent: {} } as BaseEvent);
         subscriber.complete();
         return;
       }
@@ -107,7 +171,7 @@ export class SkyNavAgent extends AbstractAgent {
     });
   }
 
-  // ── Core: stream Azure OpenAI → AG-UI events ───────────────────────────
+  // ── Core: multi-turn chat with tool calling ──────────────────────────────
 
   private async streamChat(
     input: RunAgentInput,
@@ -115,23 +179,16 @@ export class SkyNavAgent extends AbstractAgent {
   ) {
     const runId = input.runId ?? crypto.randomUUID();
     const threadId = input.threadId ?? crypto.randomUUID();
-    const messageId = crypto.randomUUID();
 
     const emit = (partial: Record<string, unknown>) =>
-      subscriber.next({
-        timestamp: Date.now(),
-        rawEvent: {},
-        ...partial,
-      } as BaseEvent);
+      subscriber.next({ timestamp: Date.now(), rawEvent: {}, ...partial } as BaseEvent);
 
-    // 1) RUN_STARTED
     emit({ type: EventType.RUN_STARTED, runId, threadId });
 
-    // 2) Build OpenAI messages array
-    const messages: Array<{
-      role: "system" | "user" | "assistant";
-      content: string;
-    }> = [{ role: "system", content: this.systemPrompt }];
+    // Build messages
+    const messages: ChatCompletionMessageParam[] = [
+      { role: "system", content: this.systemPrompt },
+    ];
 
     for (const msg of input.messages ?? []) {
       if (msg.role === "user" || msg.role === "assistant") {
@@ -142,42 +199,84 @@ export class SkyNavAgent extends AbstractAgent {
       }
     }
 
-    // 3) Call Azure OpenAI streaming
-    const stream = await this.openai.chat.completions.create({
-      model: this.modelName,
-      messages,
-      stream: true,
-    });
+    // Tool-call loop: keep calling OpenAI until we get a text response (max 5 rounds)
+    const MAX_TOOL_ROUNDS = 5;
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const response = await this.openai.chat.completions.create({
+        model: this.modelName,
+        messages,
+        tools: TOOLS,
+        stream: false, // non-streaming for tool call detection
+      });
 
-    // 4) TEXT_MESSAGE_START
-    emit({
-      type: EventType.TEXT_MESSAGE_START,
-      messageId,
-      role: "assistant",
-    });
+      const choice = response.choices[0];
+      if (!choice) break;
 
-    // 5) Stream chunks → TEXT_MESSAGE_CONTENT
-    for await (const chunk of stream) {
-      const delta = chunk.choices?.[0]?.delta?.content;
-      if (delta) {
-        emit({
-          type: EventType.TEXT_MESSAGE_CONTENT,
-          messageId,
-          delta,
-        });
+      const assistantMsg = choice.message;
+      const toolCalls = assistantMsg.tool_calls;
+
+      if (toolCalls && toolCalls.length > 0) {
+        // Add assistant message with tool calls to history
+        messages.push(assistantMsg);
+
+        // Execute each tool call
+        for (const tc of toolCalls) {
+          const toolName = tc.function.name;
+          let args: Record<string, unknown> = {};
+          try {
+            args = JSON.parse(tc.function.arguments || "{}");
+          } catch { /* empty args */ }
+
+          console.log(`[SkyNavAgent] Tool call: ${toolName}(${JSON.stringify(args)})`);
+
+          // Emit AG-UI tool events
+          emit({ type: EventType.TOOL_CALL_START, toolCallId: tc.id, toolCallName: toolName, parentMessageId: runId });
+          emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: tc.id, delta: tc.function.arguments || "{}" });
+
+          const result = await executeTool(toolName, args);
+
+          emit({ type: EventType.TOOL_CALL_END, toolCallId: tc.id });
+
+          // Add tool result to messages
+          messages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: result,
+          });
+        }
+        // Loop back for next OpenAI call with tool results
+        continue;
       }
+
+      // No tool calls — stream the final text response
+      if (assistantMsg.content) {
+        const messageId = crypto.randomUUID();
+        emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
+
+        // Stream the final response for better UX
+        const finalStream = await this.openai.chat.completions.create({
+          model: this.modelName,
+          messages,
+          stream: true,
+        });
+
+        for await (const chunk of finalStream) {
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta) {
+            emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta });
+          }
+        }
+
+        emit({ type: EventType.TEXT_MESSAGE_END, messageId });
+      }
+      break; // Done
     }
 
-    // 6) TEXT_MESSAGE_END
-    emit({ type: EventType.TEXT_MESSAGE_END, messageId });
-
-    // 7) RUN_FINISHED
     emit({ type: EventType.RUN_FINISHED, runId, threadId });
-
     subscriber.complete();
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────
+  // ── Helpers ────────────────────────────────────────────────────────────────
 
   private extractUserMessage(input: RunAgentInput): string {
     const messages = input.messages ?? [];
