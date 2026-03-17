@@ -30,12 +30,13 @@ app.set("trust proxy", 1);
 // Rate limiters
 // ---------------------------------------------------------------------------
 
-/** CopilotKit — 10 req / min per IP (burns LLM tokens). */
+/** CopilotKit — 30 req / min per IP (generous for multi-turn agent conversations). */
 const copilotRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 10,
+  limit: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  skipFailedRequests: true,
   message: { error: "Too many requests" },
 });
 

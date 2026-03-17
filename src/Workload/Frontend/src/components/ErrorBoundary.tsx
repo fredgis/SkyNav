@@ -24,6 +24,10 @@ export class ErrorBoundary extends React.Component<Props, State> {
     console.error("[ErrorBoundary]", error, info.componentStack);
   }
 
+  private handleRetry = () => {
+    this.setState({ hasError: false, error: null });
+  };
+
   render() {
     if (this.state.hasError) {
       if (this.props.fallback) return this.props.fallback;
@@ -33,6 +37,21 @@ export class ErrorBoundary extends React.Component<Props, State> {
           <pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>
             {this.state.error?.message}
           </pre>
+          <button
+            onClick={this.handleRetry}
+            style={{
+              marginTop: 12,
+              padding: "8px 16px",
+              background: "#3B82F6",
+              color: "white",
+              border: "none",
+              borderRadius: 6,
+              cursor: "pointer",
+              fontSize: 14,
+            }}
+          >
+            🔄 Retry
+          </button>
         </div>
       );
     }
