@@ -46,13 +46,13 @@
     URL du cluster KQL Eventhouse (REQUIS)
 
 .PARAMETER EventhouseDatabase
-    Nom de la base KQL Eventhouse
+    Nom de la base KQL Eventhouse (REQUIS)
 
 .PARAMETER OntologyApiUrl
     URL de l'API Fabric IQ (REQUIS)
 
 .PARAMETER OntologyName
-    Nom de l'ontologie Fabric IQ
+    Nom de l'ontologie Fabric IQ (REQUIS)
 
 .PARAMETER AzureOpenAIEndpoint
     Endpoint Azure OpenAI / Foundry (REQUIS — ex: https://fgiai.openai.azure.com/openai/v1/)
@@ -74,7 +74,9 @@
 .EXAMPLE
     .\deploy-skynav.ps1 `
         -EventhouseClusterUrl "https://mycluster.westeurope.kusto.data.microsoft.com" `
+        -EventhouseDatabase "my_telemetry_db" `
         -OntologyApiUrl "https://api.fabric.microsoft.com/v1/workspaces/abc-123/iq" `
+        -OntologyName "My_Fleet_Ontology" `
         -RepoRoot "C:\repos\SkyNav"
 
 .EXAMPLE
@@ -110,11 +112,11 @@ param(
 
     [string]$EventhouseClusterUrl = "",
 
-    [string]$EventhouseDatabase   = "skynav_telemetry",
+    [string]$EventhouseDatabase   = "",
 
     [string]$OntologyApiUrl       = "",
 
-    [string]$OntologyName         = "SkyNav_Fleet_Ontology",
+    [string]$OntologyName         = "",
 
     [string]$AzureOpenAIEndpoint  = "",
 
@@ -173,8 +175,14 @@ if ($FullDeploy) {
     if ([string]::IsNullOrWhiteSpace($EventhouseClusterUrl)) {
         Write-Err "-EventhouseClusterUrl est requis pour un déploiement complet"; exit 1
     }
+    if ([string]::IsNullOrWhiteSpace($EventhouseDatabase)) {
+        Write-Err "-EventhouseDatabase est requis pour un déploiement complet"; exit 1
+    }
     if ([string]::IsNullOrWhiteSpace($OntologyApiUrl)) {
         Write-Err "-OntologyApiUrl est requis pour un déploiement complet"; exit 1
+    }
+    if ([string]::IsNullOrWhiteSpace($OntologyName)) {
+        Write-Err "-OntologyName est requis pour un déploiement complet"; exit 1
     }
 }
 
