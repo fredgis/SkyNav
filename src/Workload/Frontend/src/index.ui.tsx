@@ -82,7 +82,7 @@ export async function initialize(params: InitParams) {
     const runtimeUrl =
       import.meta.env.VITE_COPILOT_RUNTIME_URL ||
       (import.meta.env.VITE_API_URL
-        ? import.meta.env.VITE_API_URL + "/copilotkit"
+        ? import.meta.env.VITE_API_URL + "/api/copilotkit"
         : "/api/copilotkit");
     console.log("✅ Runtime URL:", runtimeUrl);
 

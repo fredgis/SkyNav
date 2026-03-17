@@ -84,7 +84,7 @@ const runtime = new CopilotRuntime();
 // ── Express-compatible endpoint handler ─────────────────────────────────────
 
 const handler = copilotRuntimeNodeHttpEndpoint({
-  endpoint: "/api/copilotkit",
+  endpoint: "/",
   runtime,
   serviceAdapter,
 });
