@@ -248,25 +248,11 @@ export class SkyNavAgent extends AbstractAgent {
         continue;
       }
 
-      // No tool calls — stream the final text response
+      // No tool calls — emit the text response directly
       if (assistantMsg.content) {
         const messageId = crypto.randomUUID();
         emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
-
-        // Stream the final response for better UX
-        const finalStream = await this.openai.chat.completions.create({
-          model: this.modelName,
-          messages,
-          stream: true,
-        });
-
-        for await (const chunk of finalStream) {
-          const delta = chunk.choices?.[0]?.delta?.content;
-          if (delta) {
-            emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta });
-          }
-        }
-
+        emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: assistantMsg.content });
         emit({ type: EventType.TEXT_MESSAGE_END, messageId });
       }
       break; // Done
