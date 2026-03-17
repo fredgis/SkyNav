@@ -1,0 +1,23 @@
+// ============================================================================
+// iq_pilots — Licensed balloon pilots for SkyNav operations
+// ============================================================================
+// Purpose: Pilot registry for flight assignment eligibility and CopilotKit
+//          "who is flying?" queries.
+// Columns: pilot_id (PK), first_name, last_name, license_number (unique),
+//          license_expiry (datetime, ISO 8601), rating (enum: student|private|commercial),
+//          phone, email, status (enum: active|inactive|suspended)
+// Constraints: license_number must be unique across all rows
+// Idempotent: .create-merge preserves existing data (FR-002)
+// Spec: FR-006, contracts/iq-table-schemas.md
+// ============================================================================
+.create-merge table iq_pilots (
+    pilot_id: string,
+    first_name: string,
+    last_name: string,
+    license_number: string,
+    license_expiry: datetime,
+    rating: string,
+    phone: string,
+    email: string,
+    status: string
+)

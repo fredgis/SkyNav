@@ -1,0 +1,69 @@
+// ============================================================================
+// validate_referential_integrity.kql — 9 referential integrity checks
+// ============================================================================
+// Checks all foreign key relationships defined in data-model.md.
+// Output: table with check_name (string), status (PASS/FAIL), violation_count (long)
+// Spec: FR-021, SC-004, SC-009
+// ============================================================================
+let check1 = iq_balloons
+    | where isnotempty(home_site_id)
+    | join kind=leftanti (iq_sites | project site_id) on $left.home_site_id == $right.site_id
+    | count
+    | extend check_name = "balloons.home_site_id → sites", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check2 = iq_pilot_balloon_certification
+    | join kind=leftanti (iq_pilots | project pilot_id) on pilot_id
+    | count
+    | extend check_name = "certifications.pilot_id → pilots", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check3 = iq_pilot_balloon_certification
+    | join kind=leftanti (iq_balloons | project balloon_id) on balloon_id
+    | count
+    | extend check_name = "certifications.balloon_id → balloons", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check4 = iq_flights
+    | join kind=leftanti (iq_balloons | project balloon_id) on balloon_id
+    | count
+    | extend check_name = "flights.balloon_id → balloons", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check5 = iq_flights
+    | join kind=leftanti (iq_pilots | project pilot_id) on pilot_id
+    | count
+    | extend check_name = "flights.pilot_id → pilots", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check6 = iq_flights
+    | join kind=leftanti (iq_sites | project site_id) on $left.launch_site_id == $right.site_id
+    | count
+    | extend check_name = "flights.launch_site_id → sites", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check7 = iq_flights
+    | where isnotempty(landing_site_id)
+    | join kind=leftanti (iq_sites | project site_id) on $left.landing_site_id == $right.site_id
+    | count
+    | extend check_name = "flights.landing_site_id → sites (non-null)", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check8 = iq_flights
+    | where flight_status in ("airborne", "completed")
+    | join kind=leftanti (
+        iq_pilot_balloon_certification
+        | project pilot_id, balloon_id
+    ) on pilot_id, balloon_id
+    | count
+    | extend check_name = "flights pilot-balloon → certifications", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+let check9 = iq_pilots
+    | summarize cnt = count() by license_number
+    | where cnt > 1
+    | count
+    | extend check_name = "pilots.license_number uniqueness", violation_count = Count
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | project check_name, status, violation_count;
+union check1, check2, check3, check4, check5, check6, check7, check8, check9

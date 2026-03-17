@@ -58,6 +58,26 @@ When triaging, the Lead should ask:
 | Work Type | Primary | Secondary |
 |-----------|---------|----------|
 | Architecture, decisions, review | Tempest | — |
+| KQL tables, seed data, enrichment queries | Mistral | Sirocco |
+| Fabric IQ ontology YAML, entity design | Zephyr | — |
+| PowerShell provisioning, Pester tests, Fabric REST API | Chinook | — |
+| Review of spec 004 deliverables | Fred (👤 Human) | Tempest |
+| Validation queries, referential integrity | Mistral | Chinook |
+
+## Spec 004 Routing
+
+| Signal | Route To |
+|--------|----------|
+| KQL `.create-merge` table scripts | Mistral |
+| Seed data `.ingest inline` scripts | Mistral |
+| Enrichment queries (enrich-*) | Mistral |
+| Validation queries (validate_*) | Mistral |
+| Ontology YAML entity definitions | Zephyr |
+| `FabricHelpers.psm1`, provisioning scripts | Chinook |
+| Pester tests | Chinook |
+| Directory structure, `.env.template` | Chinook |
+| Review gate (all spec 004 work) | Fred (👤 Human) |
+| Architecture/design decisions | Tempest |
 | Python, Pydantic, generators | Nimbus | — |
 | Event Hubs, serialization | Sirocco | — |
 | pytest, Hypothesis, quality | Cirrus | — |

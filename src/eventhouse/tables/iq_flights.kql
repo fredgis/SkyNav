@@ -1,0 +1,28 @@
+// ============================================================================
+// iq_flights — Flight records linking balloons, pilots, and sites
+// ============================================================================
+// Purpose: Central entity for operational queries and enrichment.
+//          Links balloons, pilots, and sites for each flight.
+// Columns: flight_id (PK), balloon_id (FK → iq_balloons), pilot_id (FK → iq_pilots),
+//          launch_site_id (FK → iq_sites), landing_site_id (FK → iq_sites, nullable),
+//          planned_departure (datetime), actual_departure (datetime),
+//          actual_arrival (datetime, nullable), passengers (int),
+//          flight_status (enum: scheduled|airborne|completed|cancelled|diverted),
+//          notes (nullable)
+// Nullable: landing_site_id, actual_arrival (null when airborne), notes
+// Idempotent: .create-merge preserves existing data (FR-002)
+// Spec: FR-010, contracts/iq-table-schemas.md
+// ============================================================================
+.create-merge table iq_flights (
+    flight_id: string,
+    balloon_id: string,
+    pilot_id: string,
+    launch_site_id: string,
+    landing_site_id: string,
+    planned_departure: datetime,
+    actual_departure: datetime,
+    actual_arrival: datetime,
+    passengers: int,
+    flight_status: string,
+    notes: string
+)

@@ -1,0 +1,75 @@
+// ============================================================================
+// validate_seed_data.kql — Seed data quality verification
+// ============================================================================
+// Validates: row counts, Loire Valley coordinate bounds, zone types,
+//            balloon status enums, pilot license expiry dates
+// Output: table with check_name (string), status (PASS/FAIL), details (string)
+// Spec: SC-003, SC-005, FR-012
+// ============================================================================
+let check_sites_count = iq_sites
+    | count
+    | extend check_name = "sites row count >= 7"
+    | extend status = iff(Count >= 7, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_balloons_count = iq_balloons
+    | count
+    | extend check_name = "balloons row count >= 5"
+    | extend status = iff(Count >= 5, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_pilots_count = iq_pilots
+    | count
+    | extend check_name = "pilots row count >= 5"
+    | extend status = iff(Count >= 5, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_zones_count = iq_restricted_zones
+    | count
+    | extend check_name = "zones row count >= 3"
+    | extend status = iff(Count >= 3, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_certs_count = iq_pilot_balloon_certification
+    | count
+    | extend check_name = "certifications row count >= 8"
+    | extend status = iff(Count >= 8, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_flights_count = iq_flights
+    | count
+    | extend check_name = "flights row count >= 6"
+    | extend status = iff(Count >= 6, "PASS", "FAIL")
+    | extend details = strcat("count=", tostring(Count))
+    | project check_name, status, details;
+let check_site_coords = iq_sites
+    | where latitude < 47.0 or latitude > 47.8 or longitude < 0.0 or longitude > 2.0
+    | count
+    | extend check_name = "sites within Loire Valley bounds (lat 47.0-47.8, lon 0.0-2.0)"
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | extend details = strcat("out_of_bounds=", tostring(Count))
+    | project check_name, status, details;
+let check_ctr_zone = iq_restricted_zones
+    | where zone_type == "CTR"
+    | count
+    | extend check_name = "at least one CTR zone exists"
+    | extend status = iff(Count >= 1, "PASS", "FAIL")
+    | extend details = strcat("ctr_count=", tostring(Count))
+    | project check_name, status, details;
+let check_balloon_status = iq_balloons
+    | where status !in ("active", "maintenance", "retired")
+    | count
+    | extend check_name = "balloon status values are valid enums"
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | extend details = strcat("invalid_count=", tostring(Count))
+    | project check_name, status, details;
+let check_pilot_expiry = iq_pilots
+    | where license_expiry <= now()
+    | count
+    | extend check_name = "pilot license_expiry dates in the future"
+    | extend status = iff(Count == 0, "PASS", "FAIL")
+    | extend details = strcat("expired_count=", tostring(Count))
+    | project check_name, status, details;
+union check_sites_count, check_balloons_count, check_pilots_count, check_zones_count,
+      check_certs_count, check_flights_count, check_site_coords, check_ctr_zone,
+      check_balloon_status, check_pilot_expiry

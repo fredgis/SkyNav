@@ -1,0 +1,14 @@
+// ============================================================================
+// enrich-balloon.kql — Enrich balloon telemetry with fleet registry data
+// ============================================================================
+// Join: balloon_telemetry.balloon_id → iq_balloons.balloon_id (inner join)
+// Output: All telemetry columns + balloon_name, model, manufacturer, balloon_status
+// Contract: contracts/iq-table-schemas.md § enrich-balloon
+// Spec: FR-018, research R5
+// ============================================================================
+balloon_telemetry
+| join kind=inner (
+    iq_balloons
+    | project balloon_id, balloon_name, model, manufacturer, balloon_status = status
+) on balloon_id
+| project-away balloon_id1

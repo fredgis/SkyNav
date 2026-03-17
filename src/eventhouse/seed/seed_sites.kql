@@ -1,0 +1,16 @@
+// ============================================================================
+// seed_sites.kql — 7 Loire Valley launch/landing sites
+// ============================================================================
+// Source: Research R6 — real Loire Valley château locations
+// Expected rows: 7
+// Dependencies: None (iq_sites is the root table)
+// Idempotent: Provisioning script checks row count before ingesting (research R2)
+// ============================================================================
+.ingest inline into table iq_sites <|
+S-001,Amboise — Château,47.413,0.985,60,both,45,12,active
+S-002,Chenonceau,47.325,1.070,55,launch,90,10,active
+S-003,Chaumont-sur-Loire,47.479,1.182,70,both,180,15,active
+S-004,Blois,47.585,1.330,73,launch,270,12,active
+S-005,Chinon,47.167,0.239,40,landing,135,10,active
+S-006,Villandry,47.340,0.514,48,both,0,14,active
+S-007,Langeais,47.325,0.406,42,landing,225,11,active

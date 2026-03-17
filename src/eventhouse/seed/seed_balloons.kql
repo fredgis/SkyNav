@@ -1,0 +1,14 @@
+// ============================================================================
+// seed_balloons.kql — 5 French-named hot air balloons
+// ============================================================================
+// Source: Research R6 — French-themed names, real manufacturers
+// Expected rows: 5
+// Dependencies: iq_sites (home_site_id references S-001..S-005)
+// Idempotent: Provisioning script checks row count before ingesting (research R2)
+// ============================================================================
+.ingest inline into table iq_balloons <|
+B-001,Le Roi Soleil,Cameron A-210,Cameron Balloons,2100,3000,F-HBAL,active,S-001
+B-002,Château Volant,Kubicek BB30Z,Kubicek Balloons,3000,4000,F-HCVO,active,S-002
+B-003,Loire Majestique,Ultramagic N-355,Ultramagic,3550,3500,F-HLMJ,active,S-003
+B-004,Vent de Loire,Cameron A-180,Cameron Balloons,1800,2800,F-HVDL,active,S-004
+B-005,L'Aventure Tourangelle,Lindstrand LBL 260A,Lindstrand Technologies,2600,3200,F-HATG,active,S-005

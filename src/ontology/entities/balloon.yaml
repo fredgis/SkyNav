@@ -1,0 +1,69 @@
+entity: Balloon
+table: iq_balloons
+description: >
+  A registered hot air balloon in the SkyNav fleet. Each balloon has a unique registration,
+  home base site, and operational status. Linked to pilots via certifications and assigned to flights.
+
+synonyms:
+  - aircraft
+  - ship
+  - hot air balloon
+  - aerostat
+
+properties:
+  - name: balloon_id
+    type: string
+    primary_key: true
+    description: Unique fleet identifier (e.g., "B-001"), aligns with balloon_telemetry.balloon_id
+
+  - name: balloon_name
+    type: string
+    description: Display name (e.g., "Le Roi Soleil")
+
+  - name: model
+    type: string
+    description: Balloon model designation (e.g., "Cameron A-210")
+
+  - name: manufacturer
+    type: string
+    description: Manufacturer name (e.g., "Cameron Balloons")
+
+  - name: envelope_volume_m3
+    type: real
+    description: Envelope volume in cubic meters
+
+  - name: max_altitude_m
+    type: real
+    description: Maximum certified altitude in meters
+
+  - name: registration
+    type: string
+    description: Aviation registration number (e.g., "F-HBAL")
+
+  - name: status
+    type: string
+    description: "Current operational status: active, maintenance, or retired"
+
+  - name: home_site_id
+    type: string
+    description: Home base site identifier (FK → iq_sites.site_id)
+
+relationships:
+  - target: Site
+    type: many_to_one
+    foreign_key: home_site_id
+    description: Home base site where the balloon is stationed
+
+  - target: Pilot
+    type: many_to_many
+    junction_entity: PilotBalloonCertification
+    description: Pilots certified to fly this balloon
+
+measures:
+  - name: count_by_status
+    expression: "iq_balloons | summarize count() by status"
+    description: Count of balloons by operational status
+
+  - name: avg_envelope_volume
+    expression: "iq_balloons | summarize avg(envelope_volume_m3)"
+    description: Average envelope volume across the fleet

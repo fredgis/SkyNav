@@ -1,0 +1,20 @@
+// ============================================================================
+// iq_pilot_balloon_certification — Pilot-to-balloon certification junction table
+// ============================================================================
+// Purpose: Many-to-many association recording which pilots are certified to
+//          fly which balloons. Governs flight assignment eligibility.
+// Columns: pilot_id (FK → iq_pilots.pilot_id),
+//          balloon_id (FK → iq_balloons.balloon_id),
+//          certified_date (datetime), expiry_date (datetime),
+//          certification_type (enum: initial|renewal|type_rating)
+// Composite key: (pilot_id, balloon_id)
+// Idempotent: .create-merge preserves existing data (FR-002)
+// Spec: FR-007, contracts/iq-table-schemas.md
+// ============================================================================
+.create-merge table iq_pilot_balloon_certification (
+    pilot_id: string,
+    balloon_id: string,
+    certified_date: datetime,
+    expiry_date: datetime,
+    certification_type: string
+)

@@ -1,0 +1,53 @@
+entity: PilotBalloonCertification
+table: iq_pilot_balloon_certification
+description: >
+  A many-to-many junction record linking a pilot to a balloon they are certified to fly.
+  Governs flight assignment eligibility — a pilot can only be assigned to fly a balloon
+  if they hold a valid, non-expired certification for that specific balloon type.
+
+synonyms:
+  - certification
+  - license
+  - qualification
+  - type rating
+
+properties:
+  - name: pilot_id
+    type: string
+    description: Certified pilot (FK → iq_pilots.pilot_id)
+
+  - name: balloon_id
+    type: string
+    description: Certified balloon (FK → iq_balloons.balloon_id)
+
+  - name: certified_date
+    type: datetime
+    description: Date certification was granted (ISO 8601)
+
+  - name: expiry_date
+    type: datetime
+    description: Date certification expires (ISO 8601)
+
+  - name: certification_type
+    type: string
+    description: "Type of certification: initial, renewal, or type_rating"
+
+relationships:
+  - target: Pilot
+    type: many_to_one
+    foreign_key: pilot_id
+    description: The certified pilot
+
+  - target: Balloon
+    type: many_to_one
+    foreign_key: balloon_id
+    description: The balloon the pilot is certified for
+
+measures:
+  - name: count_active_certifications
+    expression: "iq_pilot_balloon_certification | where expiry_date > now() | count"
+    description: Total number of currently valid certifications
+
+  - name: expiring_within_90_days
+    expression: "iq_pilot_balloon_certification | where expiry_date between (now() .. now() + 90d) | count"
+    description: Certifications expiring within the next 90 days

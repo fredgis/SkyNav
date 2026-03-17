@@ -1,0 +1,60 @@
+entity: Pilot
+table: iq_pilots
+description: >
+  A licensed balloon pilot in the SkyNav operation. Queried for flight assignment eligibility,
+  certification status, and CopilotKit "who is flying?" questions.
+
+synonyms:
+  - aviator
+  - operator
+  - captain
+  - aeronaut
+
+properties:
+  - name: pilot_id
+    type: string
+    primary_key: true
+    description: Unique pilot identifier (e.g., "P-001")
+
+  - name: first_name
+    type: string
+    description: Pilot first name
+
+  - name: last_name
+    type: string
+    description: Pilot family name
+
+  - name: license_number
+    type: string
+    description: French BPL license number (e.g., "FRA-BPL-2019-0042"), unique across all pilots
+
+  - name: license_expiry
+    type: datetime
+    description: License expiration date (ISO 8601)
+
+  - name: rating
+    type: string
+    description: "Pilot rating level: student, private, or commercial"
+
+  - name: phone
+    type: string
+    description: Contact phone number
+
+  - name: email
+    type: string
+    description: Contact email address
+
+  - name: status
+    type: string
+    description: "Current availability status: active, inactive, or suspended"
+
+relationships:
+  - target: Balloon
+    type: many_to_many
+    junction_entity: PilotBalloonCertification
+    description: Balloons this pilot is certified to fly
+
+measures:
+  - name: count_by_rating
+    expression: "iq_pilots | summarize count() by rating"
+    description: Count of pilots by rating level (student, private, commercial)

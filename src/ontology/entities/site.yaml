@@ -1,0 +1,61 @@
+entity: Site
+table: iq_sites
+description: >
+  A geographic location used for balloon launches and/or landings in the Loire Valley region.
+  Sites are the operational bases for the SkyNav fleet, each with specific wind limits and runway headings.
+
+synonyms:
+  - launch site
+  - landing site
+  - location
+  - airfield
+  - base
+
+properties:
+  - name: site_id
+    type: string
+    primary_key: true
+    description: Unique site identifier (e.g., "S-001")
+
+  - name: site_name
+    type: string
+    description: Location name (e.g., "Amboise — Château")
+
+  - name: latitude
+    type: real
+    description: GPS latitude in decimal degrees (Loire Valley range 47.0–47.8)
+
+  - name: longitude
+    type: real
+    description: GPS longitude in decimal degrees (Loire Valley range 0.0–2.0)
+
+  - name: elevation_m
+    type: real
+    description: Ground elevation in meters above sea level
+
+  - name: site_type
+    type: string
+    description: "Operational type: launch, landing, or both"
+
+  - name: runway_heading_deg
+    type: real
+    description: Primary runway/launch heading in degrees (0–360)
+
+  - name: max_wind_knots
+    type: real
+    description: Maximum safe wind speed for operations in knots
+
+  - name: status
+    type: string
+    description: "Current operational status: active, closed, or seasonal"
+
+relationships: []
+
+measures:
+  - name: count_active_sites
+    expression: "iq_sites | where status == 'active' | count"
+    description: Total number of active operational sites
+
+  - name: sites_by_type
+    expression: "iq_sites | summarize count() by site_type"
+    description: Count of sites by operational type (launch, landing, both)

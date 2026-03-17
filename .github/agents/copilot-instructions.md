@@ -3,6 +3,8 @@
 Auto-generated from all feature plans. Last updated: 2026-03-05
 
 ## Active Technologies
+- KQL (Kusto Query Language), PowerShell 7+, YAML + Microsoft Fabric Eventhouse (KQL Database), Fabric REST API, Fabric IQ Ontology (004-iq-ontology)
+- Microsoft Fabric Eventhouse (6 reference tables + existing `balloon_telemetry`, `weather_observations`, `flight_alerts`) (004-iq-ontology)
 
 - Python 3.11+ + Pydantic v2, pydantic-settings, azure-eventhub (async), PyYAML (001-iot-telemetry-simulator)
 
@@ -22,6 +24,7 @@ cd src; pytest; ruff check .
 Python 3.11+: Follow standard conventions
 
 ## Recent Changes
+- 004-iq-ontology: Added KQL (Kusto Query Language), PowerShell 7+, YAML + Microsoft Fabric Eventhouse (KQL Database), Fabric REST API, Fabric IQ Ontology
 
 - 001-iot-telemetry-simulator: Added Python 3.11+ + Pydantic v2, pydantic-settings, azure-eventhub (async), PyYAML
 

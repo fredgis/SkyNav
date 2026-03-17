@@ -1,0 +1,15 @@
+// ============================================================================
+// seed_pilots.kql — 5 French balloon pilots with BPL licenses
+// ============================================================================
+// Source: Research R6 — French pilot names, BPL license format
+// Expected rows: 5
+// Dependencies: None (iq_pilots has no FK to other IQ tables)
+// Constraints: All license_number values must be unique (FR-006)
+// Idempotent: Provisioning script checks row count before ingesting (research R2)
+// ============================================================================
+.ingest inline into table iq_pilots <|
+P-001,Marie,Dubois,FRA-BPL-2019-0042,2027-06-15T00:00:00Z,commercial,+33 6 12 34 56 78,marie.dubois@skynav.fr,active
+P-002,Jean-Pierre,Moreau,FRA-BPL-2017-0128,2027-03-01T00:00:00Z,commercial,+33 6 23 45 67 89,jp.moreau@skynav.fr,active
+P-003,Sophie,Laurent,FRA-BPL-2021-0089,2028-01-10T00:00:00Z,private,+33 6 34 56 78 90,sophie.laurent@skynav.fr,active
+P-004,Pierre,Martin,FRA-BPL-2015-0015,2026-12-20T00:00:00Z,commercial,+33 6 45 67 89 01,pierre.martin@skynav.fr,active
+P-005,Isabelle,Bernard,FRA-BPL-2020-0067,2027-09-30T00:00:00Z,private,+33 6 56 78 90 12,isabelle.bernard@skynav.fr,active

@@ -1,0 +1,24 @@
+// ============================================================================
+// iq_sites — Loire Valley launch/landing sites for SkyNav balloon operations
+// ============================================================================
+// Purpose: Geographic locations used for balloon launches and/or landings.
+// Columns: site_id (PK), site_name, latitude, longitude, elevation_m,
+//          site_type (enum: launch|landing|both), runway_heading_deg,
+//          max_wind_knots, status (enum: active|closed|seasonal)
+// Constraints: latitude ∈ [47.0, 47.8], longitude ∈ [0.0, 2.0] (Loire Valley)
+// FK references: Referenced by iq_balloons.home_site_id, iq_flights.launch_site_id,
+//                iq_flights.landing_site_id
+// Idempotent: .create-merge preserves existing data and adds new columns (FR-002)
+// Spec: FR-008, contracts/iq-table-schemas.md
+// ============================================================================
+.create-merge table iq_sites (
+    site_id: string,
+    site_name: string,
+    latitude: real,
+    longitude: real,
+    elevation_m: real,
+    site_type: string,
+    runway_heading_deg: real,
+    max_wind_knots: real,
+    status: string
+)
