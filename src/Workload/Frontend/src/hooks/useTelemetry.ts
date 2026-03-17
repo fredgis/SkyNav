@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from "react";
 import type { BalloonTelemetry } from "@/lib/types";
+import { getApiBaseUrl } from "@/lib/api-config";
 
 interface TelemetryState {
   balloons: BalloonTelemetry[];
@@ -58,7 +59,7 @@ export function useTelemetry() {
       abortControllerRef.current = new AbortController();
 
       try {
-        const response = await fetch("/api/telemetry/fleet", {
+        const response = await fetch(`${getApiBaseUrl()}/api/telemetry/fleet`, {
           signal: abortControllerRef.current.signal,
         });
 

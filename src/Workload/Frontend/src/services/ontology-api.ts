@@ -1,4 +1,5 @@
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
+import { getApiBaseUrl } from "@/lib/api-config";
 import { TTLCache } from "@shared/ttl-cache";
 
 interface ApiError {
@@ -40,7 +41,7 @@ export async function fetchEntities(): Promise<OntologyEntity[] | ApiError> {
   const cached = cache.get(cacheKey) as OntologyEntity[] | undefined;
   if (cached) return cached;
 
-  const result = await fetchJson<OntologyEntity[]>("/api/ontology/entities");
+  const result = await fetchJson<OntologyEntity[]>(`${getApiBaseUrl()}/api/ontology/entities`);
   if (!isApiError(result)) {
     cache.set(cacheKey, result);
   }
@@ -55,7 +56,7 @@ export async function fetchRelationships(): Promise<
   if (cached) return cached;
 
   const result = await fetchJson<OntologyRelationship[]>(
-    "/api/ontology/relationships"
+    `${getApiBaseUrl()}/api/ontology/relationships`
   );
   if (!isApiError(result)) {
     cache.set(cacheKey, result);
@@ -72,7 +73,7 @@ export async function fetchEntityDetail(
   if (cached) return cached;
 
   const result = await fetchJson<OntologyEntity>(
-    `/api/ontology/entities/${entityType}/${entityId}`
+    `${getApiBaseUrl()}/api/ontology/entities/${entityType}/${entityId}`
   );
   if (!isApiError(result)) {
     cache.set(cacheKey, result);
@@ -92,7 +93,7 @@ export async function searchEntities(
   if (cached) return cached;
 
   const result = await fetchJson<OntologyEntity[]>(
-    `/api/ontology/entities/search?q=${encodeURIComponent(query)}`
+    `${getApiBaseUrl()}/api/ontology/entities/search?q=${encodeURIComponent(query)}`
   );
   if (!isApiError(result)) {
     cache.set(cacheKey, result);
