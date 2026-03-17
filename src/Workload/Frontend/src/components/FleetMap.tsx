@@ -63,7 +63,10 @@ export function FleetMap({
 
   return (
     <MapContainer
-      center={[center.lat, center.lng]}
+      center={[
+        Number.isFinite(center.lat) ? center.lat : DEFAULT_MAP_CENTER.lat,
+        Number.isFinite(center.lng) ? center.lng : DEFAULT_MAP_CENTER.lng,
+      ]}
       zoom={zoom}
       style={{ height: "100%", width: "100%" }}
       zoomControl={true}
