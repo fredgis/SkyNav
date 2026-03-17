@@ -13,6 +13,11 @@ interface FleetMapProps {
   mapZoom?: number;
 }
 
+/** Guard: returns true only when both lat and lng are finite numbers */
+function isValidCoord(lat: unknown, lng: unknown): boolean {
+  return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng);
+}
+
 /** Map control component for programmatic pan/zoom */
 function MapController({
   selectedBalloonId,
@@ -30,10 +35,10 @@ function MapController({
   useEffect(() => {
     if (selectedBalloonId) {
       const balloon = balloons.find((b) => b.balloon_id === selectedBalloonId);
-      if (balloon) {
+      if (balloon && isValidCoord(balloon.latitude, balloon.longitude)) {
         map.flyTo([balloon.latitude, balloon.longitude], 14, { duration: 1 });
       }
-    } else if (mapCenter) {
+    } else if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
       map.flyTo([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, {
         duration: 1,
       });
@@ -50,7 +55,10 @@ export function FleetMap({
   mapCenter,
   mapZoom,
 }: FleetMapProps) {
-  const center = mapCenter || DEFAULT_MAP_CENTER;
+  // Always fall back to known-good center (never pass NaN to Leaflet)
+  const center = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
+    ? mapCenter
+    : DEFAULT_MAP_CENTER;
   const zoom = mapZoom || DEFAULT_MAP_ZOOM;
 
   return (

@@ -3,6 +3,11 @@ import { useCoAgent } from "@copilotkit/react-core";
 import type { SkyNavAgentState } from "../lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, INITIAL_AGENT_STATE } from "../lib/types";
 
+/** Returns true only for non-null objects with finite lat and lng */
+function isValidLatLng(c: { lat: number; lng: number } | null | undefined): c is { lat: number; lng: number } {
+  return c != null && Number.isFinite(c.lat) && Number.isFinite(c.lng);
+}
+
 export function useFleetState() {
   // AG-UI connection — syncs state TO the agent (not used for rendering)
   const { setState: setAgentState, state: agentState } = useCoAgent<SkyNavAgentState>({
@@ -56,7 +61,7 @@ export function useFleetState() {
     ? (state.fleetData ?? []).find((b) => b.balloon_id === state.selectedBalloonId)
     : null;
 
-  const effectiveMapCenter = state.mapCenter || DEFAULT_MAP_CENTER;
+  const effectiveMapCenter = isValidLatLng(state.mapCenter) ? state.mapCenter! : DEFAULT_MAP_CENTER;
   const effectiveMapZoom = state.mapZoom || DEFAULT_MAP_ZOOM;
 
   // Dispatch functions
@@ -65,7 +70,7 @@ export function useFleetState() {
     const current = stateRef.current;
     if (balloonId) {
       const balloon = current.fleetData.find((b) => b.balloon_id === balloonId);
-      if (balloon) {
+      if (balloon && Number.isFinite(balloon.latitude) && Number.isFinite(balloon.longitude)) {
         setState({
           selectedBalloonId: balloonId,
           mapCenter: { lat: balloon.latitude, lng: balloon.longitude },
@@ -80,7 +85,9 @@ export function useFleetState() {
   }, [setState]);
 
   const setMapView = useCallback((center: { lat: number; lng: number }, zoom: number) => {
-    setState({ mapCenter: center, mapZoom: zoom });
+    if (Number.isFinite(center.lat) && Number.isFinite(center.lng)) {
+      setState({ mapCenter: center, mapZoom: zoom });
+    }
   }, [setState]);
 
   const toggleWeatherLayer = useCallback((layer: keyof SkyNavAgentState["weatherLayers"]) => {
