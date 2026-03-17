@@ -85,6 +85,7 @@ const skynavAgent = new SkyNavAgent({ openai, model, systemPrompt });
 const runtime = new CopilotRuntime({
   agents: {
     skynav_agent: skynavAgent,
+    default: skynavAgent,
   },
 });
 
