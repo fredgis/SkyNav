@@ -32,57 +32,62 @@ function CopilotIntegration() {
 }
 
 export async function initialize(params: InitParams) {
-  console.log("🚀 SkyNav UI initialization started with params:", params);
-
-  const workloadClient = createWorkloadClient();
-  console.log("✅ WorkloadClient created successfully");
-
-  const history = createBrowserHistory();
-
-  // Handle navigation events from Fabric
-  workloadClient.navigation.onNavigate((route) => {
-    console.log("🧭 Navigation event:", route);
-    history.replace(route.targetUrl);
-  });
-
-  // Handle tab actions from Fabric
-  workloadClient.action.onAction(async function ({ action, data }) {
-    console.log(`🎯 UI Action received: ${action}`, data);
-    switch (action) {
-      case "item.tab.onInit":
-        return { title: "SkyNav Dashboard" };
-      case "item.tab.canDeactivate":
-        return { canDeactivate: true };
-      case "item.tab.onDeactivate":
-        return {};
-      case "item.tab.canDestroy":
-        return { canDestroy: true };
-      case "item.tab.onDestroy":
-        return {};
-      case "item.tab.onDelete":
-        return {};
-      default:
-        console.warn("Unknown UI action:", action);
-        return {};
-    }
-  });
-
-  const rootElement = document.getElementById("root");
-  if (!rootElement) {
-    console.error("❌ Root element not found!");
-    document.body.innerHTML =
-      '<div style="padding: 20px; color: red;">❌ Error: Root element not found</div>';
-    return;
-  }
-
   try {
+    console.log("🚀 SkyNav UI initialization started with params:", params);
+
+    const workloadClient = createWorkloadClient();
+    console.log("✅ WorkloadClient created successfully");
+
+    const history = createBrowserHistory();
+    console.log("✅ Browser history created");
+
+    // Handle navigation events from Fabric
+    workloadClient.navigation.onNavigate((route) => {
+      console.log("🧭 Navigation event:", route);
+      history.replace(route.targetUrl);
+    });
+    console.log("✅ Navigation handler registered");
+
+    // Handle tab actions from Fabric
+    workloadClient.action.onAction(async function ({ action, data }) {
+      console.log(`🎯 UI Action received: ${action}`, data);
+      switch (action) {
+        case "item.tab.onInit":
+          return { title: "SkyNav Dashboard" };
+        case "item.tab.canDeactivate":
+          return { canDeactivate: true };
+        case "item.tab.onDeactivate":
+          return {};
+        case "item.tab.canDestroy":
+          return { canDestroy: true };
+        case "item.tab.onDestroy":
+          return {};
+        case "item.tab.onDelete":
+          return {};
+        default:
+          console.warn("Unknown UI action:", action);
+          return {};
+      }
+    });
+    console.log("✅ Action handler registered");
+
+    const rootElement = document.getElementById("root");
+    if (!rootElement) {
+      console.error("❌ Root element not found!");
+      document.body.innerHTML =
+        '<div style="padding: 20px; color: red;">❌ Error: Root element not found</div>';
+      return;
+    }
+
     const runtimeUrl =
       import.meta.env.VITE_COPILOT_RUNTIME_URL ||
-      import.meta.env.VITE_API_URL + "/copilotkit" ||
-      "/api/copilotkit";
+      (import.meta.env.VITE_API_URL
+        ? import.meta.env.VITE_API_URL + "/copilotkit"
+        : "/api/copilotkit");
+    console.log("✅ Runtime URL:", runtimeUrl);
 
     const root = createRoot(rootElement);
-    console.log("✅ React root created successfully");
+    console.log("✅ React root created");
 
     root.render(
       <FluentProvider theme={webLightTheme}>
@@ -95,13 +100,16 @@ export async function initialize(params: InitParams) {
     );
     console.log("✅ SkyNav App rendered successfully");
   } catch (error: any) {
-    console.error("❌ Error during React rendering:", error);
-    rootElement.innerHTML = `
-      <div style="padding: 20px; color: red; font-family: monospace;">
-        <h2>❌ React Rendering Error</h2>
-        <p>Error: ${error.message}</p>
-        <pre>${error.stack}</pre>
-      </div>
-    `;
+    console.error("❌ SkyNav initialize() error:", error);
+    const rootElement = document.getElementById("root");
+    if (rootElement) {
+      rootElement.innerHTML = `
+        <div style="padding: 20px; color: red; font-family: monospace;">
+          <h2>❌ SkyNav Initialization Error</h2>
+          <p>${error.message}</p>
+          <pre>${error.stack}</pre>
+        </div>
+      `;
+    }
   }
 }
