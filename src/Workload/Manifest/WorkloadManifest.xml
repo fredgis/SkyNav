@@ -6,7 +6,7 @@
       <CloudServiceConfiguration>
         <Cloud>Public</Cloud>
         <AADFEApp>
-          <AppId>{{SKYNAV_AAD_APP_ID}}</AppId>
+          <AppId>d2e194bd-58d8-4fca-b700-439305c3b79e</AppId>
         </AADFEApp>
         <EnableSandboxRelaxation>false</EnableSandboxRelaxation>
         <Endpoints>
