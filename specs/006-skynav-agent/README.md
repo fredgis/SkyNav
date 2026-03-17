@@ -215,36 +215,45 @@ The Managed Identity of the App Service needs read access to the KQL Eventhouse 
 
 ### Step 5: Update Workload Manifest
 
-Edit `src/Workload/Manifest/WorkloadManifest.xml`:
+Edit `src/Workload/Manifest/WorkloadManifest.xml` — must follow the official XSD schema (`WorkloadManifestConfiguration` root element with `SchemaVersion` attribute):
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<WorkloadManifest>
-  <WorkloadName>Org.SkyNavAgent</WorkloadName>
-  <DisplayName>SkyNav Fleet Manager</DisplayName>
-  <Version>1.0.0</Version>
-  <Description>Hot air balloon fleet management with interactive map, real-time telemetry,
-    and conversational AI agent</Description>
-  <AADApp>
-    <AppId>YOUR-ENTRA-APP-CLIENT-ID</AppId>
-    <RedirectUri>https://skynav.fredgis.com</RedirectUri>
-  </AADApp>
-  <FERemote>
-    <Endpoint>https://skynav.fredgis.com</Endpoint>
-  </FERemote>
-  <BERemote>
-    <Endpoint>https://skynav-agent-backend.azurewebsites.net</Endpoint>
-  </BERemote>
-  <Items>
-    <Item>
-      <Name>SkyNavDashboard</Name>
-      <DisplayName>SkyNav Dashboard</DisplayName>
-      <Description>Fleet map with balloon tracking, weather overlays,
-        ontology viewer, and AI agent</Description>
-    </Item>
-  </Items>
-</WorkloadManifest>
+<WorkloadManifestConfiguration SchemaVersion="2.0.0">
+  <Workload WorkloadName="Org.SkyNavAgent" HostingType="FERemote">
+    <Version>1.0.0</Version>
+    <RemoteServiceConfiguration>
+      <CloudServiceConfiguration>
+        <Cloud>Public</Cloud>
+        <AADFEApp>
+          <AppId>YOUR-ENTRA-APP-CLIENT-ID</AppId>
+        </AADFEApp>
+        <EnableSandboxRelaxation>false</EnableSandboxRelaxation>
+        <Endpoints>
+          <ServiceEndpoint>
+            <Name>Frontend</Name>
+            <Url>https://skynav.fredgis.com</Url>
+            <IsEndpointResolutionService>false</IsEndpointResolutionService>
+          </ServiceEndpoint>
+        </Endpoints>
+      </CloudServiceConfiguration>
+    </RemoteServiceConfiguration>
+  </Workload>
+</WorkloadManifestConfiguration>
 ```
+
+Also edit `src/Workload/Manifest/items/SkyNavDashboard/SkyNavDashboardItem.xml` — must follow `ItemDefinition.xsd`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<ItemManifestConfiguration SchemaVersion="2.0.0">
+  <Item TypeName="Org.SkyNavAgent.SkyNavDashboard" Category="Data">
+    <Workload WorkloadName="Org.SkyNavAgent" />
+  </Item>
+</ItemManifestConfiguration>
+```
+
+> ⚠️ **Critical**: The root elements MUST be `WorkloadManifestConfiguration` and `ItemManifestConfiguration` (not `WorkloadManifest` or `ItemDefinition`). The `SchemaVersion="2.0.0"` attribute is required on both. The online docs at learn.microsoft.com may show outdated formats — the XSD from the [Fabric tools workload repo](https://github.com/microsoft/Microsoft-Fabric-tools-workload) is the source of truth.
 
 ### Step 6: Configure and Deploy Backend
 
@@ -252,7 +261,7 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `NODE_ENV` | ✅ | `production` |
+| `NODE_ENV` | ✅ | `development` (initial testing) or `production` (with JWT auth) |
 | `PORT` | ✅ | `8080` (App Service default) |
 | `SKYNAV_EVENTHOUSE_CLUSTER_URL` | ✅ | KQL Eventhouse cluster endpoint (e.g. `https://skynav-eh.westeurope.kusto.data.microsoft.com`) |
 | `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | KQL database name |
@@ -276,7 +285,7 @@ az webapp config appsettings set `
   --resource-group rg-skynav-agent `
   --settings `
     SCM_DO_BUILD_DURING_DEPLOYMENT=false `
-    NODE_ENV=production `
+    NODE_ENV=development `
     PORT=8080 `
     SKYNAV_EVENTHOUSE_CLUSTER_URL="https://your-eventhouse.westeurope.kusto.data.microsoft.com" `
     SKYNAV_EVENTHOUSE_DATABASE="your-kql-database-name" `
@@ -382,7 +391,7 @@ az webapp deploy `
 The frontend is hosted on Azure Static Web Apps. Fabric loads it via an iframe (the URL configured in `WorkloadManifest.xml`).
 
 ```powershell
-# Build frontend with backend URL
+# Build frontend with backend URL (VITE_API_URL must NOT include trailing /api)
 cd src/Workload/Frontend
 echo "VITE_API_URL=https://skynav-agent-backend.azurewebsites.net/api" > .env.production
 npm run build
@@ -892,15 +901,43 @@ SkyNav/
 | Problem | Cause | Fix |
 |---------|-------|-----|
 | Fabric says "workload not found" | NuGet not uploaded or workload not enabled | Upload `.nupkg` in Admin Portal → Workload Publishing, then enable in Tenant Settings |
-| Iframe shows blank page | Custom domain not verified in Entra ID | Verify domain in entra.microsoft.com → Domain names |
+| NuGet upload: "SchemaVersion attribute not found" | Item XML uses wrong root element | Root must be `<ItemManifestConfiguration SchemaVersion="2.0.0">`, not `<ItemDefinition>` |
+| NuGet upload: "WorkloadManifest element not declared" | Workload XML uses wrong root element | Root must be `<WorkloadManifestConfiguration SchemaVersion="2.0.0">`, not `<WorkloadManifest>` |
+| NuGet upload: "version not recognized" | Product.json has wrong version format | `"version"` must be `"1.100"` (Fabric schema version), not `"1.0.0"` (semver) |
+| NuGet upload: "certification missing" | Product.json `supportLink` incomplete | Add `"certification": {"url": "..."}` to `productDetail.supportLink` |
+| Iframe stuck on Fabric "F" loading spinner | Frontend missing `bootstrap()` entry point | `main.tsx` must call `bootstrap()` from `@ms-fabric/workload-client` — without it the iframe handshake never completes |
+| Iframe shows blank/white page | React crash on undefined state | Ensure all `useCoAgent` state arrays use `?? []` fallback — CopilotKit may return `{}` before sync |
 | Map shows no balloons | KQL Eventhouse not reachable or wrong env vars | Check `SKYNAV_EVENTHOUSE_CLUSTER_URL` and database name; verify Managed Identity has Viewer role |
+| Ontology/Telemetry 404 in Fabric | API calls use relative paths going to SWA | Frontend must use `VITE_API_URL` prefix for all `/api/...` calls (see `lib/api-config.ts`) |
 | Agent responses are empty | MCP servers not spawning | Run `npm run build` in `src/mcp-servers/`; check that `src/mcp.json` paths resolve to `.js` files |
+| "401 Unauthorized" on API calls | JWT auth active, no token sent | Set `NODE_ENV=development` on App Service to skip auth during testing, or pass Fabric bearer token |
 | Agent returns "token acquisition failed" | Managed Identity cannot reach Azure OpenAI | Verify `Cognitive Services User` role assigned to App Service MI on the Azure OpenAI resource |
-| "401 Unauthorized" on API calls | JWT validation failing | Verify `SKYNAV_AAD_CLIENT_ID` and `SKYNAV_AAD_TENANT_ID` match the Entra ID app |
 | CORS blocked | Production CORS is restricted | Add your domain to the allowlist in `Backend/src/index.ts` |
+| Backend crash: ENOENT AGENTS.md | Zip missing AGENTS.md | Include `Copy-Item ..\..\AGENTS.md "$staging\AGENTS.md"` in deploy script |
 | Webhook returns 401 | Wrong HMAC secret | Verify `SKYNAV_WEBHOOK_SECRET` matches Fabric Activator config |
 | Ontology tab is empty | Fabric IQ API unreachable | Check `SKYNAV_ONTOLOGY_API_URL` and `SKYNAV_ONTOLOGY_NAME`; verify token has Fabric IQ read permission |
-| `ENOENT` on MCP server start | Wrong CWD for `mcp.json` paths | Run Backend from project root; agent uses `import.meta.url` for path resolution |
+
+### NuGet Package Structure (Critical)
+
+The `.nupkg` must have exactly this structure at root:
+
+```
+BE/
+  WorkloadManifest.xml          ← <WorkloadManifestConfiguration SchemaVersion="2.0.0">
+  SkyNavDashboardItem.xml       ← <ItemManifestConfiguration SchemaVersion="2.0.0">
+FE/
+  Product.json                  ← "version": "1.100" (NOT semver)
+  SkyNavDashboardItem.json      ← "version": "1.100"
+  Assets/
+    icon.png                    ← Only .jpeg/.jpg/.png (NO .svg)
+```
+
+Verify after `nuget pack`:
+```powershell
+Expand-Archive Org.SkyNavAgent.1.0.0.nupkg -DestinationPath check -Force
+Get-ChildItem check -Recurse -Name | Where-Object { $_ -notmatch '_rels|package|\[|Content_Types|\.nuspec' }
+Remove-Item check -Recurse -Force
+```
 
 ---
 

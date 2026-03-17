@@ -500,7 +500,7 @@ az webapp config appsettings set `
     --resource-group $ResourceGroup `
     --settings `
         SCM_DO_BUILD_DURING_DEPLOYMENT=false `
-        NODE_ENV=production `
+        NODE_ENV=development `
         PORT=8080 `
         SKYNAV_EVENTHOUSE_CLUSTER_URL="$EventhouseClusterUrl" `
         SKYNAV_EVENTHOUSE_DATABASE="$EventhouseDatabase" `
