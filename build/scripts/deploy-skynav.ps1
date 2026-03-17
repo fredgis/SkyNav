@@ -538,17 +538,33 @@ Write-Ok "Manifest mis à jour (AppId=$AAD_CLIENT_ID, Frontend=https://$CustomDo
 }
 
 if ($Only -eq "backend-quick") {
-    # ── Quick deploy: dist/ + AGENTS.md (no node_modules, no --clean) ──
-    Write-Step "Quick deploy — code changes only (dist/ + AGENTS.md)..."
+    # ── Quick deploy: all code except node_modules (no --clean) ──
+    Write-Step "Quick deploy — code changes only (no node_modules)..."
     $backendZip = Join-Path $env:TEMP "skynav-backend-quick.zip"
     $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
+    $srcRoot    = Join-Path $RepoRoot "src"
     $tempQuick  = Join-Path $env:TEMP "skynav-quick-staging"
     if (Test-Path $backendZip)  { Remove-Item $backendZip }
     if (Test-Path $tempQuick)   { Remove-Item $tempQuick -Recurse -Force }
     New-Item $tempQuick -ItemType Directory -Force | Out-Null
+
+    # Compiled backend
     robocopy "$backendSrc\dist" "$tempQuick\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-    $agentsMd = Join-Path $RepoRoot "src\AGENTS.md"
+    Copy-Item "$backendSrc\package.json" "$tempQuick\package.json"
+
+    # MCP servers (backend spawns them as child processes)
+    $mcpSrc = Join-Path $srcRoot "mcp-servers"
+    New-Item "$tempQuick\mcp-servers" -ItemType Directory -Force | Out-Null
+    robocopy "$mcpSrc\dist" "$tempQuick\mcp-servers\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    Copy-Item "$mcpSrc\package.json" "$tempQuick\mcp-servers\package.json"
+
+    # Shared types + configs
+    robocopy (Join-Path $srcRoot "shared") "$tempQuick\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    $mcpJson = Join-Path $srcRoot "mcp.json"
+    if (Test-Path $mcpJson) { Copy-Item $mcpJson "$tempQuick\mcp.json" }
+    $agentsMd = Join-Path $srcRoot "AGENTS.md"
     if (Test-Path $agentsMd) { Copy-Item $agentsMd "$tempQuick\AGENTS.md" }
+
     Push-Location $tempQuick
     tar -cf $backendZip --format=zip .
     Pop-Location

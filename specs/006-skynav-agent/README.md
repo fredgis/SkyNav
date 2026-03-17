@@ -360,18 +360,29 @@ cd ../../..
 
 #### Quick Redeploy (code changes only — no dependency changes)
 
-When you only change TypeScript code (no `package.json` changes), you can skip `node_modules` and deploy just `dist/` + `AGENTS.md`:
+When only TypeScript / config files changed (no `package.json` edits), you can skip `node_modules` for a much faster deploy (~30 s vs ~12 min):
 
 ```powershell
 cd src/Workload/Backend
-npm run build
+npm run build         # requires devDeps — if tsc is missing, run `npm ci` first
 
-# Zip dist/ + AGENTS.md
+# Package ALL code artifacts (everything except node_modules)
 $tmp = "$env:TEMP\skynav-quick"
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item $tmp -ItemType Directory -Force | Out-Null
 robocopy dist "$tmp\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item package.json "$tmp\package.json"
+
+# MCP servers (backend spawns them as child processes)
+New-Item "$tmp\mcp-servers" -ItemType Directory -Force | Out-Null
+robocopy ..\..\mcp-servers\dist "$tmp\mcp-servers\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item ..\..\mcp-servers\package.json "$tmp\mcp-servers\package.json"
+
+# Shared types + configs
+robocopy ..\..\shared "$tmp\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item ..\..\mcp.json "$tmp\mcp.json" -ErrorAction SilentlyContinue
 Copy-Item ..\..\AGENTS.md "$tmp\AGENTS.md"
+
 Push-Location $tmp
 tar -cf $env:TEMP\backend-patch.zip --format=zip .
 Pop-Location
@@ -385,7 +396,7 @@ az webapp deploy `
   --type zip
 ```
 
-> ℹ️ Use the full deploy (with `--clean true` and `node_modules`) only when dependencies change in `package.json`.
+> ℹ️ **Full vs Delta deploy**: Use the full deploy (Step 6 above, with `--clean true` and `node_modules`) only when dependencies change in `package.json`. The delta deploy overlays the zip on existing files — `node_modules/` is preserved from the last full deploy. Do NOT use `--clean true` with a delta zip or the app will crash (missing modules).
 
 ### Step 7: Deploy Frontend to Static Web App
 
