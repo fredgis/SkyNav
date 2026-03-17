@@ -14,6 +14,6 @@
     <!-- FE folder: Product.json + item JSON definitions + Assets -->
     <file src="..\src\Workload\Manifest\Product.json" target="FE\Product.json" />
     <file src="..\src\Workload\Manifest\items\SkyNavDashboard\SkyNavDashboardItem.json" target="FE\SkyNavDashboardItem.json" />
-    <file src="..\src\Workload\Manifest\assets\**\*" target="FE\Assets" />
+    <file src="..\src\Workload\Manifest\assets\icon.png" target="FE\Assets\icon.png" />
   </files>
 </package>

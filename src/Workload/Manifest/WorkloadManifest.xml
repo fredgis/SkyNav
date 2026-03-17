@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<WorkloadManifest SchemaVersion="2.0.0">
+<WorkloadManifestConfiguration SchemaVersion="2.0.0">
   <Workload WorkloadName="Org.SkyNavAgent" HostingType="FERemote">
     <Version>1.0.0</Version>
     <RemoteServiceConfiguration>
@@ -8,11 +8,15 @@
         <AADFEApp>
           <AppId>d2e194bd-58d8-4fca-b700-439305c3b79e</AppId>
         </AADFEApp>
-        <Endpoints>
-          <ServiceEndpoint Name="Frontend" Url="https://skynav.fredgis.com" IsEndpointResolutionService="false"/>
-        </Endpoints>
         <EnableSandboxRelaxation>false</EnableSandboxRelaxation>
+        <Endpoints>
+          <ServiceEndpoint>
+            <Name>Frontend</Name>
+            <Url>https://skynav.fredgis.com</Url>
+            <IsEndpointResolutionService>false</IsEndpointResolutionService>
+          </ServiceEndpoint>
+        </Endpoints>
       </CloudServiceConfiguration>
     </RemoteServiceConfiguration>
   </Workload>
-</WorkloadManifest>
+</WorkloadManifestConfiguration>
