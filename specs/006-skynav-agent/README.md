@@ -261,7 +261,7 @@ Also edit `src/Workload/Manifest/items/SkyNavDashboard/SkyNavDashboardItem.xml` 
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `NODE_ENV` | ✅ | `development` (initial testing) or `production` (with JWT auth) |
+| `NODE_ENV` | ✅ | `development` — auth bypassed, recommended for demos. Set to `production` to enforce JWT (see [Authentication Flow](#authentication-flow)) |
 | `PORT` | ✅ | `8080` (App Service default) |
 | `SKYNAV_EVENTHOUSE_CLUSTER_URL` | ✅ | KQL Eventhouse cluster endpoint (e.g. `https://skynav-eh.westeurope.kusto.data.microsoft.com`) |
 | `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | KQL database name |
@@ -529,18 +529,34 @@ graph TB
 
 ### Authentication Flow
 
+The backend supports two authentication modes, controlled by `NODE_ENV`:
+
+| Mode | `NODE_ENV` | Behavior |
+|------|-----------|----------|
+| **Development** | `development` | Auth **bypassed** — all requests accepted with a stub identity. Ideal for demos, testing, and local development. |
+| **Production** | `production` | Auth **enforced** — every request must include a `Bearer` JWT in the `Authorization` header. The token is validated against Microsoft Entra ID JWKS public keys. |
+
+**For demos and PoCs, keep `NODE_ENV=development`.** There is no functional difference other than authentication enforcement.
+
+#### Production auth (for reference)
+
+When `NODE_ENV=production`, the middleware (`fabric-auth.ts`) performs the following:
+
+1. Extracts the `Bearer` token from the `Authorization` header
+2. Fetches JWKS public keys from `https://login.microsoftonline.com/{SKYNAV_AAD_TENANT_ID}/discovery/v2.0/keys`
+3. Validates the JWT signature (RS256), issuer, audience (`SKYNAV_AAD_CLIENT_ID`), and expiry
+4. Injects the authenticated identity into the request context
+
+The frontend obtains this token via the Fabric Workload SDK:
+
 ```typescript
-// Frontend: Get token via Fabric Workload SDK
 const token = await workloadClient.auth.acquireFrontendAccessToken({
   scopes: ['https://api.fabric.microsoft.com/.default']
 });
-
-// Backend: Validate JWT via JWKS public keys (jose library)
-// fabric-auth.ts fetches JWKS from:
-//   https://login.microsoftonline.com/{tenant}/discovery/v2.0/keys
-// Validates: signature (RS256), issuer, audience (SKYNAV_AAD_CLIENT_ID), expiry
-// No client secret needed — uses public key cryptography
+// Pass as: Authorization: Bearer <token>
 ```
+
+> **⚠️ Note:** Enabling production auth requires the frontend to forward the Fabric JWT on every API call (including CopilotKit WebSocket). This is non-trivial and not needed for a demo.
 
 ### Data Flow
 
