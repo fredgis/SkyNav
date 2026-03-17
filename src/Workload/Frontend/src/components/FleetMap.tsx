@@ -33,18 +33,55 @@ function MapController({
   const map = useMap();
 
   useEffect(() => {
-    if (selectedBalloonId) {
-      const balloon = balloons.find((b) => b.balloon_id === selectedBalloonId);
-      if (balloon && isValidCoord(balloon.latitude, balloon.longitude)) {
-        map.flyTo([balloon.latitude, balloon.longitude], 14, { duration: 1 });
+    // Small delay to let the iframe/container settle its dimensions.
+    // Without this, Leaflet's internal center can be NaN in Fabric iframes.
+    const timer = setTimeout(() => {
+      try {
+        if (selectedBalloonId) {
+          const balloon = balloons.find((b) => b.balloon_id === selectedBalloonId);
+          if (balloon && isValidCoord(balloon.latitude, balloon.longitude)) {
+            map.flyTo([balloon.latitude, balloon.longitude], 14, { duration: 1 });
+          }
+        } else if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
+          map.flyTo([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, {
+            duration: 1,
+          });
+        }
+      } catch (err) {
+        // Fallback: if flyTo fails (e.g. map not yet sized), use setView
+        console.warn("[FleetMap] flyTo failed, using setView fallback:", err);
+        try {
+          const fallbackCenter: [number, number] = mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)
+            ? [mapCenter.lat, mapCenter.lng]
+            : [DEFAULT_MAP_CENTER.lat, DEFAULT_MAP_CENTER.lng];
+          map.setView(fallbackCenter, mapZoom || DEFAULT_MAP_ZOOM);
+        } catch {
+          // Last resort — do nothing, map stays at initial position
+        }
       }
-    } else if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
-      map.flyTo([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, {
-        duration: 1,
-      });
-    }
+    }, 100);
+    return () => clearTimeout(timer);
   }, [selectedBalloonId, balloons, mapCenter, mapZoom, map]);
 
+  return null;
+}
+
+// Hardcoded fallback so we NEVER depend on an import for the initial center
+const SAFE_CENTER_LAT = 47.41;
+const SAFE_CENTER_LNG = 0.98;
+const SAFE_ZOOM = 11;
+
+/** Force Leaflet to recalculate container size (critical in iframes) */
+function MapSizeInvalidator() {
+  const map = useMap();
+  useEffect(() => {
+    // Leaflet needs the container to have real dimensions.
+    // In Fabric iframes the container can start at 0×0.
+    const t = setTimeout(() => {
+      try { map.invalidateSize(); } catch { /* ignore */ }
+    }, 200);
+    return () => clearTimeout(t);
+  }, [map]);
   return null;
 }
 
@@ -55,18 +92,18 @@ export function FleetMap({
   mapCenter,
   mapZoom,
 }: FleetMapProps) {
-  // Always fall back to known-good center (never pass NaN to Leaflet)
-  const center = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
-    ? mapCenter
-    : DEFAULT_MAP_CENTER;
-  const zoom = mapZoom || DEFAULT_MAP_ZOOM;
+  // Use literal fallback values — never depend solely on imported constants
+  const safeLat = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
+    ? mapCenter.lat
+    : (DEFAULT_MAP_CENTER?.lat ?? SAFE_CENTER_LAT);
+  const safeLng = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
+    ? mapCenter.lng
+    : (DEFAULT_MAP_CENTER?.lng ?? SAFE_CENTER_LNG);
+  const zoom = mapZoom || DEFAULT_MAP_ZOOM || SAFE_ZOOM;
 
   return (
     <MapContainer
-      center={[
-        Number.isFinite(center.lat) ? center.lat : DEFAULT_MAP_CENTER.lat,
-        Number.isFinite(center.lng) ? center.lng : DEFAULT_MAP_CENTER.lng,
-      ]}
+      center={[safeLat, safeLng]}
       zoom={zoom}
       style={{ height: "100%", width: "100%" }}
       zoomControl={true}
@@ -76,6 +113,8 @@ export function FleetMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       
+      <MapSizeInvalidator />
+
       <MapController
         selectedBalloonId={selectedBalloonId}
         balloons={balloons}
@@ -84,7 +123,7 @@ export function FleetMap({
       />
 
       {balloons
-        .filter((b) => typeof b.latitude === "number" && typeof b.longitude === "number" && isFinite(b.latitude) && isFinite(b.longitude))
+        .filter((b) => isValidCoord(b.latitude, b.longitude))
         .map((balloon) => (
           <BalloonMarker
             key={balloon.balloon_id}
