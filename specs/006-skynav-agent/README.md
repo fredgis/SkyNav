@@ -300,6 +300,7 @@ New-Item $staging -ItemType Directory -Force | Out-Null
 robocopy dist "$staging\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 robocopy node_modules "$staging\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 Copy-Item package.json "$staging\package.json"
+Copy-Item ..\..\..\src\AGENTS.md "$staging\AGENTS.md"   # Agent system prompt
 
 # Include MCP servers (backend spawns them as child processes)
 New-Item "$staging\mcp-servers" -ItemType Directory -Force | Out-Null
@@ -334,16 +335,22 @@ cd ../../..
 
 #### Quick Redeploy (code changes only — no dependency changes)
 
-When you only change TypeScript code (no `package.json` changes), you can skip `node_modules` and deploy just `dist/`:
+When you only change TypeScript code (no `package.json` changes), you can skip `node_modules` and deploy just `dist/` + `AGENTS.md`:
 
 ```powershell
 cd src/Workload/Backend
 npm run build
 
-# Zip only dist/ (a few KB)
-Push-Location dist
+# Zip dist/ + AGENTS.md
+$tmp = "$env:TEMP\skynav-quick"
+if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+New-Item $tmp -ItemType Directory -Force | Out-Null
+robocopy dist "$tmp\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item ..\..\..\src\AGENTS.md "$tmp\AGENTS.md"
+Push-Location $tmp
 tar -cf $env:TEMP\backend-patch.zip --format=zip .
 Pop-Location
+Remove-Item $tmp -Recurse -Force
 
 # Deploy WITHOUT --clean (preserves existing node_modules on App Service)
 az webapp deploy `
