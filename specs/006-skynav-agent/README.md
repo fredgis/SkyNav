@@ -324,7 +324,6 @@ New-Item $staging -ItemType Directory -Force | Out-Null
 robocopy dist "$staging\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 robocopy node_modules "$staging\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 Copy-Item package.json "$staging\package.json"
-Copy-Item ..\..\..\src\AGENTS.md "$staging\AGENTS.md"   # Agent system prompt
 
 # Include MCP servers (backend spawns them as child processes)
 New-Item "$staging\mcp-servers" -ItemType Directory -Force | Out-Null
@@ -334,6 +333,7 @@ Copy-Item ..\..\mcp-servers\package.json "$staging\mcp-servers\package.json"
 # Include shared types and MCP config
 robocopy ..\..\shared "$staging\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 Copy-Item ..\..\mcp.json "$staging\mcp.json" -ErrorAction SilentlyContinue
+Copy-Item ..\..\AGENTS.md "$staging\AGENTS.md"   # Agent system prompt
 
 # Create ZIP (use tar — much faster than Compress-Archive for node_modules)
 $zipPath = "$env:TEMP\backend.zip"
@@ -370,7 +370,7 @@ $tmp = "$env:TEMP\skynav-quick"
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item $tmp -ItemType Directory -Force | Out-Null
 robocopy dist "$tmp\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-Copy-Item ..\..\..\src\AGENTS.md "$tmp\AGENTS.md"
+Copy-Item ..\..\AGENTS.md "$tmp\AGENTS.md"
 Push-Location $tmp
 tar -cf $env:TEMP\backend-patch.zip --format=zip .
 Pop-Location

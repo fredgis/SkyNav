@@ -580,12 +580,6 @@ if ($Only -eq "backend-quick") {
     robocopy "$backendSrc\node_modules" "$tempDeploy\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
     Copy-Item "$backendSrc\package.json" "$tempDeploy\package.json"
 
-    # AGENTS.md system prompt (loaded at runtime by copilotkit route)
-    $agentsMd = Join-Path $RepoRoot "src\AGENTS.md"
-    if (Test-Path $agentsMd) {
-        Copy-Item $agentsMd "$tempDeploy\AGENTS.md"
-    }
-
     $mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
     $mcpDest = Join-Path $tempDeploy "mcp-servers"
     New-Item $mcpDest -ItemType Directory -Force | Out-Null
@@ -599,6 +593,12 @@ if ($Only -eq "backend-quick") {
     $mcpJson = Join-Path $RepoRoot "src\mcp.json"
     if (Test-Path $mcpJson) {
         Copy-Item $mcpJson "$tempDeploy\mcp.json"
+    }
+
+    # AGENTS.md system prompt (loaded at runtime by copilotkit route)
+    $agentsMd = Join-Path $RepoRoot "src\AGENTS.md"
+    if (Test-Path $agentsMd) {
+        Copy-Item $agentsMd "$tempDeploy\AGENTS.md"
     }
 
     Push-Location $tempDeploy
