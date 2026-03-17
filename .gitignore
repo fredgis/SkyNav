@@ -41,3 +41,5 @@ coverage.xml
 .specify/
 .hypothesis/
 .pytest_cache/
+_deploy_staging/
+*.zip
