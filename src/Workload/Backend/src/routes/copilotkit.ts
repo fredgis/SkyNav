@@ -27,6 +27,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { SkyNavAgent } from "../agents/skynav-agent.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -79,7 +80,13 @@ export const systemPrompt = (() => {
 
 // ── CopilotRuntime ──────────────────────────────────────────────────────────
 
-const runtime = new CopilotRuntime();
+const skynavAgent = new SkyNavAgent({ openai, model, systemPrompt });
+
+const runtime = new CopilotRuntime({
+  agents: {
+    skynav_agent: skynavAgent,
+  },
+});
 
 // ── Express-compatible endpoint handler ─────────────────────────────────────
 
