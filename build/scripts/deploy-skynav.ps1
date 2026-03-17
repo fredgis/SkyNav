@@ -467,10 +467,10 @@ if ($buildMcp -or $buildBackend -or $buildFrontend) {
 
     # 5.3 — Frontend
     if ($buildFrontend) {
-        Write-Step "Build Frontend (VITE_API_URL → https://$BackendAppName.azurewebsites.net/api)..."
+        Write-Step "Build Frontend (VITE_API_URL → https://$BackendAppName.azurewebsites.net)..."
         Push-Location "src\Workload\Frontend"
-        $env:VITE_API_URL = "https://$BackendAppName.azurewebsites.net/api"
-        "VITE_API_URL=https://$BackendAppName.azurewebsites.net/api" | Set-Content ".env.production" -Force
+        $env:VITE_API_URL = "https://$BackendAppName.azurewebsites.net"
+        "VITE_API_URL=https://$BackendAppName.azurewebsites.net" | Set-Content ".env.production" -Force
         npm install --loglevel error 2>&1 | Out-Null
         npm run build
         Assert-ExitCode "Build Frontend échoué"

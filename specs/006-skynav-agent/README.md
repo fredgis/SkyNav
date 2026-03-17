@@ -393,7 +393,8 @@ The frontend is hosted on Azure Static Web Apps. Fabric loads it via an iframe (
 ```powershell
 # Build frontend with backend URL (VITE_API_URL must NOT include trailing /api)
 cd src/Workload/Frontend
-echo "VITE_API_URL=https://skynav-agent-backend.azurewebsites.net/api" > .env.production
+# .env.production is already committed with the correct value — no need to recreate it.
+# If missing: echo "VITE_API_URL=https://skynav-agent-backend.azurewebsites.net" > .env.production
 npm run build
 
 # Create zip and upload to Azure Cloud Shell (click Upload icon in toolbar)
