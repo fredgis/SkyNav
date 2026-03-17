@@ -50,8 +50,11 @@ graph TB
     end
 
     subgraph Frontend[" Frontend — skynav.fredgis.com "]
+        Main["main.tsx — bootstrap()"]
         UI["index.ui.tsx"]
         Worker["index.worker.ts"]
+        Main -->|initializeUI| UI
+        Main -->|initializeWorker| Worker
 
         subgraph ReactApp[" React 18 + Fluent UI "]
             App["App.tsx"]
@@ -490,6 +493,8 @@ graph TB
 | `SKYNAV_WEBHOOK_SECRET` | Infra (secret) | Backend webhook-auth.ts (HMAC validation) |
 | `SKYNAV_DOMAIN` | DNS | Fabric Manifest, Static Web App |
 | `PORT` | Infra | Backend Express (default: 5002) |
+| `NODE_ENV` | Infra | Backend auth mode: `development` (bypassed) or `production` (JWT enforced) |
+| `VITE_API_URL` | Build-time | Frontend `lib/api-config.ts` — prefixes all API calls to backend (avoids SWA relative 404s) |
 
 ---
 
@@ -699,11 +704,11 @@ An exhaustive compliance audit was performed against the [Microsoft Fabric Exten
 
 | Convention | Evidence | Source |
 |---|---|---|
-| **WorkloadClientAPI** | `workloadClient.auth.getAccessToken()` in `useFabricContext.ts`, `WorkloadContext.tsx`, `index.worker.ts` — custom facade in `lib/fabric-client.ts` wrapping `@ms-fabric/workload-client` SDK v3 | [fabric-workload.md §Authentication](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
-| **Manifest files** | `WorkloadManifest.xml` (workload: `Org.SkyNavAgent`), `Product.json` (name: "SkyNav Fleet Manager", version 1.0.0), `SkyNavDashboardItem.xml` + `.json` under `Manifest/items/SkyNavDashboard/` | [fabric-workload.md §Manifest](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
+| **WorkloadClientAPI** | `bootstrap()` from `@ms-fabric/workload-client` in `main.tsx` lazy-loads `index.ui.tsx` (React root) and `index.worker.ts` (lifecycle handlers). The `workloadClient` is created inside `initialize()` — no custom facade needed (previous `lib/fabric-client.ts` was removed) | [fabric-workload.md §Authentication](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
+| **Manifest files** | `WorkloadManifest.xml` (root: `<WorkloadManifestConfiguration SchemaVersion="2.0.0">`, workload: `Org.SkyNavAgent`), `Product.json` (version `"1.100"`), `SkyNavDashboardItem.xml` (`<ItemManifestConfiguration SchemaVersion="2.0.0">`) + `.json` under `Manifest/items/SkyNavDashboard/` | [fabric-workload.md §Manifest](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
 | **Fluent UI v9** | `@fluentui/react-components` v9.54.0 — `FluentProvider`, `webLightTheme`, `Tab`, `TabList`, `Toolbar`, `ToolbarButton`, `Card`, `Badge`, `Spinner`, `SearchBox`, `Menu` used throughout the Frontend | [fabric-workload.md §UI Conventions](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
-| **Authentication** | Dual-mode: Fabric iframe uses `workloadClient.auth.getAccessToken()` (SDK token), standalone dev uses `VITE_FABRIC_AUTH_TOKEN` env var — Backend validates with jose JWKS (RS256, issuer + audience checks) | [fabric-workload.md §Security](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
-| **Entry points** | `index.ui.tsx` (React root, workload init) + `index.worker.ts` (worker-side SDK, navigation/auth/lifecycle handlers) — both follow the expected Fabric workload dual-entry pattern | [fabric-workload.md §Development Workflow](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
+| **Authentication** | Dual-mode controlled by `NODE_ENV`: in `development` auth is bypassed (stub identity); in `production` the middleware validates Bearer JWT via jose JWKS (RS256, issuer + audience checks). Frontend uses `workloadClient.auth.acquireFrontendAccessToken()` inside the Fabric iframe. See [README — Authentication Flow](./README.md#authentication-flow) | [fabric-workload.md §Security](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
+| **Entry points** | `main.tsx` calls `bootstrap({ initializeWorker, initializeUI })` — the Fabric SDK entry point that triggers the iframe handshake. `index.ui.tsx` exports `initialize(params)` (React root + navigation/action handlers). `index.worker.ts` exports `initialize(params)` (item lifecycle: onCreationSuccess, onCreationFailure, getItemSettings). Both follow the `FabricPRA` reference pattern | [fabric-workload.md §Development Workflow](https://github.com/microsoft/fabric-extensibility-toolkit/blob/main/.ai/context/fabric-workload.md) |
 
 ### Intentional Architectural Deviations (5/10)
 
@@ -719,7 +724,7 @@ An exhaustive compliance audit was performed against the [Microsoft Fabric Exten
 
 SkyNav Agent is **production-ready** as a `FERemote` Fabric workload. The 5 areas where it deviates from the Extensibility Toolkit's standard patterns are **deliberate architectural choices**, not oversights:
 
-- The core integration contract is fully respected: Fabric discovers the workload via `WorkloadManifest.xml`, loads the Frontend via iframe, the worker handles lifecycle events, and authentication flows through the SDK's `getAccessToken()` API.
+- The core integration contract is fully respected: Fabric discovers the workload via `WorkloadManifest.xml` (`<WorkloadManifestConfiguration SchemaVersion="2.0.0">`), loads the Frontend via iframe, `main.tsx` calls `bootstrap()` to complete the handshake, the worker handles lifecycle events, and authentication is dual-mode (`development` for demos, `production` for JWT via Entra JWKS).
 - Security hardening exceeds the toolkit baseline: jose JWKS validation with audience guard, timing-safe webhook auth, Zod body validation, rate limiting, trust proxy, error sanitization, and centralized env key validation (15 hardening items, 12 implemented — see [README.md](./README.md)).
 - The deviations exist because SkyNav is a **map-first, agent-powered dashboard** — a UX paradigm the toolkit's Item Editor pattern was not designed for. The standard pattern targets item-centric CRUD workflows (create a report, edit a lakehouse, configure a pipeline). SkyNav has no editable "item" — it visualizes live telemetry on a Leaflet map and exposes a conversational AI agent for fleet queries.
 
