@@ -537,14 +537,21 @@ Write-Ok "Manifest mis à jour"
 }
 
 if ($Only -eq "backend-quick") {
-    # ── Quick deploy: dist/ only (no node_modules, no --clean) ──
-    Write-Step "Quick deploy — code changes only (dist/)..."
+    # ── Quick deploy: dist/ + AGENTS.md (no node_modules, no --clean) ──
+    Write-Step "Quick deploy — code changes only (dist/ + AGENTS.md)..."
     $backendZip = Join-Path $env:TEMP "skynav-backend-quick.zip"
     $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
-    if (Test-Path $backendZip) { Remove-Item $backendZip }
-    Push-Location "$backendSrc\dist"
+    $tempQuick  = Join-Path $env:TEMP "skynav-quick-staging"
+    if (Test-Path $backendZip)  { Remove-Item $backendZip }
+    if (Test-Path $tempQuick)   { Remove-Item $tempQuick -Recurse -Force }
+    New-Item $tempQuick -ItemType Directory -Force | Out-Null
+    robocopy "$backendSrc\dist" "$tempQuick\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    $agentsMd = Join-Path $RepoRoot "src\AGENTS.md"
+    if (Test-Path $agentsMd) { Copy-Item $agentsMd "$tempQuick\AGENTS.md" }
+    Push-Location $tempQuick
     tar -cf $backendZip --format=zip .
     Pop-Location
+    Remove-Item $tempQuick -Recurse -Force
     $zipSize = [math]::Round((Get-Item $backendZip).Length / 1KB, 0)
     Write-Ok "Quick ZIP : $backendZip ($zipSize KB)"
 
@@ -571,6 +578,12 @@ if ($Only -eq "backend-quick") {
     robocopy "$backendSrc\dist"         "$tempDeploy\dist"         /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
     robocopy "$backendSrc\node_modules" "$tempDeploy\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
     Copy-Item "$backendSrc\package.json" "$tempDeploy\package.json"
+
+    # AGENTS.md system prompt (loaded at runtime by copilotkit route)
+    $agentsMd = Join-Path $RepoRoot "src\AGENTS.md"
+    if (Test-Path $agentsMd) {
+        Copy-Item $agentsMd "$tempDeploy\AGENTS.md"
+    }
 
     $mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
     $mcpDest = Join-Path $tempDeploy "mcp-servers"

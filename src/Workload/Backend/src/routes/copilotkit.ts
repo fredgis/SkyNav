@@ -61,10 +61,21 @@ const serviceAdapter = new OpenAIAdapter({ openai, model });
 // Loaded for reference / future injection. In CopilotKit the frontend
 // typically provides instructions via <CopilotKit instructions={...}>.
 
-export const systemPrompt = readFileSync(
-  join(__dirname, "..", "..", "..", "..", "AGENTS.md"),
-  "utf-8",
-);
+export const systemPrompt = (() => {
+  // In production dist/routes/ is 2 levels below package root (wwwroot/).
+  // In dev (ts-node) src/routes/ is also 2 levels below Backend/, and
+  // AGENTS.md sits one more level up in src/.
+  const candidates = [
+    join(__dirname, "..", "..", "AGENTS.md"),        // prod: wwwroot/AGENTS.md
+    join(__dirname, "..", "..", "..", "AGENTS.md"),   // dev: Backend/../AGENTS.md
+    join(__dirname, "..", "..", "..", "..", "AGENTS.md"), // dev: src/AGENTS.md
+  ];
+  for (const p of candidates) {
+    try { return readFileSync(p, "utf-8"); } catch { /* try next */ }
+  }
+  console.warn("AGENTS.md not found – using fallback system prompt");
+  return "You are SkyNav Agent, an AI assistant for hot air balloon fleet management.";
+})();
 
 // ── CopilotRuntime ──────────────────────────────────────────────────────────
 
