@@ -314,8 +314,9 @@ az webapp config set `
 
 # Build and package Backend (must include node_modules + MCP servers)
 cd src/Workload/Backend
-npm ci --omit=dev
-npm run build
+npm ci                # install ALL deps (including devDeps like typescript)
+npm run build         # compile TypeScript → dist/
+npm ci --omit=dev     # re-install without devDeps (lighter node_modules for zip)
 
 # Create deployment staging directory (robocopy is much faster than Copy-Item for node_modules)
 $staging = "$env:TEMP\skynav-deploy"
