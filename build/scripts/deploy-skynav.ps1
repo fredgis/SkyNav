@@ -68,7 +68,9 @@
 
 .PARAMETER Only
     Mode redéploiement ciblé. Exécute uniquement le build + deploy du composant choisi.
-    Valeurs : "frontend", "backend", "nuget", "all" (défaut).
+    Valeurs : "frontend", "backend", "backend-quick", "nuget", "all" (défaut).
+    - "backend" : full deploy (dist + node_modules + MCP servers, --clean true)
+    - "backend-quick" : code-only deploy (dist/ only, no --clean — keeps node_modules on server)
     Nécessite que l'infra Azure existe déjà (déploiement initial fait).
 
 .EXAMPLE
@@ -84,8 +86,12 @@
     .\deploy-skynav.ps1 -Only frontend
 
 .EXAMPLE
-    # Redéployer uniquement le backend + MCP servers
+    # Redéployer uniquement le backend + MCP servers (full — avec node_modules)
     .\deploy-skynav.ps1 -Only backend
+
+.EXAMPLE
+    # Quick redeploy backend (code changes only — no dependency changes)
+    .\deploy-skynav.ps1 -Only backend-quick
 
 .EXAMPLE
     # Regénérer uniquement le package NuGet
@@ -125,7 +131,7 @@ param(
     [string]$RepoRoot             = (Split-Path $PSScriptRoot -Parent | Split-Path -Parent),
     [string]$NuGetVersion         = "1.0.0",
 
-    [ValidateSet("all", "frontend", "backend", "nuget")]
+    [ValidateSet("all", "frontend", "backend", "backend-quick", "nuget")]
     [string]$Only                 = "all"
 )
 
@@ -428,7 +434,7 @@ if ($dnsReady -match "^[oOyY]") {
 # PHASE 5 — BUILD (conditionnel selon -Only)
 # ═══════════════════════════════════════════════════════════════
 $buildMcp      = $FullDeploy -or ($Only -eq "backend")
-$buildBackend  = $FullDeploy -or ($Only -eq "backend")
+$buildBackend  = $FullDeploy -or ($Only -eq "backend") -or ($Only -eq "backend-quick")
 $buildFrontend = $FullDeploy -or ($Only -eq "frontend") -or ($Only -eq "nuget")
 
 if ($buildMcp -or $buildBackend -or $buildFrontend) {
@@ -478,7 +484,7 @@ if ($buildMcp -or $buildBackend -or $buildFrontend) {
 # ═══════════════════════════════════════════════════════════════
 # PHASE 6 — CONFIGURATION ET DÉPLOIEMENT BACKEND
 # ═══════════════════════════════════════════════════════════════
-if ($FullDeploy -or $Only -eq "backend") {
+if ($FullDeploy -or $Only -eq "backend" -or $Only -eq "backend-quick") {
 Write-Phase "6" "Déploiement Backend"
 
 # En mode ciblé, pas de re-génération du secret ni des env vars
@@ -530,58 +536,76 @@ Write-Ok "Manifest mis à jour"
     Write-Step "Mode ciblé — les env vars et le manifest ne sont pas modifiés"
 }
 
-# 6.5 — Package ZIP Backend (inclut node_modules, MCP servers, shared, mcp.json)
-Write-Step "Création du package Backend..."
-$backendZip  = Join-Path $env:TEMP "skynav-backend-deploy.zip"
-$tempDeploy  = Join-Path $env:TEMP "skynav-deploy-staging"
-if (Test-Path $backendZip)  { Remove-Item $backendZip }
-if (Test-Path $tempDeploy)  { Remove-Item $tempDeploy -Recurse -Force }
-New-Item $tempDeploy -ItemType Directory -Force | Out-Null
+if ($Only -eq "backend-quick") {
+    # ── Quick deploy: dist/ only (no node_modules, no --clean) ──
+    Write-Step "Quick deploy — code changes only (dist/)..."
+    $backendZip = Join-Path $env:TEMP "skynav-backend-quick.zip"
+    $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
+    if (Test-Path $backendZip) { Remove-Item $backendZip }
+    Push-Location "$backendSrc\dist"
+    tar -cf $backendZip --format=zip .
+    Pop-Location
+    $zipSize = [math]::Round((Get-Item $backendZip).Length / 1KB, 0)
+    Write-Ok "Quick ZIP : $backendZip ($zipSize KB)"
 
-# Backend dist + node_modules + package.json (robocopy for speed on node_modules)
-$backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
-robocopy "$backendSrc\dist"         "$tempDeploy\dist"         /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-robocopy "$backendSrc\node_modules" "$tempDeploy\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-Copy-Item "$backendSrc\package.json" "$tempDeploy\package.json"
+    Write-Step "Déploiement sur App Service (quick — sans --clean)..."
+    az webapp deploy `
+        --name $BackendAppName `
+        --resource-group $ResourceGroup `
+        --src-path $backendZip `
+        --type zip `
+        -o none
+    Remove-Item $backendZip -ErrorAction SilentlyContinue
+    Write-Ok "Backend déployé (quick) → https://$BackendAppName.azurewebsites.net"
+} else {
+    # ── Full deploy: dist/ + node_modules + MCP servers ──
+    # 6.5 — Package ZIP Backend
+    Write-Step "Création du package Backend (full — inclut node_modules)..."
+    $backendZip  = Join-Path $env:TEMP "skynav-backend-deploy.zip"
+    $tempDeploy  = Join-Path $env:TEMP "skynav-deploy-staging"
+    if (Test-Path $backendZip)  { Remove-Item $backendZip }
+    if (Test-Path $tempDeploy)  { Remove-Item $tempDeploy -Recurse -Force }
+    New-Item $tempDeploy -ItemType Directory -Force | Out-Null
 
-# MCP Servers (spawned via stdio by the backend)
-$mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
-$mcpDest = Join-Path $tempDeploy "mcp-servers"
-New-Item $mcpDest -ItemType Directory -Force | Out-Null
-robocopy "$mcpSrc\dist" "$mcpDest\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-Copy-Item "$mcpSrc\package.json" "$mcpDest\package.json"
+    $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
+    robocopy "$backendSrc\dist"         "$tempDeploy\dist"         /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    robocopy "$backendSrc\node_modules" "$tempDeploy\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    Copy-Item "$backendSrc\package.json" "$tempDeploy\package.json"
 
-# Shared types
-$sharedSrc = Join-Path $RepoRoot "src\shared"
-if (Test-Path $sharedSrc) {
-    robocopy $sharedSrc "$tempDeploy\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    $mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
+    $mcpDest = Join-Path $tempDeploy "mcp-servers"
+    New-Item $mcpDest -ItemType Directory -Force | Out-Null
+    robocopy "$mcpSrc\dist" "$mcpDest\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    Copy-Item "$mcpSrc\package.json" "$mcpDest\package.json"
+
+    $sharedSrc = Join-Path $RepoRoot "src\shared"
+    if (Test-Path $sharedSrc) {
+        robocopy $sharedSrc "$tempDeploy\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+    }
+    $mcpJson = Join-Path $RepoRoot "src\mcp.json"
+    if (Test-Path $mcpJson) {
+        Copy-Item $mcpJson "$tempDeploy\mcp.json"
+    }
+
+    Push-Location $tempDeploy
+    tar -cf $backendZip --format=zip .
+    Pop-Location
+    Remove-Item $tempDeploy -Recurse -Force
+    $zipSize = [math]::Round((Get-Item $backendZip).Length / 1MB, 1)
+    Write-Ok "Backend ZIP : $backendZip ($zipSize MB)"
+
+    # 6.6 — Déployer (full — --clean true)
+    Write-Step "Déploiement sur App Service (full — avec --clean)..."
+    az webapp deploy `
+        --name $BackendAppName `
+        --resource-group $ResourceGroup `
+        --src-path $backendZip `
+        --type zip `
+        --clean true `
+        -o none
+    Remove-Item $backendZip -ErrorAction SilentlyContinue
+    Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"
 }
-
-# MCP config
-$mcpJson = Join-Path $RepoRoot "src\mcp.json"
-if (Test-Path $mcpJson) {
-    Copy-Item $mcpJson "$tempDeploy\mcp.json"
-}
-
-# Create zip with tar (much faster than Compress-Archive for thousands of small files)
-Push-Location $tempDeploy
-tar -cf $backendZip --format=zip .
-Pop-Location
-Remove-Item $tempDeploy -Recurse -Force
-$zipSize = [math]::Round((Get-Item $backendZip).Length / 1MB, 1)
-Write-Ok "Backend ZIP : $backendZip ($zipSize MB)"
-
-# 6.6 — Déployer (Oryx build disabled — node_modules included in zip)
-Write-Step "Déploiement sur App Service..."
-az webapp deploy `
-    --name $BackendAppName `
-    --resource-group $ResourceGroup `
-    --src-path $backendZip `
-    --type zip `
-    --clean true `
-    -o none
-Remove-Item $backendZip -ErrorAction SilentlyContinue
-Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"
 
 } # end Phase 6
 

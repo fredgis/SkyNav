@@ -332,6 +332,29 @@ cd ../../..
 
 > ⚠️ **Important**: The backend ZIP must include `node_modules/` (Oryx build is disabled) and the MCP servers (`mcp-servers/dist/`) because the backend spawns them as stdio child processes at runtime.
 
+#### Quick Redeploy (code changes only — no dependency changes)
+
+When you only change TypeScript code (no `package.json` changes), you can skip `node_modules` and deploy just `dist/`:
+
+```powershell
+cd src/Workload/Backend
+npm run build
+
+# Zip only dist/ (a few KB)
+Push-Location dist
+tar -cf $env:TEMP\backend-patch.zip --format=zip .
+Pop-Location
+
+# Deploy WITHOUT --clean (preserves existing node_modules on App Service)
+az webapp deploy `
+  --name skynav-agent-backend `
+  --resource-group rg-skynav-agent `
+  --src-path $env:TEMP\backend-patch.zip `
+  --type zip
+```
+
+> ℹ️ Use the full deploy (with `--clean true` and `node_modules`) only when dependencies change in `package.json`.
+
 ### Step 7: Deploy Frontend to Static Web App
 
 The frontend is hosted on Azure Static Web Apps. Fabric loads it via an iframe (the URL configured in `WorkloadManifest.xml`).
