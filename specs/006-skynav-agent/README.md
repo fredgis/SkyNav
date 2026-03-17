@@ -260,6 +260,7 @@ az webapp config appsettings set `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
   --settings `
+    SCM_DO_BUILD_DURING_DEPLOYMENT=true `
     NODE_ENV=production `
     PORT=8080 `
     SKYNAV_EVENTHOUSE_CLUSTER_URL="https://your-eventhouse.westeurope.kusto.data.microsoft.com" `

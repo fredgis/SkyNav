@@ -488,11 +488,12 @@ $WEBHOOK_SECRET = -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Max
 Write-Step "Webhook HMAC secret généré (64 hex chars)"
 
 # 6.2 — Variables d'environnement
-Write-Step "Configuration des variables d'environnement (12 vars)..."
+Write-Step "Configuration des variables d'environnement (13 vars)..."
 az webapp config appsettings set `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
     --settings `
+        SCM_DO_BUILD_DURING_DEPLOYMENT=true `
         NODE_ENV=production `
         PORT=8080 `
         SKYNAV_EVENTHOUSE_CLUSTER_URL="$EventhouseClusterUrl" `
