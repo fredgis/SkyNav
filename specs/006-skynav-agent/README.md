@@ -305,13 +305,12 @@ Copy-Item -Path ..\..\mcp-servers\package.json -Destination "$mcpDest\package.js
 Copy-Item -Path ..\..\shared -Destination "$staging\shared" -Recurse -ErrorAction SilentlyContinue
 Copy-Item -Path ..\..\mcp.json -Destination "$staging\mcp.json" -ErrorAction SilentlyContinue
 
-# Create ZIP and deploy
+# Create ZIP and deploy (use config-zip to trigger Oryx build / npm install)
 Compress-Archive -Path "$staging\*" -DestinationPath backend.zip -Force
-az webapp deploy `
+az webapp deployment source config-zip `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
-  --src-path backend.zip `
-  --type zip
+  --src backend.zip
 Remove-Item backend.zip, $staging -Recurse -Force
 cd ../../..
 ```

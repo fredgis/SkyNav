@@ -568,13 +568,12 @@ Compress-Archive -Path "$tempDeploy\*" -DestinationPath $backendZip -Force
 Remove-Item $tempDeploy -Recurse -Force
 Write-Ok "Backend ZIP : $backendZip"
 
-# 6.6 — Déployer
+# 6.6 — Déployer (config-zip pour déclencher le build Oryx / npm install)
 Write-Step "Déploiement sur App Service..."
-az webapp deploy `
+az webapp deployment source config-zip `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
-    --src-path $backendZip `
-    --type zip `
+    --src $backendZip `
     -o none
 Remove-Item $backendZip -ErrorAction SilentlyContinue
 Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"
