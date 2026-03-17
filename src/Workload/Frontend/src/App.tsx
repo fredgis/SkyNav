@@ -8,6 +8,7 @@ import { OntologyViewer } from "./components/OntologyViewer";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useFleetState } from "./hooks/useFleetState";
+import { useBalloonTrajectory } from "./hooks/useBalloonTrajectory";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, type FlightPhase } from "@/lib/types";
 
 function App() {
@@ -25,6 +26,9 @@ function App() {
 
   // Telemetry polling fallback — feeds into agent state when data arrives
   const { balloons: polledBalloons, lastUpdate } = useTelemetry();
+
+  // Trajectory for selected balloon
+  const { trajectory } = useBalloonTrajectory(state.selectedBalloonId);
 
   // UI-only local state (not shared with agent)
   const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(new Set());
@@ -103,6 +107,7 @@ function App() {
                   onBalloonClick={selectBalloon}
                   mapCenter={effectiveMapCenter}
                   mapZoom={effectiveMapZoom}
+                  trajectory={trajectory}
                 />
               </div>
 

@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/types";
 import { BalloonMarker } from "./BalloonMarker";
+import { BalloonTrajectory } from "./BalloonTrajectory";
 import "leaflet/dist/leaflet.css";
 
 interface FleetMapProps {
@@ -11,6 +12,7 @@ interface FleetMapProps {
   onBalloonClick: (id: string) => void;
   mapCenter?: { lat: number; lng: number };
   mapZoom?: number;
+  trajectory?: BalloonTelemetry[];
 }
 
 /** Guard: returns true only when both lat and lng are finite numbers */
@@ -91,6 +93,7 @@ export function FleetMap({
   onBalloonClick,
   mapCenter,
   mapZoom,
+  trajectory,
 }: FleetMapProps) {
   // Use literal fallback values — never depend solely on imported constants
   const safeLat = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
@@ -116,6 +119,11 @@ export function FleetMap({
       />
       
       <MapSizeInvalidator />
+
+      {/* Trajectory trail for selected balloon */}
+      {trajectory && trajectory.length > 1 && (
+        <BalloonTrajectory trajectory={trajectory} />
+      )}
 
       <MapController
         selectedBalloonId={selectedBalloonId}
