@@ -493,7 +493,7 @@ az webapp config appsettings set `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
     --settings `
-        SCM_DO_BUILD_DURING_DEPLOYMENT=true `
+        SCM_DO_BUILD_DURING_DEPLOYMENT=false `
         NODE_ENV=production `
         PORT=8080 `
         SKYNAV_EVENTHOUSE_CLUSTER_URL="$EventhouseClusterUrl" `
@@ -538,11 +538,11 @@ if (Test-Path $backendZip)  { Remove-Item $backendZip }
 if (Test-Path $tempDeploy)  { Remove-Item $tempDeploy -Recurse -Force }
 New-Item $tempDeploy -ItemType Directory -Force | Out-Null
 
-# Backend dist + deps
+# Backend dist + node_modules + package.json (Oryx build disabled — ship everything)
 $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
 Copy-Item "$backendSrc\dist"              "$tempDeploy\dist" -Recurse
+Copy-Item "$backendSrc\node_modules"      "$tempDeploy\node_modules" -Recurse
 Copy-Item "$backendSrc\package.json"      "$tempDeploy\package.json"
-Copy-Item "$backendSrc\package-lock.json" "$tempDeploy\package-lock.json" -ErrorAction SilentlyContinue
 
 # MCP Servers (spawned via stdio by the backend)
 $mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
@@ -568,12 +568,14 @@ Compress-Archive -Path "$tempDeploy\*" -DestinationPath $backendZip -Force
 Remove-Item $tempDeploy -Recurse -Force
 Write-Ok "Backend ZIP : $backendZip"
 
-# 6.6 — Déployer (config-zip pour déclencher le build Oryx / npm install)
+# 6.6 — Déployer (Oryx build disabled — node_modules included in zip)
 Write-Step "Déploiement sur App Service..."
-az webapp deployment source config-zip `
+az webapp deploy `
     --name $BackendAppName `
     --resource-group $ResourceGroup `
-    --src $backendZip `
+    --src-path $backendZip `
+    --type zip `
+    --clean true `
     -o none
 Remove-Item $backendZip -ErrorAction SilentlyContinue
 Write-Ok "Backend déployé → https://$BackendAppName.azurewebsites.net"

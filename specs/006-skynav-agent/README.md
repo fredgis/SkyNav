@@ -260,7 +260,7 @@ az webapp config appsettings set `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
   --settings `
-    SCM_DO_BUILD_DURING_DEPLOYMENT=true `
+    SCM_DO_BUILD_DURING_DEPLOYMENT=false `
     NODE_ENV=production `
     PORT=8080 `
     SKYNAV_EVENTHOUSE_CLUSTER_URL="https://your-eventhouse.westeurope.kusto.data.microsoft.com" `
@@ -290,11 +290,12 @@ az webapp config set `
 
 # Build and package Backend (must include MCP servers — they are spawned via stdio)
 cd src/Workload/Backend
+npm ci --production
 npm run build
 
 # Create deployment staging directory
 $staging = New-Item -ItemType Directory -Path ..\..\..\_deploy_staging -Force
-Copy-Item -Path dist, package.json, package-lock.json -Destination $staging -Recurse -ErrorAction SilentlyContinue
+Copy-Item -Path dist, node_modules, package.json -Destination $staging -Recurse
 
 # Include MCP servers (backend spawns them as child processes)
 $mcpDest = New-Item -ItemType Directory -Path "$staging\mcp-servers" -Force
@@ -305,17 +306,19 @@ Copy-Item -Path ..\..\mcp-servers\package.json -Destination "$mcpDest\package.js
 Copy-Item -Path ..\..\shared -Destination "$staging\shared" -Recurse -ErrorAction SilentlyContinue
 Copy-Item -Path ..\..\mcp.json -Destination "$staging\mcp.json" -ErrorAction SilentlyContinue
 
-# Create ZIP and deploy (use config-zip to trigger Oryx build / npm install)
+# Create ZIP and deploy
 Compress-Archive -Path "$staging\*" -DestinationPath backend.zip -Force
-az webapp deployment source config-zip `
+az webapp deploy `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
-  --src backend.zip
+  --src-path backend.zip `
+  --type zip `
+  --clean true
 Remove-Item backend.zip, $staging -Recurse -Force
 cd ../../..
 ```
 
-> ⚠️ **Important**: The backend ZIP must include the MCP servers (`mcp-servers/dist/`) because the backend spawns them as stdio child processes at runtime. Without them, agent tool calls will fail.
+> ⚠️ **Important**: The backend ZIP must include `node_modules/` (Oryx build is disabled) and the MCP servers (`mcp-servers/dist/`) because the backend spawns them as stdio child processes at runtime.
 
 ### Step 7: Deploy Frontend to Static Web App
 
