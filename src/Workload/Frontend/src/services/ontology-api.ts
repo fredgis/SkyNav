@@ -1,5 +1,6 @@
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
 import { getApiBaseUrl } from "@/lib/api-config";
+import { authHeaders } from "@/lib/auth-helper";
 import { TTLCache } from "@shared/ttl-cache";
 
 interface ApiError {
@@ -9,9 +10,19 @@ interface ApiError {
 
 const cache = new TTLCache<string, unknown>({ ttlMs: 5 * 60 * 1000, maxSize: 200 });
 
+// Token is set from the component that calls these functions
+let _currentToken: string | undefined;
+
+/** Set the Fabric access token for all subsequent API calls. */
+export function setOntologyToken(token: string | undefined): void {
+  _currentToken = token;
+}
+
 async function fetchJson<T>(url: string): Promise<T | ApiError> {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: authHeaders(_currentToken),
+    });
     if (!response.ok) {
       return {
         error: "HTTP_ERROR",

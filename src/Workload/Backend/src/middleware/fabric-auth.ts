@@ -93,16 +93,26 @@ export function fabricAuthMiddleware(
   next: NextFunction
 ): void {
   if (process.env.NODE_ENV === "development") {
+    // In dev mode, forward the real Bearer token if provided.
+    // This allows upstream API calls (Fabric IQ, KQL) to work with
+    // the user's real identity when running inside the Fabric iframe.
+    const authHeader = req.headers.authorization;
+    const realToken =
+      authHeader?.startsWith("Bearer ") ? authHeader.substring(7) : undefined;
+
     console.warn(
       "[fabric-auth] ⚠️  Development mode — skipping JWT verification. " +
-        "Do NOT use this in production."
+        (realToken
+          ? "Forwarding provided Bearer token."
+          : "Using stub dev-token (upstream APIs will fail).") +
+        " Do NOT use this in production."
     );
     req.fabricContext = {
       workspaceId:
         (req.headers["x-fabric-workspace-id"] as string | undefined) ??
         "dev-workspace-id",
       userId: "dev-user-id",
-      token: "dev-token",
+      token: realToken ?? "dev-token",
     };
     next();
     return;

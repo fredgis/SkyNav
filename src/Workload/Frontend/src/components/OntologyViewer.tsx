@@ -3,7 +3,9 @@ import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
 import { OntologyGraph } from "./OntologyGraph";
 import { OntologyDetail } from "./OntologyDetail";
 import { OntologySearch } from "./OntologySearch";
-import { fetchEntities, fetchRelationships } from "@/services/ontology-api";
+import { fetchEntities, fetchRelationships, setOntologyToken } from "@/services/ontology-api";
+import { getFabricToken } from "@/lib/auth-helper";
+import { useWorkloadClient } from "@/context/WorkloadContext";
 import { Spinner } from "@fluentui/react-components";
 
 interface OntologyViewerProps {
@@ -18,12 +20,23 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const [error, setError] = useState<string | null>(null);
   const [ontologyName, setOntologyName] = useState("SkyNav");
 
+  let workloadClient: ReturnType<typeof useWorkloadClient> | null = null;
+  try {
+    workloadClient = useWorkloadClient();
+  } catch {
+    // Outside WorkloadProvider (e.g., local dev) — token will be undefined
+  }
+
   useEffect(() => {
     if (!visible) return;
 
     async function loadOntology(): Promise<void> {
       setLoading(true);
       setError(null);
+
+      // Acquire the user's Fabric token for upstream API calls
+      const token = await getFabricToken(workloadClient);
+      setOntologyToken(token);
 
       const [entitiesResult, relationshipsResult] = await Promise.all([
         fetchEntities(),
