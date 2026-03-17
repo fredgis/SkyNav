@@ -535,7 +535,7 @@ The backend supports two authentication modes, controlled by `NODE_ENV`:
 
 | Mode | `NODE_ENV` | Behavior |
 |------|-----------|----------|
-| **Development** | `development` | Auth **bypassed** — all requests accepted with a stub identity. Ideal for demos, testing, and local development. |
+| **Development** | `development` | Auth **bypassed** — JWT verification skipped. If a real Bearer token is present in the request, it is **forwarded** to upstream APIs (Fabric IQ, KQL). Otherwise a stub token is used. Ideal for demos inside the Fabric iframe. |
 | **Production** | `production` | Auth **enforced** — every request must include a `Bearer` JWT in the `Authorization` header. The token is validated against Microsoft Entra ID JWKS public keys. |
 
 **For demos and PoCs, keep `NODE_ENV=development`.** There is no functional difference other than authentication enforcement.
@@ -552,10 +552,11 @@ When `NODE_ENV=production`, the middleware (`fabric-auth.ts`) performs the follo
 The frontend obtains this token via the Fabric Workload SDK:
 
 ```typescript
-const token = await workloadClient.auth.acquireFrontendAccessToken({
-  scopes: ['https://api.fabric.microsoft.com/.default']
+const token = await workloadClient.auth.acquireAccessToken({
+  additionalScopesToConsent: [],
+  claimsForConditionalAccessPolicy: "",
 });
-// Pass as: Authorization: Bearer <token>
+// Pass as: Authorization: Bearer <token.token>
 ```
 
 > **⚠️ Note:** Enabling production auth requires the frontend to forward the Fabric JWT on every API call (including CopilotKit WebSocket). This is non-trivial and not needed for a demo.

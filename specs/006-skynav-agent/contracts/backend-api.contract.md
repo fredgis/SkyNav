@@ -168,7 +168,7 @@ GET /api/telemetry/balloon/B-001
 
 ```typescript
 {
-  readings: BalloonTelemetry[];
+  records: BalloonTelemetry[];
 }
 ```
 
@@ -176,22 +176,22 @@ GET /api/telemetry/balloon/B-001
 
 ```json
 {
-  "readings": [
+  "records": [
     {
       "balloon_id": "B-001",
       "timestamp": "2024-06-15T08:42:17Z",
       "latitude": 47.4123,
       "longitude": 0.9876,
       "altitude_m": 487.5,
-      "vertical_speed_ms": 0.8,
-      "temperature_c": 65.2,
-      "envelope_pressure_pa": 101325,
-      "fuel_level_pct": 73.5,
-      "battery_voltage_v": 12.8,
-      "gps_satellites": 12,
-      "gps_hdop": 0.9,
+      "heading_deg": 225,
+      "speed_kmh": 12.3,
       "wind_speed_kmh": 12.3,
-      "wind_direction_deg": 225
+      "wind_direction_deg": 225,
+      "temperature_c": 15.2,
+      "propane_level_pct": 73.5,
+      "passenger_count": 4,
+      "flight_phase": "cruising",
+      "pilot_name": "Marie Dubois"
     },
     {
       "balloon_id": "B-001",
@@ -199,15 +199,15 @@ GET /api/telemetry/balloon/B-001
       "latitude": 47.4121,
       "longitude": 0.9874,
       "altitude_m": 485.0,
-      "vertical_speed_ms": 0.9,
-      "temperature_c": 65.0,
-      "envelope_pressure_pa": 101330,
-      "fuel_level_pct": 73.6,
-      "battery_voltage_v": 12.8,
-      "gps_satellites": 12,
-      "gps_hdop": 0.9,
+      "heading_deg": 224,
+      "speed_kmh": 12.1,
       "wind_speed_kmh": 12.1,
-      "wind_direction_deg": 224
+      "wind_direction_deg": 224,
+      "temperature_c": 15.0,
+      "propane_level_pct": 73.6,
+      "passenger_count": 4,
+      "flight_phase": "cruising",
+      "pilot_name": "Marie Dubois"
     }
   ]
 }
@@ -217,10 +217,11 @@ GET /api/telemetry/balloon/B-001
 
 ```json
 {
-  "error": "KQL client not yet implemented"
+  "error": "Failed to fetch balloon telemetry",
+  "message": "Kusto query failed: HTTP 403 — ..."
 }
 ```
-**Status**: 501 Not Implemented (placeholder route)
+**Status**: 200 OK (success) or 500 Internal Server Error (KQL failure)
 
 ---
 
