@@ -1,0 +1,4 @@
+flight_id,balloon_id,pilot_id,departure_time,landing_time,departure_site_id,landing_site_id,flight_hours,status
+FL-20250718-001,B-001,P-001,2026-03-17T05:59:07Z,,S-001,,2.0,active
+FL-20250718-002,B-002,P-002,2026-03-17T06:29:07Z,,S-002,,1.5,active
+FL-20250718-003,B-003,P-003,2026-03-17T06:59:07Z,,S-003,,1.0,active

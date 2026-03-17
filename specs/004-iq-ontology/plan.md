@@ -5,19 +5,26 @@
 
 ## Summary
 
-Build the IQ (Intelligence Query) ontology reference data layer for the SkyNav platform in Microsoft Fabric Eventhouse. This includes 6 KQL reference tables created with idempotent `.create-merge` statements, realistic French seed data representing Loire Valley balloon operations, 6 Fabric IQ ontology YAML entity definitions enabling natural language queries, 5 enrichment KQL queries bridging streaming telemetry to reference data, and PowerShell provisioning scripts using the Fabric REST API for automated deployment and validation.
+Build the IQ (Intelligence Query) ontology reference data layer for the SkyNav platform using the Microsoft Fabric **Digital Twin Builder** (preview). The architecture uses a **dual-store pattern**:
+
+- **Static/reference data** (Balloon, Pilot, Flight, Site, RestrictedZone) → **Lakehouse** `skynav_reference_data` with Delta tables loaded from CSV seed data. Bound to the ontology via `NonTimeSeries` DataBindings with `sourceType: LakehouseTable`.
+- **Time-series telemetry** (Balloon telemetry, WeatherObservation) → **Eventhouse** KQL tables (`balloon_telemetry`, `weather_observations`). Bound via `TimeSeries` DataBindings with `sourceType: KustoTable` and `timestampColumnName`.
+
+The ontology (`skynav_ontology`) is deployed via the Fabric REST API `updateDefinition` endpoint with 21 parts: 6 entity definitions, 7 DataBindings (Balloon has 2: one static, one telemetry), and 6 relationships. A PowerShell provisioning script handles idempotent deployment.
 
 ## Technical Context
 
-**Language/Version**: KQL (Kusto Query Language), PowerShell 7+, YAML  
-**Primary Dependencies**: Microsoft Fabric Eventhouse (KQL Database), Fabric REST API, Fabric IQ Ontology  
-**Storage**: Microsoft Fabric Eventhouse (6 reference tables + existing `balloon_telemetry`, `weather_observations`, `flight_alerts`)  
+**Language/Version**: KQL (Kusto Query Language), PowerShell 7+, CSV  
+**Primary Dependencies**: Microsoft Fabric Digital Twin Builder (preview), Fabric REST API, Fabric Lakehouse, Fabric Eventhouse  
+**Static Data Store**: Lakehouse `skynav_reference_data` (`c65fc27b-939e-44b9-9e61-f24576c95d15`) — 5 Delta tables (iq_balloons, iq_pilots, iq_flights, iq_sites, iq_restricted_zones)  
+**Telemetry Store**: Eventhouse `skynav-eventhouse` — KQL tables (`balloon_telemetry`, `weather_observations`, `flight_alerts`)  
+**Ontology Item**: `skynav_ontology` (`f1a3a830-ab56-4814-b70f-5c4b0ae29e6a`) — auto-creates a Graph and output Lakehouse  
 **Testing**: KQL validation queries (referential integrity checks), PowerShell Pester tests for provisioning scripts  
 **Target Platform**: Microsoft Fabric Real-Time Intelligence  
-**Project Type**: Data platform infrastructure (schema definitions, seed data, provisioning automation)  
+**Project Type**: Data platform infrastructure (ontology definition, seed data, provisioning automation)  
 **Performance Goals**: Provisioning completes end-to-end in < 2 minutes (SC-008)  
-**Constraints**: Idempotent operations only (`.create-merge`); no hardcoded secrets (SKYNAV_* env vars); seed data coordinates within Loire Valley bounds  
-**Scale/Scope**: 6 tables, ~30 seed data rows total, 6 ontology entities, 5 enrichment queries, 1 provisioning orchestrator
+**Constraints**: Idempotent operations only; no hardcoded secrets; seed data coordinates within Loire Valley bounds  
+**Scale/Scope**: 5 Lakehouse tables + 2 Eventhouse tables, ~15 seed data rows total, 6 ontology entities, 7 DataBindings, 6 relationships
 
 ## Constitution Check
 
@@ -52,51 +59,56 @@ specs/004-iq-ontology/
 └── tasks.md             # Phase 2 output (created by /speckit.tasks)
 ```
 
-### Source Code (repository root)
+### Infrastructure (actual deployed files)
 
 ```text
-src/
-├── eventhouse/
-│   ├── tables/                      # KQL table definitions
-│   │   ├── iq_balloons.kql
-│   │   ├── iq_pilots.kql
-│   │   ├── iq_pilot_balloon_certification.kql
-│   │   ├── iq_sites.kql
-│   │   ├── iq_restricted_zones.kql
-│   │   └── iq_flights.kql
-│   ├── seed/                        # Seed data ingestion scripts
-│   │   ├── seed_sites.kql
-│   │   ├── seed_balloons.kql
-│   │   ├── seed_pilots.kql
-│   │   ├── seed_certifications.kql
-│   │   ├── seed_restricted_zones.kql
-│   │   └── seed_flights.kql
-│   ├── enrichment/                  # Enrichment queries (spec 003 integration)
-│   │   ├── enrich-balloon.kql
-│   │   ├── enrich-pilot.kql
-│   │   ├── enrich-zones.kql
-│   │   ├── enrich-sites.kql
-│   │   └── enrich-flight.kql
-│   └── validation/                  # Referential integrity checks
-│       ├── validate_referential_integrity.kql
-│       └── validate_seed_data.kql
-├── ontology/
-│   └── entities/                    # Fabric IQ ontology YAML
-│       ├── balloon.yaml
-│       ├── pilot.yaml
-│       ├── pilot_balloon_certification.yaml
-│       ├── site.yaml
-│       ├── restricted_zone.yaml
-│       └── flight.yaml
-└── provisioning/
-    ├── Provision-IQOntology.ps1     # Orchestrator script
-    ├── New-EventhouseTables.ps1     # Table creation module
-    ├── Import-SeedData.ps1          # Seed data loader
-    ├── Test-ReferentialIntegrity.ps1 # Validation runner
-    └── Provision-IQOntology.Tests.ps1 # Pester tests (co-located)
+infrastructure/iq-ontology/
+├── deploy-ontology.ps1              # Ontology deployment via Fabric REST API
+│                                    # Creates 6 entities, 7 DataBindings, 6 relationships
+└── seed-data/                       # CSV seed data → Lakehouse Delta tables
+    ├── iq_balloons.csv              # 3 balloons (Cameron, Ultramagic, Kubicek)
+    ├── iq_pilots.csv                # 3 pilots (Blanchard, Duval, Lefèvre)
+    ├── iq_flights.csv               # 3 active flights
+    ├── iq_sites.csv                 # 3 sites (Amboise, Chenonceau, Chaumont)
+    └── iq_restricted_zones.csv      # 2 zones (Tours CTR, Military Alpha)
 ```
 
-**Structure Decision**: Infrastructure-oriented layout separating concerns by artifact type (KQL schemas, seed data, enrichment queries, ontology YAML, provisioning scripts). Tables, seeds, and validation are under `src/eventhouse/` to co-locate with the existing Eventhouse domain. Ontology YAML under `src/ontology/` for Fabric IQ integration. PowerShell provisioning scripts under `src/provisioning/` with co-located Pester tests (Constitution Principle IV).
+### Data Flow Architecture
+
+```text
+┌─────────────────────────┐     ┌─────────────────────────────────┐
+│  Lakehouse              │     │  Eventhouse                     │
+│  skynav_reference_data  │     │  skynav-eventhouse               │
+│                         │     │                                 │
+│  iq_balloons (Delta)    │     │  balloon_telemetry (KQL)        │
+│  iq_pilots (Delta)      │     │  weather_observations (KQL)     │
+│  iq_flights (Delta)     │     │  flight_alerts (KQL)            │
+│  iq_sites (Delta)       │     │                                 │
+│  iq_restricted_zones    │     │                                 │
+└────────┬────────────────┘     └────────┬────────────────────────┘
+         │ NonTimeSeries                 │ TimeSeries
+         │ (LakehouseTable)              │ (KustoTable)
+         └──────────┬────────────────────┘
+                    ▼
+         ┌──────────────────┐
+         │  skynav_ontology  │
+         │  (Digital Twin    │
+         │   Builder)        │
+         │                   │
+         │  6 entities       │
+         │  7 DataBindings   │
+         │  6 relationships  │
+         └──────────────────┘
+                    │
+          auto-creates:
+         ┌──────────┴──────────┐
+         │  Graph + Lakehouse  │
+         │  (materialized      │
+         │   output layer)     │
+         └─────────────────────┘
+```
+
+**Architecture Decision**: Digital Twin Builder requires static/reference data in a Fabric Lakehouse (not KQL). The ontology's auto-created Lakehouse is schemas-enabled output storage and cannot be used as input. A separate `skynav_reference_data` Lakehouse holds the source Delta tables. Telemetry data stays in Eventhouse for real-time KQL queries.
 
 ## Complexity Tracking
 

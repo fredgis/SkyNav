@@ -1,0 +1,4 @@
+balloon_id,registration,balloon_name,envelope_type,envelope_volume_m3,max_payload_kg,max_passengers
+B-001,F-HBRS,Le Roi Soleil,Cameron A-210,5950,340,6
+B-002,F-HBEL,Belle Etoile,Ultramagic N-355,10050,560,8
+B-003,F-HLMJ,Loire Majestueuse,Kubicek BB30Z,8500,450,4

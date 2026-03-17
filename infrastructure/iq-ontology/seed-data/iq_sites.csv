@@ -1,0 +1,4 @@
+site_id,name,latitude,longitude,elevation_m,facilities,site_type
+S-001,Amboise,47.4133,0.9822,60,"Parking, fuel depot, crew shelter",both
+S-002,Chenonceau,47.3249,1.0703,55,"Parking, first aid kit",both
+S-003,Chaumont-sur-Loire,47.4791,1.1818,70,"Parking, trailer access, wind sock",landing

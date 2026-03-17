@@ -1,0 +1,4 @@
+pilot_id,balloon_id,certification_level,certified_date,expires_date
+P-001,B-001,Night-Flight Certified,2023-03-15T00:00:00Z,2026-03-15T00:00:00Z
+P-002,B-002,Altitude Certified,2023-06-01T00:00:00Z,2026-06-01T00:00:00Z
+P-003,B-003,Standard,2022-11-20T00:00:00Z,2025-11-20T00:00:00Z

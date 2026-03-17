@@ -1,0 +1,3 @@
+zone_id,name,zone_type,centroid_lat,centroid_lon,altitude_floor_m,altitude_ceiling_m,controlling_authority,is_active
+RZ-001,Tours Airport CTR,airport,47.44,0.73,0,1500,Tours TWR / SNA Centre-Est,true
+RZ-002,Military Training Area Alpha,military,47.385,1.15,300,3000,CDAOA / Armée de l'Air,true
