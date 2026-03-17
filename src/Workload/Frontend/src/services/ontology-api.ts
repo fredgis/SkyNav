@@ -1,5 +1,5 @@
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
-import { TTLCache } from "../../../../shared/ttl-cache.js";
+import { TTLCache } from "@shared/ttl-cache";
 
 interface ApiError {
   error: string;

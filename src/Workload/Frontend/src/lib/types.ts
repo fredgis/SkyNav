@@ -6,7 +6,7 @@ export {
   DEFAULT_MAP_ZOOM,
   FLIGHT_PHASE_COLORS,
   INITIAL_AGENT_STATE,
-} from "../../../../shared/types";
+} from "@shared/types";
 
 export type {
   FlightPhase,
@@ -21,4 +21,4 @@ export type {
   LandingSiteRecommendation,
   FlightPlan,
   SkyNavConfig,
-} from "../../../../shared/types";
+} from "@shared/types";
