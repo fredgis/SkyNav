@@ -105,6 +105,11 @@ def tick_balloon(
     propane = max(0.0, min(100.0, propane))
     altitude = max(0.0, altitude)
 
+    # Battery drain: 0.1–0.3% per tick for equipped balloons
+    battery = state.battery_pct
+    if battery is not None:
+        battery = max(0.0, battery - random.uniform(0.1, 0.3))
+
     # Compute horizontal movement from wind
     wind_rad = math.radians(wind_dir)
     # Wind drift applied to GPS (scale: wind_speed_kmh / 3600 * dt = km, convert to degrees)
@@ -136,6 +141,7 @@ def tick_balloon(
         vertical_speed_mps=round(vertical_speed, 2),
         elapsed_s=round(elapsed, 1),
         waypoint_index=waypoint_index,
+        battery_pct=round(battery, 1) if battery is not None else None,
     )
 
 
@@ -165,6 +171,7 @@ def generate_telemetry(
         passenger_count=min(config.max_passengers, random.randint(2, config.max_passengers)),
         flight_phase=state.phase.value,
         pilot_name=config.pilot_name,
+        battery_pct=state.battery_pct,
     )
 
 
@@ -185,4 +192,5 @@ def init_flight_state(config: BalloonConfig) -> FlightState:
         vertical_speed_mps=0.0,
         elapsed_s=0.0,
         waypoint_index=0,
+        battery_pct=100.0 if random.random() > 0.1 else None,
     )

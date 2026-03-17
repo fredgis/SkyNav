@@ -1,0 +1,59 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "Container",
+      "style": "warning",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "⚠️ STRONG WIND ALERT",
+          "weight": "Bolder",
+          "size": "Large",
+          "color": "Warning"
+        },
+        {
+          "type": "TextBlock",
+          "text": "Balloon **${balloon_id}** is experiencing sustained high winds.",
+          "wrap": true
+        }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Pilot", "value": "${pilot_name}" },
+        { "title": "Certification", "value": "${certification_level}" },
+        { "title": "Contact", "value": "${contact_phone}" }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Wind Speed", "value": "${wind_speed_kmh} km/h" },
+        { "title": "Wind Direction", "value": "${wind_direction_deg}°" },
+        { "title": "Duration", "value": "${sustained_duration_s} seconds" },
+        { "title": "Min/Max", "value": "${min_wind}–${max_wind} km/h" }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Latitude", "value": "${latitude}" },
+        { "title": "Longitude", "value": "${longitude}" },
+        { "title": "Altitude", "value": "${altitude_m} m" },
+        { "title": "Heading", "value": "${heading_deg}°" },
+        { "title": "Enrichment", "value": "${enrichment_status}" }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "View in Dashboard",
+      "url": "https://app.fabric.microsoft.com/skynav/balloon/${balloon_id}"
+    }
+  ]
+}

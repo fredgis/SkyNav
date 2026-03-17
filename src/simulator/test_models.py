@@ -130,6 +130,43 @@ class TestTelemetryPayloadValidation:
         with pytest.raises(ValidationError, match="Loire Valley"):
             _valid_payload(longitude=2.0)
 
+    # --- battery_pct field (spec 003) ---
+
+    def test_battery_pct_none_is_valid(self) -> None:
+        """Backward compat: None means sensor not equipped."""
+        p = _valid_payload(battery_pct=None)
+        assert p.battery_pct is None
+
+    def test_battery_pct_valid_value(self) -> None:
+        p = _valid_payload(battery_pct=85.0)
+        assert p.battery_pct == 85.0
+
+    def test_battery_pct_zero_is_valid(self) -> None:
+        p = _valid_payload(battery_pct=0.0)
+        assert p.battery_pct == 0.0
+
+    def test_battery_pct_hundred_is_valid(self) -> None:
+        p = _valid_payload(battery_pct=100.0)
+        assert p.battery_pct == 100.0
+
+    def test_rejects_battery_pct_below_zero(self) -> None:
+        with pytest.raises(ValidationError):
+            _valid_payload(battery_pct=-1)
+
+    def test_rejects_battery_pct_above_100(self) -> None:
+        with pytest.raises(ValidationError):
+            _valid_payload(battery_pct=101)
+
+    def test_serialization_includes_battery_pct_when_set(self) -> None:
+        p = _valid_payload(battery_pct=72.5)
+        data = p.model_dump()
+        assert data["battery_pct"] == 72.5
+
+    def test_serialization_includes_battery_pct_null_when_none(self) -> None:
+        p = _valid_payload(battery_pct=None)
+        data = p.model_dump()
+        assert data["battery_pct"] is None
+
     # --- Invalid flight_phase ---
 
     def test_rejects_invalid_flight_phase(self) -> None:

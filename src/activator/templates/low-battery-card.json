@@ -1,0 +1,60 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "Container",
+      "style": "default",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "🔋 LOW BATTERY — Maintenance Required",
+          "weight": "Bolder",
+          "size": "Large"
+        },
+        {
+          "type": "TextBlock",
+          "text": "Balloon **${balloon_id}** has low battery. Schedule maintenance.",
+          "wrap": true
+        }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Battery Level", "value": "${battery_pct}%" },
+        { "title": "Balloon", "value": "${balloon_id}" },
+        { "title": "Pilot", "value": "${pilot_name}" },
+        { "title": "Phase", "value": "${flight_phase}" }
+      ]
+    },
+    {
+      "type": "Container",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Maintenance Info",
+          "weight": "Bolder",
+          "separator": true
+        },
+        {
+          "type": "FactSet",
+          "facts": [
+            { "title": "Ticket Ref", "value": "${maintenance_ticket_ref}" },
+            { "title": "Flight Hours", "value": "${flight_hours}" },
+            { "title": "Enrichment", "value": "${enrichment_status}" },
+            { "title": "Recommended", "value": "Replace or recharge battery before next flight" }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "View in Dashboard",
+      "url": "https://app.fabric.microsoft.com/skynav/balloon/${balloon_id}"
+    }
+  ]
+}

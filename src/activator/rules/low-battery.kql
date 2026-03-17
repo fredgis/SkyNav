@@ -1,0 +1,34 @@
+// ============================================================================
+// Activator Rule: Low Battery Maintenance Notification
+// ============================================================================
+// Severity:   info
+// Condition:  battery_pct < 15 (nullable-safe: skips null values)
+// IQ Entity:  Flight (flight_hours, maintenance_ticket_ref)
+// Destination: Email + Teams
+// Suppression: 10 minutes per balloon_id + alert_type
+// ============================================================================
+
+let suppression_window = 10m;
+let battery_threshold = 15.0;
+balloon_telemetry
+| where timestamp > ago(1m)
+| where isnotnull(battery_pct)    // FR-031: skip records without battery sensor
+| where battery_pct < battery_threshold
+| summarize arg_max(timestamp, *) by balloon_id
+// Suppression
+| join kind=leftanti (
+    flight_alerts
+    | where alert_type == "low_battery" and timestamp > ago(suppression_window)
+) on balloon_id
+| project
+    balloon_id,
+    alert_type = "low_battery",
+    severity = "info",
+    battery_pct,
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    trigger_timestamp = timestamp

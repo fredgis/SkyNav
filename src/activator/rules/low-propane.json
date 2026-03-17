@@ -1,0 +1,18 @@
+{
+  "rule_id": "rule-low-propane",
+  "rule_name": "Low Propane Warning",
+  "severity": "warning",
+  "condition_type": "threshold",
+  "condition_expression": "propane_level_pct < 20",
+  "sustained_duration_s": null,
+  "iq_entity": "Site",
+  "iq_enrichment_query": "enrich-sites.kql",
+  "action_destination": "powerbi_streaming",
+  "powerbi_columns": ["balloon_id", "timestamp", "propane_level_pct", "latitude", "longitude", "nearest_site_1_name", "nearest_site_1_distance_km", "nearest_site_2_name", "nearest_site_2_distance_km", "nearest_site_3_name", "nearest_site_3_distance_km", "enrichment_status"],
+  "suppression_window_min": 10,
+  "enabled": true,
+  "kql_condition_file": "low-propane.kql",
+  "source_table": "balloon_telemetry",
+  "object_id_field": "balloon_id",
+  "requirements": ["FR-011", "FR-012", "FR-013", "SC-004"]
+}
