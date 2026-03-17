@@ -62,6 +62,7 @@
     "slideMedia": [],
     "supportLink": {
       "documentation": { "url": "https://github.com/fredgis/SkyNav" },
+      "certification": { "url": "https://github.com/fredgis/SkyNav" },
       "help": { "url": "https://github.com/fredgis/SkyNav/issues" },
       "privacy": { "url": "https://github.com/fredgis/SkyNav" },
       "terms": { "url": "https://github.com/fredgis/SkyNav" },
