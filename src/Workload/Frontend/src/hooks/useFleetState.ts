@@ -16,7 +16,7 @@ export function useFleetState() {
 
   // Derived values
   const selectedBalloon = state.selectedBalloonId
-    ? state.fleetData.find((b) => b.balloon_id === state.selectedBalloonId)
+    ? (state.fleetData ?? []).find((b) => b.balloon_id === state.selectedBalloonId)
     : null;
 
   const effectiveMapCenter = state.mapCenter || DEFAULT_MAP_CENTER;
