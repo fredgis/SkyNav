@@ -9,7 +9,7 @@ const MOCK_ONTOLOGY_API_URL = "https://api.fabric.microsoft.com/ontology";
 const MOCK_ONTOLOGY_NAME = "skynav";
 
 const mockServer = setupServer(
-  http.get(`${MOCK_ONTOLOGY_API_URL}/${MOCK_ONTOLOGY_NAME}/entities`, () => {
+  http.get(`${MOCK_ONTOLOGY_API_URL}/ontologies/${MOCK_ONTOLOGY_NAME}/entities`, () => {
     return HttpResponse.json({
       entities: [
         { id: "B-001", type: "Balloon", name: "Spirit of Adventure" },
@@ -19,7 +19,7 @@ const mockServer = setupServer(
   }),
 
   http.get(
-    `${MOCK_ONTOLOGY_API_URL}/${MOCK_ONTOLOGY_NAME}/entities/Balloon/B-001`,
+    `${MOCK_ONTOLOGY_API_URL}/ontologies/${MOCK_ONTOLOGY_NAME}/entities/Balloon/B-001`,
     () => {
       return HttpResponse.json({
         id: "B-001",
@@ -31,7 +31,7 @@ const mockServer = setupServer(
     }
   ),
 
-  http.get(`${MOCK_ONTOLOGY_API_URL}/${MOCK_ONTOLOGY_NAME}/relationships`, () => {
+  http.get(`${MOCK_ONTOLOGY_API_URL}/ontologies/${MOCK_ONTOLOGY_NAME}/relationships`, () => {
     return HttpResponse.json({
       relationships: [
         {
@@ -43,7 +43,7 @@ const mockServer = setupServer(
     });
   }),
 
-  http.get(`${MOCK_ONTOLOGY_API_URL}/${MOCK_ONTOLOGY_NAME}/search`, () => {
+  http.get(`${MOCK_ONTOLOGY_API_URL}/ontologies/${MOCK_ONTOLOGY_NAME}/search`, () => {
     return HttpResponse.json({
       results: [
         { id: "B-001", type: "Balloon", name: "Spirit of Adventure", score: 0.95 },
@@ -72,6 +72,11 @@ afterEach(() => {
 
 const app = express();
 app.use(express.json());
+// Mock Fabric context for tests (auth middleware is not mounted)
+app.use((_req, _res, next) => {
+  _req.fabricContext = { token: "mock-fabric-token", workspaceId: "test-ws", userId: "test-user" };
+  next();
+});
 app.use("/api/ontology", ontologyRouter);
 
 describe("Ontology Routes", () => {

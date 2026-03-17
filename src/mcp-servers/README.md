@@ -58,7 +58,7 @@ src/mcp-servers/
 ## skynav-ontology (5 tools)
 
 **Environment Variables:**
-- `SKYNAV_ONTOLOGY_API_URL` — Fabric IQ REST API base URL
+- `SKYNAV_ONTOLOGY_API_URL` — Fabric Knowledge Graph item URL (e.g. `.../workspaces/{wsId}/items/{itemId}`)
 - `SKYNAV_ONTOLOGY_NAME` — Ontology name
 
 **Entities:** Balloon, Pilot, Flight, Site, RestrictedZone, WeatherWindow

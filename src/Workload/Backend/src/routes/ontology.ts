@@ -4,8 +4,12 @@ const router = express.Router();
 
 // Auth middleware applied in index.ts — do NOT duplicate here
 
-const ONTOLOGY_API_URL = process.env.SKYNAV_ONTOLOGY_API_URL ?? "";
-const ONTOLOGY_NAME = process.env.SKYNAV_ONTOLOGY_NAME ?? "skynav";
+function getOntologyConfig() {
+  return {
+    apiUrl: process.env.SKYNAV_ONTOLOGY_API_URL ?? "",
+    name: process.env.SKYNAV_ONTOLOGY_NAME ?? "skynav",
+  };
+}
 
 // --- Input validation helpers ---
 
@@ -53,9 +57,10 @@ router.get("/entities", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const { apiUrl, name } = getOntologyConfig();
     const url = entityType
-      ? `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities?type=${entityType}`
-      : `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities`;
+      ? `${apiUrl}/ontologies/${name}/entities?type=${entityType}`
+      : `${apiUrl}/ontologies/${name}/entities`;
 
     const response = await fetch(url, {
       headers: {
@@ -112,7 +117,8 @@ router.get(
         return;
       }
 
-      const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/entities/${entityType}/${entityId}`;
+      const { apiUrl, name } = getOntologyConfig();
+      const url = `${apiUrl}/ontologies/${name}/entities/${entityType}/${entityId}`;
 
       const response = await fetch(url, {
         headers: {
@@ -149,7 +155,8 @@ router.get("/relationships", async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/relationships`;
+    const { apiUrl, name } = getOntologyConfig();
+    const url = `${apiUrl}/ontologies/${name}/relationships`;
 
     const response = await fetch(url, {
       headers: {
@@ -194,7 +201,8 @@ router.get("/search", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const url = `${ONTOLOGY_API_URL}/${ONTOLOGY_NAME}/search?q=${encodeURIComponent(query)}`;
+    const { apiUrl, name } = getOntologyConfig();
+    const url = `${apiUrl}/ontologies/${name}/search?q=${encodeURIComponent(query)}`;
 
     const response = await fetch(url, {
       headers: {

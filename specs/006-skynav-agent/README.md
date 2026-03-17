@@ -241,7 +241,7 @@ Edit `src/Workload/Manifest/WorkloadManifest.xml`:
 | `PORT` | ✅ | `8080` (App Service default) |
 | `SKYNAV_EVENTHOUSE_CLUSTER_URL` | ✅ | KQL Eventhouse cluster endpoint (e.g. `https://skynav-eh.westeurope.kusto.data.microsoft.com`) |
 | `SKYNAV_EVENTHOUSE_DATABASE` | ✅ | KQL database name |
-| `SKYNAV_ONTOLOGY_API_URL` | ✅ | Fabric IQ REST API endpoint |
+| `SKYNAV_ONTOLOGY_API_URL` | ✅ | Fabric Knowledge Graph item URL (e.g. `https://api.fabric.microsoft.com/v1/workspaces/{wsId}/items/{itemId}`) |
 | `SKYNAV_ONTOLOGY_NAME` | ✅ | Ontology name |
 | `SKYNAV_AAD_CLIENT_ID` | ✅ | Entra ID app client ID (JWKS audience validation) |
 | `SKYNAV_AAD_TENANT_ID` | ✅ | Entra ID tenant ID (JWKS endpoint + issuer) |
@@ -264,7 +264,7 @@ az webapp config appsettings set `
     PORT=8080 `
     SKYNAV_EVENTHOUSE_CLUSTER_URL="https://your-eventhouse.westeurope.kusto.data.microsoft.com" `
     SKYNAV_EVENTHOUSE_DATABASE="your-kql-database-name" `
-    SKYNAV_ONTOLOGY_API_URL="https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/iq" `
+    SKYNAV_ONTOLOGY_API_URL="https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/items/{itemId}" `
     SKYNAV_ONTOLOGY_NAME="your-ontology-name" `
     SKYNAV_AAD_CLIENT_ID="your-app-client-id" `
     SKYNAV_AAD_TENANT_ID="your-tenant-id" `
