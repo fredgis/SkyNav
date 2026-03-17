@@ -201,7 +201,20 @@ export interface SkyNavAgentConfig {
   systemPrompt: string;
 }
 
-const _processedMessages = new Set<string>();
+/** Short-lived dedup cache — entries expire after 30 seconds. */
+const _recentMessages = new Map<string, number>();
+const DEDUP_TTL_MS = 30_000;
+
+function isDuplicate(msg: string): boolean {
+  const now = Date.now();
+  // Prune expired entries
+  for (const [k, ts] of _recentMessages) {
+    if (now - ts > DEDUP_TTL_MS) _recentMessages.delete(k);
+  }
+  if (_recentMessages.has(msg)) return true;
+  _recentMessages.set(msg, now);
+  return false;
+}
 
 export class SkyNavAgent extends AbstractAgent {
   private openai: AzureOpenAI;
@@ -235,10 +248,10 @@ export class SkyNavAgent extends AbstractAgent {
       const threadId = input.threadId ?? crypto.randomUUID();
       const ts = Date.now();
 
-      // Skip suggestion/duplicate requests
+      // Skip suggestion/duplicate requests (dedup expires after 30s)
       const shouldSkip =
         userMsg.startsWith("Suggest what the user could say next") ||
-        _processedMessages.has(userMsg);
+        isDuplicate(userMsg);
 
       if (shouldSkip) {
         console.log(`[SkyNavAgent] Skipping: "${userMsg.slice(0, 50)}…"`);
@@ -247,8 +260,6 @@ export class SkyNavAgent extends AbstractAgent {
         subscriber.complete();
         return;
       }
-
-      _processedMessages.add(userMsg);
 
       this.streamChat(input, subscriber).catch((err) => {
         console.error("[SkyNavAgent] Fatal error:", err);

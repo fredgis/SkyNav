@@ -25,14 +25,14 @@ export function useBalloonTrajectory(balloonId: string | null) {
 
     async function fetchTrajectory() {
       setIsLoading(true);
+      const url = `${getApiBaseUrl()}/api/telemetry/balloon/${encodeURIComponent(balloonId!)}`;
+      console.log("[useBalloonTrajectory] fetching:", url);
       try {
-        const res = await fetch(
-          `${getApiBaseUrl()}/api/telemetry/balloon/${encodeURIComponent(balloonId!)}`,
-          { signal: abortRef.current!.signal },
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const res = await fetch(url, { signal: abortRef.current!.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
         const data = await res.json();
         const records: BalloonTelemetry[] = data.records ?? [];
+        console.log(`[useBalloonTrajectory] got ${records.length} records for ${balloonId}`);
         // API returns newest first → reverse for chronological order
         if (!cancelled) setTrajectory(records.reverse());
       } catch (err) {
