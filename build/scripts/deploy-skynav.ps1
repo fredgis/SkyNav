@@ -530,32 +530,31 @@ Write-Ok "Manifest mis à jour"
     Write-Step "Mode ciblé — les env vars et le manifest ne sont pas modifiés"
 }
 
-# 6.5 — Package ZIP Backend (inclut MCP servers, shared, mcp.json)
+# 6.5 — Package ZIP Backend (inclut node_modules, MCP servers, shared, mcp.json)
 Write-Step "Création du package Backend..."
-$backendZip  = Join-Path $RepoRoot "backend-deploy.zip"
-$tempDeploy  = Join-Path $RepoRoot "_deploy_staging"
+$backendZip  = Join-Path $env:TEMP "skynav-backend-deploy.zip"
+$tempDeploy  = Join-Path $env:TEMP "skynav-deploy-staging"
 if (Test-Path $backendZip)  { Remove-Item $backendZip }
 if (Test-Path $tempDeploy)  { Remove-Item $tempDeploy -Recurse -Force }
 New-Item $tempDeploy -ItemType Directory -Force | Out-Null
 
-# Backend dist + node_modules + package.json (Oryx build disabled — ship everything)
+# Backend dist + node_modules + package.json (robocopy for speed on node_modules)
 $backendSrc = Join-Path $RepoRoot "src\Workload\Backend"
-Copy-Item "$backendSrc\dist"              "$tempDeploy\dist" -Recurse
-Copy-Item "$backendSrc\node_modules"      "$tempDeploy\node_modules" -Recurse
-Copy-Item "$backendSrc\package.json"      "$tempDeploy\package.json"
+robocopy "$backendSrc\dist"         "$tempDeploy\dist"         /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+robocopy "$backendSrc\node_modules" "$tempDeploy\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item "$backendSrc\package.json" "$tempDeploy\package.json"
 
 # MCP Servers (spawned via stdio by the backend)
 $mcpSrc  = Join-Path $RepoRoot "src\mcp-servers"
 $mcpDest = Join-Path $tempDeploy "mcp-servers"
 New-Item $mcpDest -ItemType Directory -Force | Out-Null
-Copy-Item "$mcpSrc\dist"              "$mcpDest\dist" -Recurse
-Copy-Item "$mcpSrc\package.json"      "$mcpDest\package.json"
-Copy-Item "$mcpSrc\package-lock.json" "$mcpDest\package-lock.json" -ErrorAction SilentlyContinue
+robocopy "$mcpSrc\dist" "$mcpDest\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item "$mcpSrc\package.json" "$mcpDest\package.json"
 
 # Shared types
 $sharedSrc = Join-Path $RepoRoot "src\shared"
 if (Test-Path $sharedSrc) {
-    Copy-Item $sharedSrc "$tempDeploy\shared" -Recurse
+    robocopy $sharedSrc "$tempDeploy\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 }
 
 # MCP config
@@ -564,9 +563,13 @@ if (Test-Path $mcpJson) {
     Copy-Item $mcpJson "$tempDeploy\mcp.json"
 }
 
-Compress-Archive -Path "$tempDeploy\*" -DestinationPath $backendZip -Force
+# Create zip with tar (much faster than Compress-Archive for thousands of small files)
+Push-Location $tempDeploy
+tar -cf $backendZip --format=zip .
+Pop-Location
 Remove-Item $tempDeploy -Recurse -Force
-Write-Ok "Backend ZIP : $backendZip"
+$zipSize = [math]::Round((Get-Item $backendZip).Length / 1MB, 1)
+Write-Ok "Backend ZIP : $backendZip ($zipSize MB)"
 
 # 6.6 — Déployer (Oryx build disabled — node_modules included in zip)
 Write-Step "Déploiement sur App Service..."

@@ -288,33 +288,45 @@ az webapp config set `
   --resource-group rg-skynav-agent `
   --startup-file "node dist/index.js"
 
-# Build and package Backend (must include MCP servers — they are spawned via stdio)
+# Build and package Backend (must include node_modules + MCP servers)
 cd src/Workload/Backend
-npm ci --production
+npm ci --omit=dev
 npm run build
 
-# Create deployment staging directory
-$staging = New-Item -ItemType Directory -Path ..\..\..\_deploy_staging -Force
-Copy-Item -Path dist, node_modules, package.json -Destination $staging -Recurse
+# Create deployment staging directory (robocopy is much faster than Copy-Item for node_modules)
+$staging = "$env:TEMP\skynav-deploy"
+if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
+New-Item $staging -ItemType Directory -Force | Out-Null
+robocopy dist "$staging\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+robocopy node_modules "$staging\node_modules" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item package.json "$staging\package.json"
 
 # Include MCP servers (backend spawns them as child processes)
-$mcpDest = New-Item -ItemType Directory -Path "$staging\mcp-servers" -Force
-Copy-Item -Path ..\..\mcp-servers\dist -Destination "$mcpDest\dist" -Recurse
-Copy-Item -Path ..\..\mcp-servers\package.json -Destination "$mcpDest\package.json"
+New-Item "$staging\mcp-servers" -ItemType Directory -Force | Out-Null
+robocopy ..\..\mcp-servers\dist "$staging\mcp-servers\dist" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item ..\..\mcp-servers\package.json "$staging\mcp-servers\package.json"
 
 # Include shared types and MCP config
-Copy-Item -Path ..\..\shared -Destination "$staging\shared" -Recurse -ErrorAction SilentlyContinue
-Copy-Item -Path ..\..\mcp.json -Destination "$staging\mcp.json" -ErrorAction SilentlyContinue
+robocopy ..\..\shared "$staging\shared" /E /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+Copy-Item ..\..\mcp.json "$staging\mcp.json" -ErrorAction SilentlyContinue
 
-# Create ZIP and deploy
-Compress-Archive -Path "$staging\*" -DestinationPath backend.zip -Force
+# Create ZIP (use tar — much faster than Compress-Archive for node_modules)
+$zipPath = "$env:TEMP\backend.zip"
+Remove-Item $zipPath -ErrorAction SilentlyContinue
+Push-Location $staging
+tar -cf $zipPath --format=zip .
+Pop-Location
+
+# Deploy
 az webapp deploy `
   --name skynav-agent-backend `
   --resource-group rg-skynav-agent `
-  --src-path backend.zip `
+  --src-path $zipPath `
   --type zip `
   --clean true
-Remove-Item backend.zip, $staging -Recurse -Force
+
+# Cleanup
+Remove-Item $zipPath, $staging -Recurse -Force
 cd ../../..
 ```
 
