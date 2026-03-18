@@ -124,6 +124,8 @@ export function FleetMap({
           filter: drop-shadow(0 0 8px #3B82F6);
           z-index: 999 !important;
         }
+        /* Ensure tooltips don't block marker clicks */
+        .leaflet-tooltip { pointer-events: none !important; }
       `}</style>
 
       <MapContainer

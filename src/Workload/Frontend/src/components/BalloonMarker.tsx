@@ -60,6 +60,10 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
       ref={setMarkerRef}
       position={[balloon.latitude, balloon.longitude]}
       icon={icon}
+      eventHandlers={{ click: () => {
+        console.log("[BalloonMarker] eventHandlers click:", balloon.balloon_id);
+        onClickRef.current();
+      }}}
     >
       <Tooltip direction="top" offset={[0, -40]} opacity={0.95}>
         <div style={{ minWidth: "200px", fontSize: "12px", lineHeight: 1.5 }}>
