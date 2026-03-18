@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
+import type { MapCommand } from "@/hooks/useFleetState";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/types";
 import { BalloonMarker } from "./BalloonMarker";
 import { BalloonTrajectory } from "./BalloonTrajectory";
@@ -9,6 +10,8 @@ import "leaflet/dist/leaflet.css";
 interface FleetMapProps {
   balloons: BalloonTelemetry[];
   selectedBalloonId: string | null;
+  selectionVersion?: number;
+  mapCommand?: MapCommand | null;
   onBalloonClick: (id: string) => void;
   mapCenter?: { lat: number; lng: number };
   mapZoom?: number;
@@ -20,15 +23,38 @@ function isValidCoord(lat: unknown, lng: unknown): boolean {
   return typeof lat === "number" && typeof lng === "number" && Number.isFinite(lat) && Number.isFinite(lng);
 }
 
+function hasDistinctTrajectoryArea(points: BalloonTelemetry[]): boolean {
+  if (points.length < 2) return false;
+
+  const first = points[0];
+  return points.some(
+    (point) =>
+      point.latitude !== first?.latitude || point.longitude !== first?.longitude,
+  );
+}
+
+function applyPointView(
+  map: ReturnType<typeof useMap>,
+  center: [number, number],
+  zoom: number,
+) {
+  map.stop();
+  map.setView(center, zoom, { animate: false });
+}
+
 /** Map control component for programmatic pan/zoom */
 function MapController({
   selectedBalloonId,
+  selectionVersion,
+  mapCommand,
   balloons,
   mapCenter,
   mapZoom,
   trajectory,
 }: {
   selectedBalloonId: string | null;
+  selectionVersion?: number;
+  mapCommand?: MapCommand | null;
   balloons: BalloonTelemetry[];
   mapCenter?: { lat: number; lng: number };
   mapZoom?: number;
@@ -52,17 +78,20 @@ function MapController({
     // Without this, Leaflet's internal center can be NaN in Fabric iframes.
     const timer = setTimeout(() => {
       try {
-        if (selectedBalloonId && trajectoryPoints.length > 1) {
-          const startPoint = trajectoryPoints[0]!;
-          const endPoint = trajectoryPoints[trajectoryPoints.length - 1]!;
+        map.invalidateSize(false);
+
+        if (mapCommand?.kind === "balloon" && selectedBalloon && trajectoryPoints.length > 1 && hasDistinctTrajectoryArea(trajectoryPoints)) {
+          const latitudes = trajectoryPoints.map((point) => point.latitude);
+          const longitudes = trajectoryPoints.map((point) => point.longitude);
           const nextViewKey = [
             "trajectory",
-            selectedBalloonId,
+            mapCommand.balloonId ?? selectedBalloonId,
+            mapCommand.version,
             trajectoryPoints.length,
-            startPoint.latitude.toFixed(5),
-            startPoint.longitude.toFixed(5),
-            endPoint.latitude.toFixed(5),
-            endPoint.longitude.toFixed(5),
+            Math.min(...latitudes).toFixed(5),
+            Math.min(...longitudes).toFixed(5),
+            Math.max(...latitudes).toFixed(5),
+            Math.max(...longitudes).toFixed(5),
           ].join(":");
 
           if (lastViewKeyRef.current === nextViewKey) {
@@ -70,19 +99,21 @@ function MapController({
           }
           lastViewKeyRef.current = nextViewKey;
 
-          map.fitBounds([
-            [startPoint.latitude, startPoint.longitude],
-            [endPoint.latitude, endPoint.longitude],
-          ], {
-            paddingTopLeft: [40, 40],
-            paddingBottomRight: [440, 40],
-            maxZoom: 17,
-            animate: false,
-          });
-        } else if (selectedBalloonId && selectedBalloon && isValidCoord(selectedBalloon.latitude, selectedBalloon.longitude)) {
+          map.stop();
+          map.fitBounds(
+            trajectoryPoints.map((point) => [point.latitude, point.longitude] as [number, number]),
+            {
+              paddingTopLeft: [40, 40],
+              paddingBottomRight: [440, 40],
+              maxZoom: 17,
+              animate: false,
+            },
+          );
+        } else if (mapCommand?.kind === "balloon" && selectedBalloon && isValidCoord(selectedBalloon.latitude, selectedBalloon.longitude)) {
           const nextViewKey = [
             "balloon",
-            selectedBalloonId,
+            mapCommand.balloonId ?? selectedBalloonId,
+            mapCommand.version,
             selectedBalloon.latitude.toFixed(5),
             selectedBalloon.longitude.toFixed(5),
           ].join(":");
@@ -92,7 +123,37 @@ function MapController({
           }
           lastViewKeyRef.current = nextViewKey;
 
-          map.setView([selectedBalloon.latitude, selectedBalloon.longitude], 14, { animate: false });
+          applyPointView(map, [selectedBalloon.latitude, selectedBalloon.longitude], 15);
+        } else if (mapCommand?.kind === "focus" && mapCommand.center && isValidCoord(mapCommand.center.lat, mapCommand.center.lng)) {
+          const nextViewKey = [
+            "focus",
+            mapCommand.version,
+            mapCommand.center.lat.toFixed(5),
+            mapCommand.center.lng.toFixed(5),
+            mapCommand.zoom || DEFAULT_MAP_ZOOM,
+          ].join(":");
+
+          if (lastViewKeyRef.current === nextViewKey) {
+            return;
+          }
+          lastViewKeyRef.current = nextViewKey;
+
+          applyPointView(map, [mapCommand.center.lat, mapCommand.center.lng], mapCommand.zoom || DEFAULT_MAP_ZOOM);
+        } else if (mapCommand?.kind === "fleet" && mapCommand.center && isValidCoord(mapCommand.center.lat, mapCommand.center.lng)) {
+          const nextViewKey = [
+            "fleet",
+            mapCommand.version,
+            mapCommand.center.lat.toFixed(5),
+            mapCommand.center.lng.toFixed(5),
+            mapCommand.zoom || DEFAULT_MAP_ZOOM,
+          ].join(":");
+
+          if (lastViewKeyRef.current === nextViewKey) {
+            return;
+          }
+          lastViewKeyRef.current = nextViewKey;
+
+          applyPointView(map, [mapCommand.center.lat, mapCommand.center.lng], mapCommand.zoom || DEFAULT_MAP_ZOOM);
         } else if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
           const nextViewKey = [
             "map",
@@ -106,7 +167,7 @@ function MapController({
           }
           lastViewKeyRef.current = nextViewKey;
 
-          map.setView([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, { animate: false });
+          applyPointView(map, [mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM);
         }
       } catch (err) {
         // Fallback: if flyTo fails (e.g. map not yet sized), use setView
@@ -122,7 +183,7 @@ function MapController({
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [selectedBalloon, selectedBalloonId, mapCenter, mapZoom, map, trajectoryPoints]);
+  }, [selectedBalloonId, selectionVersion, mapCommand, mapCenter, mapZoom, map, trajectoryPoints]);
 
   return null;
 }
@@ -149,19 +210,47 @@ function MapSizeInvalidator() {
 export function FleetMap({
   balloons,
   selectedBalloonId,
+  selectionVersion,
+  mapCommand,
   onBalloonClick,
   mapCenter,
   mapZoom,
   trajectory,
 }: FleetMapProps) {
+  const selectedBalloon = useMemo(
+    () => balloons.find((balloon) => balloon.balloon_id === selectedBalloonId) ?? null,
+    [balloons, selectedBalloonId],
+  );
+
+  const commandCenter = (() => {
+    if (mapCommand?.kind === "balloon" && selectedBalloon && isValidCoord(selectedBalloon.latitude, selectedBalloon.longitude)) {
+      return { lat: selectedBalloon.latitude, lng: selectedBalloon.longitude };
+    }
+
+    if (mapCommand?.center && isValidCoord(mapCommand.center.lat, mapCommand.center.lng)) {
+      return mapCommand.center;
+    }
+
+    if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
+      return mapCenter;
+    }
+
+    return null;
+  })();
+
   // Use literal fallback values — never depend solely on imported constants
-  const safeLat = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
-    ? mapCenter.lat
+  const safeLat = commandCenter
+    ? commandCenter.lat
     : (DEFAULT_MAP_CENTER?.lat ?? SAFE_CENTER_LAT);
-  const safeLng = (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng))
-    ? mapCenter.lng
+  const safeLng = commandCenter
+    ? commandCenter.lng
     : (DEFAULT_MAP_CENTER?.lng ?? SAFE_CENTER_LNG);
-  const zoom = mapZoom || DEFAULT_MAP_ZOOM || SAFE_ZOOM;
+  const zoom = mapCommand?.kind === "balloon"
+    ? 15
+    : (mapCommand?.zoom || mapZoom || DEFAULT_MAP_ZOOM || SAFE_ZOOM);
+  // Static key — NEVER recreate the MapContainer.
+  // MapController handles all view changes via Leaflet API.
+  const mapInstanceKey = "map-fleet";
 
   return (
     <>
@@ -202,6 +291,7 @@ export function FleetMap({
       `}</style>
 
       <MapContainer
+        key={mapInstanceKey}
         center={[safeLat, safeLng]}
         zoom={zoom}
         style={{ height: "100%", width: "100%" }}
@@ -222,6 +312,8 @@ export function FleetMap({
 
         <MapController
           selectedBalloonId={selectedBalloonId}
+          selectionVersion={selectionVersion}
+          mapCommand={mapCommand}
           balloons={balloons}
           mapCenter={mapCenter}
           mapZoom={mapZoom}
