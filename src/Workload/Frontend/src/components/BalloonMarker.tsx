@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -11,9 +12,13 @@ interface BalloonMarkerProps {
 }
 
 export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerProps) {
+  const markerRef = useRef<L.Marker>(null);
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+
   const iconHtml = getBalloonIcon(
     balloon.flight_phase,
-    false, // Alert state managed elsewhere
+    false,
     balloon.heading_deg
   );
 
@@ -24,16 +29,27 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
     iconAnchor: [20, 40],
   });
 
+  // Bind click directly via Leaflet API (more reliable than react-leaflet eventHandlers in iframes)
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker) return;
+    const handler = () => {
+      console.log("[BalloonMarker] Leaflet click fired:", balloon.balloon_id);
+      onClickRef.current();
+    };
+    marker.on("click", handler);
+    return () => { marker.off("click", handler); };
+  }, [balloon.balloon_id]);
+
   const phaseColor = FLIGHT_PHASE_COLORS[balloon.flight_phase] ?? "#6B7280";
 
   return (
     <Marker
+      ref={markerRef}
       position={[balloon.latitude, balloon.longitude]}
       icon={icon}
-      eventHandlers={{ click: onClick }}
-      interactive={true}
     >
-      <Tooltip direction="top" offset={[0, -40]} opacity={0.95} sticky={false}>
+      <Tooltip direction="top" offset={[0, -40]} opacity={0.95}>
         <div style={{ minWidth: "200px", fontSize: "12px", lineHeight: 1.5 }}>
           {/* Header */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>

@@ -28,7 +28,14 @@ function App() {
   const { balloons: polledBalloons, lastUpdate } = useTelemetry();
 
   // Trajectory for selected balloon
-  const { trajectory } = useBalloonTrajectory(state.selectedBalloonId);
+  const { trajectory, isLoading: trajectoryLoading } = useBalloonTrajectory(state.selectedBalloonId);
+
+  // Debug: log when selection changes
+  useEffect(() => {
+    if (state.selectedBalloonId) {
+      console.log("[App] Balloon selected:", state.selectedBalloonId, "trajectory points:", trajectory.length, "loading:", trajectoryLoading);
+    }
+  }, [state.selectedBalloonId, trajectory.length, trajectoryLoading]);
 
   // UI-only local state (not shared with agent)
   const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(new Set());
