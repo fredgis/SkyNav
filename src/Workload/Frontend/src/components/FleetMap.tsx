@@ -105,43 +105,64 @@ export function FleetMap({
   const zoom = mapZoom || DEFAULT_MAP_ZOOM || SAFE_ZOOM;
 
   return (
-    <MapContainer
-      center={[safeLat, safeLng]}
-      zoom={zoom}
-      style={{ height: "100%", width: "100%" }}
-      zoomControl={true}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &amp; <a href="https://carto.com/">CARTO</a>'
-        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-        subdomains="abcd"
-        maxZoom={20}
-      />
-      
-      <MapSizeInvalidator />
+    <>
+      {/* Global marker styles — single style tag, not per-marker */}
+      <style>{`
+        .balloon-marker {
+          background: transparent !important;
+          border: none !important;
+          cursor: pointer;
+          pointer-events: all !important;
+          transition: transform 0.2s ease;
+        }
+        .balloon-marker:hover {
+          transform: scale(1.3);
+          z-index: 1000 !important;
+        }
+        .balloon-marker--selected {
+          transform: scale(1.4);
+          filter: drop-shadow(0 0 8px #3B82F6);
+          z-index: 999 !important;
+        }
+      `}</style>
 
-      {/* Trajectory trail for selected balloon */}
-      {trajectory && trajectory.length > 1 && (
-        <BalloonTrajectory trajectory={trajectory} />
-      )}
+      <MapContainer
+        center={[safeLat, safeLng]}
+        zoom={zoom}
+        style={{ height: "100%", width: "100%" }}
+        zoomControl={true}
+      >
+        <TileLayer
+          attribution='Tiles &copy; Esri &mdash; Sources: Esri, DeLorme, NAVTEQ'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+          maxZoom={19}
+        />
+        
+        <MapSizeInvalidator />
 
-      <MapController
-        selectedBalloonId={selectedBalloonId}
-        balloons={balloons}
-        mapCenter={mapCenter}
-        mapZoom={mapZoom}
-      />
+        {/* Trajectory trail for selected balloon */}
+        {trajectory && trajectory.length > 1 && (
+          <BalloonTrajectory trajectory={trajectory} />
+        )}
 
-      {balloons
-        .filter((b) => isValidCoord(b.latitude, b.longitude))
-        .map((balloon) => (
-          <BalloonMarker
-            key={balloon.balloon_id}
-            balloon={balloon}
-            isSelected={selectedBalloonId === balloon.balloon_id}
-            onClick={() => onBalloonClick(balloon.balloon_id)}
-          />
-        ))}
-    </MapContainer>
+        <MapController
+          selectedBalloonId={selectedBalloonId}
+          balloons={balloons}
+          mapCenter={mapCenter}
+          mapZoom={mapZoom}
+        />
+
+        {balloons
+          .filter((b) => isValidCoord(b.latitude, b.longitude))
+          .map((balloon) => (
+            <BalloonMarker
+              key={balloon.balloon_id}
+              balloon={balloon}
+              isSelected={selectedBalloonId === balloon.balloon_id}
+              onClick={() => onBalloonClick(balloon.balloon_id)}
+            />
+          ))}
+      </MapContainer>
+    </>
   );
 }
