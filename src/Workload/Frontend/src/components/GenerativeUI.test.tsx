@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
@@ -6,7 +7,12 @@ import {
   AlertCard,
   ScoringTable,
 } from "./GenerativeUI";
+import { FleetStateProvider } from "../hooks/useFleetState";
 import type { BalloonTelemetry, FlightPlan, FlightAlert } from "../lib/types";
+
+function renderWithFleetState(ui: ReactElement) {
+  return render(<FleetStateProvider>{ui}</FleetStateProvider>);
+}
 
 describe("GenerativeUI Components", () => {
   describe("BalloonInfoCard", () => {
@@ -29,7 +35,7 @@ describe("GenerativeUI Components", () => {
         battery_pct: 85,
       };
 
-      render(<BalloonInfoCard balloon={mockBalloon} />);
+      renderWithFleetState(<BalloonInfoCard balloon={mockBalloon} />);
 
       expect(screen.getByText("B-001")).toBeInTheDocument();
       expect(screen.getByText("CRUISING")).toBeInTheDocument();
@@ -60,7 +66,7 @@ describe("GenerativeUI Components", () => {
         route_geojson: null,
       };
 
-      render(<FlightPlanCard plan={mockPlan} />);
+      renderWithFleetState(<FlightPlanCard plan={mockPlan} />);
 
       expect(screen.getByText(/Flight Plan: FP-001/)).toBeInTheDocument();
       expect(screen.getByText("85")).toBeInTheDocument();
@@ -85,7 +91,7 @@ describe("GenerativeUI Components", () => {
         triggering_metric_value: 15.2,
       };
 
-      render(<AlertCard alert={mockAlert} />);
+      renderWithFleetState(<AlertCard alert={mockAlert} />);
 
       expect(screen.getByText("CRITICAL")).toBeInTheDocument();
       expect(screen.getByText("B-002")).toBeInTheDocument();
@@ -105,7 +111,7 @@ describe("GenerativeUI Components", () => {
         triggering_metric_value: 28.5,
       };
 
-      render(<AlertCard alert={mockAlert} />);
+      renderWithFleetState(<AlertCard alert={mockAlert} />);
 
       expect(screen.getByText("WARNING")).toBeInTheDocument();
     });

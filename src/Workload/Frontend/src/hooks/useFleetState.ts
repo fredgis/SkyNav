@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useEffect } from "react";
+import { createContext, createElement, useCallback, useContext, useRef, useState, useEffect, type ReactNode } from "react";
 import { useCoAgent } from "@copilotkit/react-core";
 import type { SkyNavAgentState } from "../lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, INITIAL_AGENT_STATE } from "../lib/types";
@@ -8,7 +8,22 @@ function isValidLatLng(c: { lat: number; lng: number } | null | undefined): c is
   return c != null && Number.isFinite(c.lat) && Number.isFinite(c.lng);
 }
 
-export function useFleetState() {
+export interface FleetStateValue {
+  state: SkyNavAgentState;
+  selectedBalloon: SkyNavAgentState["fleetData"][number] | null;
+  effectiveMapCenter: { lat: number; lng: number };
+  effectiveMapZoom: number;
+  selectBalloon: (balloonId: string | null) => void;
+  setMapView: (center: { lat: number; lng: number }, zoom: number) => void;
+  toggleWeatherLayer: (layer: keyof SkyNavAgentState["weatherLayers"]) => void;
+  setActiveTab: (tab: SkyNavAgentState["activeTab"]) => void;
+  updateFleetData: (fleetData: SkyNavAgentState["fleetData"]) => void;
+  updateActiveAlerts: (activeAlerts: SkyNavAgentState["activeAlerts"]) => void;
+}
+
+const FleetStateContext = createContext<FleetStateValue | null>(null);
+
+function useFleetStateValue(): FleetStateValue {
   // AG-UI connection — syncs state TO the agent (not used for rendering)
   const { setState: setAgentState, state: agentState } = useCoAgent<SkyNavAgentState>({
     name: "skynav_agent",
@@ -58,7 +73,7 @@ export function useFleetState() {
 
   // Derived values
   const selectedBalloon = state.selectedBalloonId
-    ? (state.fleetData ?? []).find((b) => b.balloon_id === state.selectedBalloonId)
+    ? ((state.fleetData ?? []).find((b) => b.balloon_id === state.selectedBalloonId) ?? null)
     : null;
 
   const effectiveMapCenter = isValidLatLng(state.mapCenter) ? state.mapCenter! : DEFAULT_MAP_CENTER;
@@ -124,4 +139,18 @@ export function useFleetState() {
     updateFleetData,
     updateActiveAlerts,
   };
+}
+
+export function FleetStateProvider({ children }: { children: ReactNode }) {
+  const value = useFleetStateValue();
+  return createElement(FleetStateContext.Provider, { value }, children);
+}
+
+export function useFleetState() {
+  const context = useContext(FleetStateContext);
+  if (!context) {
+    throw new Error("useFleetState must be used within FleetStateProvider");
+  }
+
+  return context;
 }
