@@ -21,7 +21,7 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **Selective route auth** | `fabricAuthMiddleware` (jose JWKS) on telemetry/ontology, `webhookAuthMiddleware` on webhook, Copilot runtime currently exposed behind rate limiting only |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
 | **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider` — zero API keys |
-| **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (30/min) and `/api/webhook` (30/min) |
+| **Rate limiting** | `express-rate-limit` — 3 tiers: `/api/chat` (40/min), `/api/copilotkit` (180/min), `/api/webhook` (30/min). All per-IP, 60s sliding window. See [Rate Limiting](#rate-limiting) section below |
 | **Responsive trajectory rendering** | `BalloonTrajectory.tsx` samples long histories, draws a single route line, and renders only departure/arrival balloon markers |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
 | **NODE_ENV strict** | `=== "development"` for auth bypass (not `!== "production"`) — default-deny in unknown environments |
@@ -712,6 +712,22 @@ The selected-balloon route is now optimized for responsiveness:
 - `BalloonTrajectory.tsx` samples long histories to a capped number of points before drawing
 - only the departure and arrival balloon markers are rendered on the route
 - `FleetMap.tsx` fits the map to the trajectory endpoints instead of every historical point
+
+---
+
+## Rate Limiting
+
+The backend applies per-IP rate limiting via `express-rate-limit` on all API endpoints. All limiters use a **60-second sliding window** and skip failed requests.
+
+| Route | Limiter | Limit | Rationale |
+|-------|---------|-------|-----------|
+| `/api/chat` | `chatRateLimiter` | **40 req/min** | User-initiated chat messages — bounded by typing speed |
+| `/api/copilotkit` | `copilotRuntimeRateLimiter` | **180 req/min** | CopilotKit background traffic (state sync, suggestions) — intentionally higher because the SDK is chatty |
+| `/api/webhook/activator` | `webhookRateLimiter` | **30 req/min** | Fabric Activator webhooks — low volume, high trust |
+
+**Configuration**: All values are currently hardcoded in `src/Workload/Backend/src/index.ts` (lines 34–60). For production, consider externalizing to environment variables (`RATE_LIMIT_CHAT`, `RATE_LIMIT_COPILOT`, `RATE_LIMIT_WEBHOOK`).
+
+**Trust proxy**: `app.set("trust proxy", 1)` ensures rate limiting uses the real client IP behind Azure App Service's reverse proxy, not the proxy IP.
 
 ---
 
