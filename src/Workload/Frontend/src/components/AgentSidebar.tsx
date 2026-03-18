@@ -97,7 +97,7 @@ function parseMapFocusList(content: string): { mapFocus: MapFocusHint | null; cl
 
   return {
     mapFocus: {
-      selectedBalloonId: balloonMatch ? balloonMatch[1].trim() : null,
+      selectedBalloonId: balloonMatch?.[1]?.trim() ?? null,
       mapCenter: Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null,
       mapZoom: Number.isFinite(zoom) ? zoom : null,
     },
@@ -163,8 +163,9 @@ function parsePipeTables(content: string): { tables: AssistantTable[]; cleanedMa
 function parseAssistantContent(content: string): ParsedAssistantContent {
   const normalized = normalizeAssistantMarkdown(content);
   const blockMatch = normalized.match(/```json\s*([\s\S]*?selectedBalloonId[\s\S]*?)```/i);
-  if (blockMatch) {
-    const mapFocus = parseMapFocusObject(blockMatch[1].trim());
+  const blockContent = blockMatch?.[1]?.trim();
+  if (blockMatch && blockContent) {
+    const mapFocus = parseMapFocusObject(blockContent);
     const withoutFocusBlock = normalized.replace(blockMatch[0], "").replace(/\n{3,}/g, "\n\n").trim();
     const { tables, cleanedMarkdown } = parsePipeTables(withoutFocusBlock);
     return {
