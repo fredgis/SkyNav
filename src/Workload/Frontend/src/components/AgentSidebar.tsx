@@ -10,9 +10,16 @@ interface DisplayMessage {
   content: string;
 }
 
+function normalizeAssistantMarkdown(content: string): string {
+  const normalizedNewlines = content.includes("\\n") && !content.includes("\n") ? content.replace(/\\n/g, "\n") : content;
+  return normalizedNewlines.replace(/\r\n/g, "\n").trim();
+}
+
 function AssistantMessage({ content }: { content: string }) {
+  const normalizedContent = normalizeAssistantMarkdown(content);
+
   return (
-    <div style={{ fontSize: 14, lineHeight: 1.65 }}>
+    <div style={{ fontSize: 14, lineHeight: 1.65, width: "100%", overflowWrap: "anywhere" }}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -24,6 +31,22 @@ function AssistantMessage({ content }: { content: string }) {
           ol: ({ children }) => <ol style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ol>,
           li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
           strong: ({ children }) => <strong style={{ color: "#0F172A", fontWeight: 700 }}>{children}</strong>,
+          pre: ({ children }) => (
+            <pre
+              style={{
+                margin: "0 0 10px",
+                padding: 12,
+                overflowX: "auto",
+                maxWidth: "100%",
+                borderRadius: 10,
+                background: "#0F172A",
+                color: "#E2E8F0",
+                boxSizing: "border-box",
+              }}
+            >
+              {children}
+            </pre>
+          ),
           code: (props) => {
             const { children } = props;
             const inline = Boolean((props as { inline?: boolean }).inline);
@@ -36,6 +59,7 @@ function AssistantMessage({ content }: { content: string }) {
                   padding: "1px 5px",
                   fontSize: 13,
                   fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                  whiteSpace: "break-spaces",
                 }}
               >
                 {children}
@@ -43,14 +67,9 @@ function AssistantMessage({ content }: { content: string }) {
             ) : (
               <code
                 style={{
-                  display: "block",
-                  background: "#0F172A",
-                  color: "#E2E8F0",
-                  borderRadius: 10,
-                  padding: 12,
-                  overflowX: "auto",
                   fontSize: 13,
                   fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                  whiteSpace: "pre",
                 }}
               >
                 {children}
@@ -95,7 +114,7 @@ function AssistantMessage({ content }: { content: string }) {
           ),
         }}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );
@@ -220,6 +239,8 @@ export function AgentSidebar() {
         flexDirection: "column",
         background: "#f8fafc",
         minHeight: 0,
+        minWidth: 0,
+        overflow: "hidden",
       }}
     >
       <div style={{ padding: "16px 16px 12px", borderBottom: "1px solid #E5E7EB", background: "#FFFFFF" }}>
@@ -229,7 +250,19 @@ export function AgentSidebar() {
         </div>
       </div>
 
-      <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          minWidth: 0,
+          overflowY: "auto",
+          overflowX: "hidden",
+          padding: "16px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "12px",
+        }}
+      >
         {messages.length === 0 && (
           <div style={{ fontSize: 13, color: "#6B7280", background: "#FFFFFF", border: "1px solid #E5E7EB", borderRadius: 12, padding: 12 }}>
             Start a conversation with the fleet agent.
@@ -257,14 +290,17 @@ export function AgentSidebar() {
             key={message.id}
             style={{
               alignSelf: message.role === "user" ? "flex-end" : "flex-start",
-              maxWidth: "92%",
+              maxWidth: "100%",
+              width: message.role === "assistant" ? "100%" : "fit-content",
               background: message.role === "user" ? "#1D4ED8" : "#FFFFFF",
               color: message.role === "user" ? "#FFFFFF" : "#111827",
               border: message.role === "user" ? "none" : "1px solid #E5E7EB",
               borderRadius: 14,
               padding: "10px 12px",
-              whiteSpace: "pre-wrap",
+              whiteSpace: message.role === "user" ? "pre-wrap" : "normal",
               wordBreak: "break-word",
+              overflow: "hidden",
+              boxSizing: "border-box",
               boxShadow: message.role === "user" ? "0 6px 20px rgba(29,78,216,0.18)" : "0 2px 10px rgba(15,23,42,0.06)",
             }}
           >
@@ -280,12 +316,13 @@ export function AgentSidebar() {
           <div
             style={{
               alignSelf: "flex-start",
-              maxWidth: "92%",
+              maxWidth: "100%",
               background: "#FFFFFF",
               color: "#475569",
               border: "1px solid #E5E7EB",
               borderRadius: 14,
               padding: "10px 12px",
+              boxSizing: "border-box",
               boxShadow: "0 2px 10px rgba(15,23,42,0.06)",
             }}
           >
