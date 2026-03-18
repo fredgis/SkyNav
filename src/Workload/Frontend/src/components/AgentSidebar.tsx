@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api-config";
+import { useFleetState } from "@/hooks/useFleetState";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -10,112 +11,276 @@ interface DisplayMessage {
   content: string;
 }
 
+interface MapFocusHint {
+  selectedBalloonId: string | null;
+  mapCenter: { lat: number; lng: number } | null;
+  mapZoom: number | null;
+}
+
+interface ParsedAssistantContent {
+  markdown: string;
+  mapFocus: MapFocusHint | null;
+}
+
 function normalizeAssistantMarkdown(content: string): string {
-  const normalizedNewlines = content.includes("\\n") && !content.includes("\n") ? content.replace(/\\n/g, "\n") : content;
-  return normalizedNewlines.replace(/\r\n/g, "\n").trim();
+  const maybeJsonEncoded = (() => {
+    const trimmed = content.trim();
+    if (!(trimmed.startsWith("\"") && trimmed.endsWith("\""))) {
+      return content;
+    }
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      return typeof parsed === "string" ? parsed : content;
+    } catch {
+      return content;
+    }
+  })();
+
+  const normalizedNewlines = maybeJsonEncoded.includes("\\n") && !maybeJsonEncoded.includes("\n")
+    ? maybeJsonEncoded.replace(/\\n/g, "\n")
+    : maybeJsonEncoded;
+
+  return normalizedNewlines
+    .replace(/\r\n/g, "\n")
+    .replace(/\\([*_`#[\](){}.!+-])/g, "$1")
+    .trim();
+}
+
+function parseMapFocusObject(rawObject: string): MapFocusHint | null {
+  try {
+    const parsed = JSON.parse(rawObject) as {
+      selectedBalloonId?: unknown;
+      mapCenter?: { lat?: unknown; lng?: unknown; lon?: unknown } | null;
+      mapZoom?: unknown;
+    };
+
+    const lat = Number(parsed.mapCenter?.lat);
+    const lng = Number(parsed.mapCenter?.lng ?? parsed.mapCenter?.lon);
+    const zoom = Number(parsed.mapZoom);
+
+    return {
+      selectedBalloonId: typeof parsed.selectedBalloonId === "string" ? parsed.selectedBalloonId : null,
+      mapCenter: Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null,
+      mapZoom: Number.isFinite(zoom) ? zoom : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseMapFocusList(content: string): { mapFocus: MapFocusHint | null; cleanedMarkdown: string } {
+  const balloonMatch = content.match(/selectedBalloonId\s*:\s*\*\*?([^*\n]+)\*\*?/i);
+  const centerMatch = content.match(/mapCenter\s*:\s*\*\*?\{\s*([\d.-]+)\s*,\s*([\d.-]+)\s*\}\*\*?/i);
+  const zoomMatch = content.match(/mapZoom\s*:\s*\*\*?([\d.-]+)\*\*?/i);
+
+  if (!balloonMatch && !centerMatch && !zoomMatch) {
+    return { mapFocus: null, cleanedMarkdown: content };
+  }
+
+  const lat = centerMatch ? Number(centerMatch[1]) : NaN;
+  const lng = centerMatch ? Number(centerMatch[2]) : NaN;
+  const zoom = zoomMatch ? Number(zoomMatch[1]) : NaN;
+
+  const cleanedMarkdown = content
+    .replace(/\*\*Map focus\*\*\s*\n?/i, "")
+    .replace(/-\s*selectedBalloonId\s*:\s*\*\*?[^\n]+\n?/i, "")
+    .replace(/-\s*mapCenter\s*:\s*\*\*?[^\n]+\n?/i, "")
+    .replace(/-\s*mapZoom\s*:\s*\*\*?[^\n]+\n?/i, "")
+    .trim();
+
+  return {
+    mapFocus: {
+      selectedBalloonId: balloonMatch ? balloonMatch[1].trim() : null,
+      mapCenter: Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null,
+      mapZoom: Number.isFinite(zoom) ? zoom : null,
+    },
+    cleanedMarkdown,
+  };
+}
+
+function parseAssistantContent(content: string): ParsedAssistantContent {
+  const normalized = normalizeAssistantMarkdown(content);
+  const blockMatch = normalized.match(/```json\s*([\s\S]*?selectedBalloonId[\s\S]*?)```/i);
+  if (blockMatch) {
+    const mapFocus = parseMapFocusObject(blockMatch[1].trim());
+    return {
+      markdown: normalized.replace(blockMatch[0], "").replace(/\n{3,}/g, "\n\n").trim(),
+      mapFocus,
+    };
+  }
+
+  const { mapFocus, cleanedMarkdown } = parseMapFocusList(normalized);
+  return {
+    markdown: cleanedMarkdown,
+    mapFocus,
+  };
+}
+
+function MapFocusCard({ focus }: { focus: MapFocusHint }) {
+  const { selectBalloon, setMapView } = useFleetState();
+
+  return (
+    <div
+      style={{
+        marginTop: 12,
+        border: "1px solid #BFDBFE",
+        background: "linear-gradient(180deg, #EFF6FF 0%, #F8FAFC 100%)",
+        borderRadius: 12,
+        padding: 12,
+      }}
+    >
+      <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase", color: "#1D4ED8" }}>
+        Map Focus
+      </div>
+      <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: 13, color: "#334155" }}>
+        <div>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Balloon</div>
+          <div style={{ fontWeight: 600 }}>{focus.selectedBalloonId ?? "Current view"}</div>
+        </div>
+        <div>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Zoom</div>
+          <div style={{ fontWeight: 600 }}>{focus.mapZoom ?? "Default"}</div>
+        </div>
+        <div style={{ gridColumn: "1 / -1" }}>
+          <div style={{ fontSize: 12, color: "#64748B" }}>Center</div>
+          <div style={{ fontWeight: 600 }}>
+            {focus.mapCenter ? `${focus.mapCenter.lat.toFixed(5)}, ${focus.mapCenter.lng.toFixed(5)}` : "Unchanged"}
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          if (focus.selectedBalloonId) {
+            selectBalloon(focus.selectedBalloonId);
+          }
+          if (focus.mapCenter && focus.mapZoom) {
+            setMapView(focus.mapCenter, focus.mapZoom);
+          }
+        }}
+        style={{
+          marginTop: 12,
+          width: "100%",
+          padding: "9px 12px",
+          borderRadius: 10,
+          border: "none",
+          background: "#2563EB",
+          color: "#FFFFFF",
+          fontWeight: 700,
+          cursor: "pointer",
+        }}
+      >
+        Focus Map
+      </button>
+    </div>
+  );
 }
 
 function AssistantMessage({ content }: { content: string }) {
-  const normalizedContent = normalizeAssistantMarkdown(content);
+  const parsedContent = parseAssistantContent(content);
 
   return (
     <div style={{ fontSize: 14, lineHeight: 1.65, width: "100%", overflowWrap: "anywhere" }}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          h1: ({ children }) => <h1 style={{ margin: "0 0 10px", fontSize: 22, lineHeight: 1.2 }}>{children}</h1>,
-          h2: ({ children }) => <h2 style={{ margin: "0 0 10px", fontSize: 18, lineHeight: 1.25 }}>{children}</h2>,
-          h3: ({ children }) => <h3 style={{ margin: "0 0 8px", fontSize: 16, lineHeight: 1.3 }}>{children}</h3>,
-          p: ({ children }) => <p style={{ margin: "0 0 10px" }}>{children}</p>,
-          ul: ({ children }) => <ul style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ul>,
-          ol: ({ children }) => <ol style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ol>,
-          li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
-          strong: ({ children }) => <strong style={{ color: "#0F172A", fontWeight: 700 }}>{children}</strong>,
-          pre: ({ children }) => (
-            <pre
-              style={{
-                margin: "0 0 10px",
-                padding: 12,
-                overflowX: "auto",
-                maxWidth: "100%",
-                borderRadius: 10,
-                background: "#0F172A",
-                color: "#E2E8F0",
-                boxSizing: "border-box",
-              }}
-            >
-              {children}
-            </pre>
-          ),
-          code: (props) => {
-            const { children } = props;
-            const inline = Boolean((props as { inline?: boolean }).inline);
+      {parsedContent.markdown && (
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            h1: ({ children }) => <h1 style={{ margin: "0 0 10px", fontSize: 22, lineHeight: 1.2 }}>{children}</h1>,
+            h2: ({ children }) => <h2 style={{ margin: "0 0 10px", fontSize: 18, lineHeight: 1.25 }}>{children}</h2>,
+            h3: ({ children }) => <h3 style={{ margin: "0 0 8px", fontSize: 16, lineHeight: 1.3 }}>{children}</h3>,
+            p: ({ children }) => <p style={{ margin: "0 0 10px" }}>{children}</p>,
+            ul: ({ children }) => <ul style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ul>,
+            ol: ({ children }) => <ol style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ol>,
+            li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
+            strong: ({ children }) => <strong style={{ color: "#0F172A", fontWeight: 700 }}>{children}</strong>,
+            pre: ({ children }) => (
+              <pre
+                style={{
+                  margin: "0 0 10px",
+                  padding: 12,
+                  overflowX: "auto",
+                  maxWidth: "100%",
+                  borderRadius: 10,
+                  background: "#0F172A",
+                  color: "#E2E8F0",
+                  boxSizing: "border-box",
+                }}
+              >
+                {children}
+              </pre>
+            ),
+            code: (props) => {
+              const { children } = props;
+              const inline = Boolean((props as { inline?: boolean }).inline);
 
-            return inline ? (
-              <code
+              return inline ? (
+                <code
+                  style={{
+                    background: "#E2E8F0",
+                    borderRadius: 6,
+                    padding: "1px 5px",
+                    fontSize: 13,
+                    fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                    whiteSpace: "break-spaces",
+                  }}
+                >
+                  {children}
+                </code>
+              ) : (
+                <code
+                  style={{
+                    fontSize: 13,
+                    fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                    whiteSpace: "pre",
+                  }}
+                >
+                  {children}
+                </code>
+              );
+            },
+            table: ({ children }) => (
+              <div style={{ overflowX: "auto", margin: "0 0 10px" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>{children}</table>
+              </div>
+            ),
+            thead: ({ children }) => <thead style={{ background: "#E0F2FE" }}>{children}</thead>,
+            th: ({ children }) => (
+              <th
                 style={{
-                  background: "#E2E8F0",
-                  borderRadius: 6,
-                  padding: "1px 5px",
-                  fontSize: 13,
-                  fontFamily: "Consolas, 'SFMono-Regular', monospace",
-                  whiteSpace: "break-spaces",
+                  textAlign: "left",
+                  padding: "8px 10px",
+                  borderBottom: "1px solid #BFDBFE",
+                  whiteSpace: "nowrap",
                 }}
               >
                 {children}
-              </code>
-            ) : (
-              <code
+              </th>
+            ),
+            td: ({ children }) => (
+              <td style={{ padding: "8px 10px", borderBottom: "1px solid #E5E7EB", verticalAlign: "top" }}>
+                {children}
+              </td>
+            ),
+            blockquote: ({ children }) => (
+              <blockquote
                 style={{
-                  fontSize: 13,
-                  fontFamily: "Consolas, 'SFMono-Regular', monospace",
-                  whiteSpace: "pre",
+                  margin: "0 0 10px",
+                  padding: "8px 12px",
+                  borderLeft: "3px solid #38BDF8",
+                  background: "#F0F9FF",
+                  color: "#334155",
                 }}
               >
                 {children}
-              </code>
-            );
-          },
-          table: ({ children }) => (
-            <div style={{ overflowX: "auto", margin: "0 0 10px" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>{children}</table>
-            </div>
-          ),
-          thead: ({ children }) => <thead style={{ background: "#E0F2FE" }}>{children}</thead>,
-          th: ({ children }) => (
-            <th
-              style={{
-                textAlign: "left",
-                padding: "8px 10px",
-                borderBottom: "1px solid #BFDBFE",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {children}
-            </th>
-          ),
-          td: ({ children }) => (
-            <td style={{ padding: "8px 10px", borderBottom: "1px solid #E5E7EB", verticalAlign: "top" }}>
-              {children}
-            </td>
-          ),
-          blockquote: ({ children }) => (
-            <blockquote
-              style={{
-                margin: "0 0 10px",
-                padding: "8px 12px",
-                borderLeft: "3px solid #38BDF8",
-                background: "#F0F9FF",
-                color: "#334155",
-              }}
-            >
-              {children}
-            </blockquote>
-          ),
-        }}
-      >
-        {normalizedContent}
-      </ReactMarkdown>
+              </blockquote>
+            ),
+          }}
+        >
+          {parsedContent.markdown}
+        </ReactMarkdown>
+      )}
+      {parsedContent.mapFocus && <MapFocusCard focus={parsedContent.mapFocus} />}
     </div>
   );
 }
