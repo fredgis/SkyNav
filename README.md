@@ -38,7 +38,7 @@ graph TB
 
         subgraph WL["🛠️ SkyNav Workload"]
             direction LR
-            AGENT["🤖 SkyNav Copilot<br/>CopilotKit + LangChain<br/>Plan flights · Monitor fleet<br/>Reroute · Analyze"]
+            AGENT["🤖 SkyNav Copilot<br/>CopilotKit + Azure OpenAI<br/>Plan flights · Monitor fleet<br/>Reroute · Analyze"]
         end
     end
 

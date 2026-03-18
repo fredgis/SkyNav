@@ -36,7 +36,7 @@ Hot air balloon fleet operators in the Loire Valley need to:
 - No conversational AI to orchestrate multi-tool workflows (e.g., "Plan a flight for 6 passengers tomorrow from Chenonceau")
 - No automated alert-driven rerouting (Activator webhook → agent → landing site recommendation)
 
-**Solution**: A Microsoft Fabric workload with an interactive fleet map, conversational AI agent (20 MCP tools), and ontology viewer — all packaged and deployed via the Extensibility Toolkit.
+**Solution**: A Microsoft Fabric workload with an interactive fleet map, conversational AI agent (Azure OpenAI with direct KQL tools + 3 MCP servers), and ontology viewer — all packaged and deployed via the Extensibility Toolkit.
 
 ---
 
@@ -63,12 +63,12 @@ SkyNav Agent is a Microsoft Fabric workload providing:
 
 ### 2. Conversational AI Agent
 
-- **CopilotKit sidebar** with AG-UI Server-Sent Events (SSE) streaming
-- **Copilot SDK** orchestrating 20 MCP tools across 4 servers:
+- **CopilotKit** chat panel with AG-UI Server-Sent Events (SSE) streaming
+- **Azure OpenAI** (gpt-5.2) with 4 direct backend tools + 3 MCP servers (15 tools) for extended scenarios:
+  - Backend tools: `get_fleet_status`, `get_balloon_detail`, `get_active_alerts`, `get_weather`
   - `skynav-data-mcp` (7 tools): fleet status, alerts, flight planning, landing sites, NOTAMs
   - `skynav-ontology-mcp` (5 tools): entities, relationships, search, restricted zone checks
   - `skynav-wind-mcp` (3 tools): wind grid, wind at altitude, wind forecast
-  - `open-meteo` (5 tools): weather, air quality, geocoding, sunrise/sunset
 - **Generative UI** with rich cards in chat:
   - `BalloonInfoCard`: 14 telemetry fields, altitude sparkline, phase badge
   - `FlightPlanCard`: flyability score (0-100), weather/wind summary, available balloons/pilots, "Schedule Flight" action button
@@ -411,17 +411,17 @@ Agent renders `ScoringTable` in chat:
 
 ---
 
-### open-meteo (5 tools)
+### open-meteo (not implemented — planned for future)
 
-| Tool | Description | Input | Output |
-|------|-------------|-------|--------|
-| `get_weather` | Current weather conditions | `latitude, longitude` | Temperature, precipitation, visibility |
-| `get_forecast` | Multi-day weather forecast | `latitude, longitude, days` | Hourly temperature, rain, cloud cover |
-| `get_air_quality` | Air quality index (PM2.5, PM10) | `latitude, longitude` | AQI, pollutant levels |
-| `geocode_location` | Location name → GPS coords | `query` | `{ latitude, longitude, name }` |
-| `get_sunrise_sunset` | Dawn/dusk/golden hour times | `latitude, longitude, date` | Sunrise, sunset, twilight times |
+> **Note**: The open-meteo MCP server was planned but not implemented. Weather-related queries are currently handled by the backend's `get_weather` tool which queries KQL `weather_observations` and by the `skynav-wind` MCP server for wind data via Open-Meteo API.
 
-**Data sources**: Open-Meteo API, Nominatim geocoding, sunrise-sunset.org
+| Tool | Description | Status |
+|------|-------------|--------|
+| `get_weather` | Current weather conditions | ⏳ Planned |
+| `get_forecast` | Multi-day weather forecast | ⏳ Planned |
+| `get_air_quality` | Air quality index (PM2.5, PM10) | ⏳ Planned |
+| `geocode_location` | Location name → GPS coords | ✅ Available in backend (via Nominatim) |
+| `get_sunrise_sunset` | Dawn/dusk/golden hour times | ⏳ Planned |
 
 ---
 
@@ -512,7 +512,7 @@ Agent renders `ScoringTable` in chat:
 ### Functional
 
 - [ ] All 4 demo scenarios execute successfully end-to-end
-- [ ] All 20 MCP tools return valid JSON responses
+- [ ] All 15 MCP tools return valid JSON responses (3 servers: data, ontology, wind)
 - [ ] Balloon markers animate smoothly (rotation, position interpolation)
 - [ ] Weather overlays render correctly (wind particles, radar, heatmap, clouds)
 - [ ] Ontology viewer displays all 6 entity types with relationships

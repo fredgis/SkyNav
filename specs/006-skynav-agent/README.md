@@ -18,15 +18,15 @@ SkyNav Fleet Manager enables operators to:
 - **Ask questions in natural language** via a conversational AI agent (CopilotKit sidebar)
 - **Receive Fabric Activator alerts** pushed in real time to connected sessions via SSE
 
-All AI agent tool calls are routed through **4 MCP servers** (20 tools) via CopilotKit's native `CopilotRuntime`.
+All AI agent tool calls are handled by the backend via **Azure OpenAI** with **4 direct tools** (fleet status, balloon detail, alerts, weather) querying the KQL Eventhouse. **3 MCP servers** (15 tools) exist as adjacent capabilities for extended scenarios.
 
 ### Component Responsibilities
 
 | Component | Technology | Role |
 |-----------|------------|------|
 | **Frontend** | React + Leaflet + CopilotKit + Fluent UI v9 | Interactive map, weather layers, ontology viewer, agent chat sidebar. Hosted on Azure Static Web App at `skynav.fredgis.com`, loaded via iframe by Fabric. |
-| **Backend** | Node.js 20 Express + TypeScript | CopilotRuntime (LLM + MCP orchestration), JWT auth, webhook handler, ontology proxy, session registry |
-| **MCP Servers** | 4 × stdio processes | skynav-data (7 KQL tools), skynav-ontology (5 Fabric IQ tools), skynav-wind (3 wind tools), open-meteo (5 weather tools) |
+| **Backend** | Node.js 20 Express + TypeScript | CopilotRuntime (Azure OpenAI + direct KQL tools), JWT auth, webhook handler, ontology proxy, session registry |
+| **MCP Servers** | 3 × stdio processes | skynav-data (7 KQL tools), skynav-ontology (5 Fabric IQ tools), skynav-wind (3 wind tools) — available for extended scenarios |
 | **KQL Eventhouse** | Microsoft Fabric (PROVIDED) | `balloon_telemetry`, `weather_observations`, `flight_alerts` tables — source of truth |
 | **Fabric IQ** | Microsoft Fabric (PROVIDED) | 6-entity ontology — read-only via REST API |
 | **Entra ID** | OAuth 2.0 | Authentication & authorization |
@@ -494,11 +494,10 @@ graph TB
         Backend["Node.js Express Backend<br/>Azure App Service"]
     end
 
-    subgraph MCPServers[" MCP Servers — stdio "]
+    subgraph MCPServers[" MCP Servers — stdio (adjacent capabilities) "]
         DataMCP["skynav-data-mcp<br/>7 KQL tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 Fabric IQ tools"]
         WindMCP["skynav-wind-mcp<br/>3 wind tools"]
-        MeteoMCP["open-meteo-mcp<br/>5 weather tools"]
     end
 
     subgraph ExternalAPIs[" External APIs "]
@@ -812,7 +811,7 @@ The Vite dev server proxies `/api/*` to `http://localhost:5002` automatically.
 SkyNav/
 ├── src/
 │   ├── .env.example                         # Environment variable template
-│   ├── mcp.json                             # MCP server configuration (4 servers)
+│   ├── mcp.json                             # MCP server configuration (3 servers)
 │   ├── AGENTS.md                            # Agent system instructions
 │   ├── shared/
 │   │   ├── types.ts                         # Canonical BalloonTelemetry (14 fields) + all interfaces

@@ -118,11 +118,10 @@ graph TB
         CopilotRuntime["CopilotRuntime<br/>(OpenAIAdapter + SkyNavAgent)"]
     end
 
-    subgraph MCP[" MCP Servers — stdio "]
+    subgraph MCP[" MCP Servers — stdio (adjacent capabilities) "]
         DataMCP["skynav-data-mcp<br/>7 tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 tools"]
         WindMCP["skynav-wind-mcp<br/>3 tools"]
-        MeteoMCP["open-meteo-mcp<br/>5 tools"]
     end
 
     subgraph External[" External Data Sources "]
@@ -131,7 +130,6 @@ graph TB
         OpenMeteo["Open-Meteo API"]
         RainViewer["RainViewer API"]
         Nominatim["Nominatim"]
-        SunriseSunset["sunrise-sunset.org"]
         NOTAM["SIA/ICAO NOTAMs"]
     end
 
@@ -373,7 +371,7 @@ graph LR
         W3["get_wind_forecast"]
     end
 
-    subgraph open_meteo[" open-meteo-mcp — 5 tools "]
+    subgraph open_meteo[" open-meteo-mcp — planned (not implemented) "]
         M1["get_weather"]
         M2["get_forecast"]
         M3["get_air_quality"]
@@ -385,7 +383,6 @@ graph LR
     IQ[("Fabric IQ")]
     OM["Open-Meteo API"]
     NOM["Nominatim"]
-    SS["sunrise-sunset.org"]
     NT["SIA/ICAO"]
 
     D1 & D2 & D3 & D4 & D5 & D6 --> KQL
@@ -394,13 +391,12 @@ graph LR
     W1 & W2 & W3 --> OM
     M1 & M2 & M3 --> OM
     M4 --> NOM
-    M5 --> SS
 
     %% Subgraphs — transparent
     style skynav_data fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
     style skynav_ontology fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
     style skynav_wind fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
-    style open_meteo fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+    style open_meteo fill:transparent,stroke:#e36209,stroke-width:2px,stroke-dasharray:5,color:#e36209
 
     %% Tool nodes
     style D1 fill:#1565c0,stroke:#0d47a1,color:#fff
@@ -429,7 +425,6 @@ graph LR
     style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
     style OM fill:#6e5494,stroke:#553c7b,color:#fff
     style NOM fill:#6e5494,stroke:#553c7b,color:#fff
-    style SS fill:#6e5494,stroke:#553c7b,color:#fff
     style NT fill:#6e5494,stroke:#553c7b,color:#fff
 ```
 
