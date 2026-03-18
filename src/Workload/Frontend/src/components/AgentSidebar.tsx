@@ -9,10 +9,15 @@ export function AgentSidebar() {
         borderBottom: "1px solid #E5E7EB",
         fontWeight: 600,
         fontSize: "14px",
+        flexShrink: 0,
       }}>
         SkyNav Agent 🎈
       </div>
-      <div style={{ flex: 1, overflow: "hidden" }}>
+      <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
+        {/* Force CopilotChat to fill container — its own CSS has height:100% commented out */}
+        <style>{`
+          .copilotKitChat { height: 100% !important; }
+        `}</style>
         <CopilotChat
           labels={{
             initial: "Welcome to SkyNav! Ask me about your balloon fleet, weather conditions, or flight planning.",

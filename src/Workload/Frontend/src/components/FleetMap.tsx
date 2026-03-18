@@ -133,14 +133,9 @@ export function FleetMap({
         zoomControl={true}
       >
         <TileLayer
-          attribution='Tiles &copy; Esri'
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-          maxZoom={19}
-        />
-        {/* Labels overlay on top of satellite imagery */}
-        <TileLayer
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
-          maxZoom={19}
+          attribution='Tiles &copy; Esri &mdash; National Geographic'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}"
+          maxZoom={16}
         />
         
         <MapSizeInvalidator />
