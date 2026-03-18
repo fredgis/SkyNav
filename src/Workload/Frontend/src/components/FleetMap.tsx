@@ -133,8 +133,13 @@ export function FleetMap({
         zoomControl={true}
       >
         <TileLayer
-          attribution='Tiles &copy; Esri &mdash; Sources: Esri, DeLorme, NAVTEQ'
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+          attribution='Tiles &copy; Esri'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+          maxZoom={19}
+        />
+        {/* Labels overlay on top of satellite imagery */}
+        <TileLayer
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
           maxZoom={19}
         />
         
@@ -159,7 +164,10 @@ export function FleetMap({
               key={balloon.balloon_id}
               balloon={balloon}
               isSelected={selectedBalloonId === balloon.balloon_id}
-              onClick={() => onBalloonClick(balloon.balloon_id)}
+              onClick={() => {
+                console.log("[FleetMap] Balloon clicked:", balloon.balloon_id);
+                onBalloonClick(balloon.balloon_id);
+              }}
             />
           ))}
       </MapContainer>

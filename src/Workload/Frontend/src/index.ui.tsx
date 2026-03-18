@@ -15,14 +15,16 @@ function CopilotIntegration() {
 
   return (
     <div style={{ display: "flex", height: "100vh", width: "100vw" }}>
-      <div style={{ flex: "0 0 70%", overflow: "hidden" }}>
+      <div style={{ flex: "1 1 70%", overflow: "hidden", position: "relative" }}>
         <App />
       </div>
       <div
         style={{
           flex: "0 0 30%",
           borderLeft: "1px solid #E5E7EB",
-          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          position: "relative",
         }}
       >
         <AgentSidebar />
