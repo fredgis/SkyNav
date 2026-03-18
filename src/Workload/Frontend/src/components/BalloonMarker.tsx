@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -8,47 +7,18 @@ import { getBalloonIcon } from "./BalloonIcon";
 interface BalloonMarkerProps {
   balloon: BalloonTelemetry;
   isSelected: boolean;
-  onClick: () => void;
 }
 
-export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerProps) {
-  const onClickRef = useRef(onClick);
-  onClickRef.current = onClick;
-  const boundMarkerRef = useRef<L.Marker | null>(null);
-
-  // Callback ref — fires when the L.Marker instance is attached/detached
-  const setMarkerRef = useCallback((marker: L.Marker | null) => {
-    if (boundMarkerRef.current) {
-      boundMarkerRef.current.off("click");
-    }
-    boundMarkerRef.current = marker;
-    if (marker) {
-      marker.on("click", () => {
-        console.log("[BalloonMarker] Leaflet click:", balloon.balloon_id);
-        onClickRef.current();
-      });
-    }
-  }, [balloon.balloon_id]);
-
-  // DOM-level onclick fallback — register a global handler called from the divIcon HTML
-  useEffect(() => {
-    const handlerName = `__skynav_click_${balloon.balloon_id.replace(/[^a-zA-Z0-9]/g, "_")}`;
-    (window as any)[handlerName] = () => {
-      console.log("[BalloonMarker] DOM click:", balloon.balloon_id);
-      onClickRef.current();
-    };
-    return () => { delete (window as any)[handlerName]; };
-  }, [balloon.balloon_id]);
-
-  const handlerName = `__skynav_click_${balloon.balloon_id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+/**
+ * Pure display component — no click handlers.
+ * Click detection is handled at map level (MapClickHandler) for reliability.
+ */
+export function BalloonMarker({ balloon, isSelected }: BalloonMarkerProps) {
   const rawSvg = getBalloonIcon(balloon.flight_phase, false, balloon.heading_deg);
 
-  // Wrap SVG in a clickable div with native DOM onclick (bypasses Leaflet event system)
-  const iconHtml = `<div onclick="window.${handlerName} && window.${handlerName}()" style="cursor:pointer;pointer-events:auto">${rawSvg}</div>`;
-
   const icon = L.divIcon({
-    html: iconHtml,
-    className: `leaflet-div-icon balloon-marker ${isSelected ? "balloon-marker--selected" : ""}`,
+    html: rawSvg,
+    className: `balloon-marker ${isSelected ? "balloon-marker--selected" : ""}`,
     iconSize: [40, 40],
     iconAnchor: [20, 40],
   });
@@ -57,17 +27,11 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
 
   return (
     <Marker
-      ref={setMarkerRef}
       position={[balloon.latitude, balloon.longitude]}
       icon={icon}
-      eventHandlers={{ click: () => {
-        console.log("[BalloonMarker] eventHandlers click:", balloon.balloon_id);
-        onClickRef.current();
-      }}}
     >
       <Tooltip direction="top" offset={[0, -40]} opacity={0.95}>
         <div style={{ minWidth: "200px", fontSize: "12px", lineHeight: 1.5 }}>
-          {/* Header */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
             <strong style={{ fontSize: "14px" }}>{balloon.balloon_id}</strong>
             <span style={{
@@ -82,13 +46,9 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
               {balloon.flight_phase}
             </span>
           </div>
-
-          {/* Pilot */}
           <div style={{ color: "#374151", marginBottom: 4 }}>
             👨‍✈️ {balloon.pilot_name ?? "Unknown"} · 👥 {balloon.passenger_count ?? 0} pax
           </div>
-
-          {/* Grid of telemetry values */}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px 12px", color: "#4B5563" }}>
             <span>🏔️ {(balloon.altitude_m ?? 0).toFixed(0)} m</span>
             <span>💨 {(balloon.speed_kmh ?? 0).toFixed(1)} km/h</span>

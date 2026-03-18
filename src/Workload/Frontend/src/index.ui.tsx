@@ -13,14 +13,17 @@ function CopilotIntegration() {
   useGenerativeUI();
   useChatSuggestions();
 
-  // CopilotSidebar wraps content and adds a collapsible side panel.
-  // The sidebar handles its own layout, positioning, and height.
   return (
-    <AgentSidebar>
-      <div style={{ height: "100vh", width: "100vw" }}>
+    <div style={{ display: "flex", height: "100vh", width: "100vw" }}>
+      {/* Map area — takes remaining space */}
+      <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
         <App />
       </div>
-    </AgentSidebar>
+      {/* Agent chat panel — fixed width on the right */}
+      <div style={{ width: "380px", flexShrink: 0, borderLeft: "1px solid #E5E7EB" }}>
+        <AgentSidebar />
+      </div>
+    </div>
   );
 }
 

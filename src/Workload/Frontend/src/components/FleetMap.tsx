@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { MapContainer, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/types";
 import { BalloonMarker } from "./BalloonMarker";
@@ -87,6 +88,43 @@ function MapSizeInvalidator() {
   return null;
 }
 
+/**
+ * Map-level click handler — detects clicks near balloon markers.
+ * Bypasses ALL Leaflet marker/divIcon event issues by using
+ * pixel-distance proximity detection on the map click event.
+ */
+function MapClickHandler({
+  balloons,
+  onBalloonClick,
+}: {
+  balloons: BalloonTelemetry[];
+  onBalloonClick: (id: string) => void;
+}) {
+  const map = useMapEvents({
+    click(e) {
+      const clickPoint = map.latLngToContainerPoint(e.latlng);
+      let closestId: string | null = null;
+      let closestDist = Infinity;
+
+      for (const b of balloons) {
+        if (!isValidCoord(b.latitude, b.longitude)) continue;
+        const pt = map.latLngToContainerPoint(L.latLng(b.latitude, b.longitude));
+        const dist = clickPoint.distanceTo(pt);
+        if (dist < 35 && dist < closestDist) {
+          closestId = b.balloon_id;
+          closestDist = dist;
+        }
+      }
+
+      if (closestId) {
+        console.log("[MapClickHandler] Balloon selected:", closestId, "dist:", closestDist.toFixed(0), "px");
+        onBalloonClick(closestId);
+      }
+    },
+  });
+  return null;
+}
+
 export function FleetMap({
   balloons,
   selectedBalloonId,
@@ -142,6 +180,9 @@ export function FleetMap({
         
         <MapSizeInvalidator />
 
+        {/* Map-level click handler for balloon selection */}
+        <MapClickHandler balloons={balloons} onBalloonClick={onBalloonClick} />
+
         {/* Trajectory trail for selected balloon */}
         {trajectory && trajectory.length > 1 && (
           <BalloonTrajectory trajectory={trajectory} />
@@ -161,10 +202,6 @@ export function FleetMap({
               key={balloon.balloon_id}
               balloon={balloon}
               isSelected={selectedBalloonId === balloon.balloon_id}
-              onClick={() => {
-                console.log("[FleetMap] Balloon clicked:", balloon.balloon_id);
-                onBalloonClick(balloon.balloon_id);
-              }}
             />
           ))}
       </MapContainer>

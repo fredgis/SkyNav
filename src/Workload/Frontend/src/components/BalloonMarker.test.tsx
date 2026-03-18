@@ -1,6 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MapContainer } from "react-leaflet";
 import { BalloonMarker } from "./BalloonMarker";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -25,37 +24,20 @@ const mockBalloon: BalloonTelemetry = {
 
 describe("BalloonMarker", () => {
   it("renders marker on map", () => {
-    const onClick = vi.fn();
     const { container } = render(
       <MapContainer center={[47.41, 0.98]} zoom={11}>
-        <BalloonMarker balloon={mockBalloon} isSelected={false} onClick={onClick} />
+        <BalloonMarker balloon={mockBalloon} isSelected={false} />
       </MapContainer>
     );
     expect(container.querySelector(".balloon-marker")).toBeTruthy();
   });
 
   it("applies selected class when selected", () => {
-    const onClick = vi.fn();
     const { container } = render(
       <MapContainer center={[47.41, 0.98]} zoom={11}>
-        <BalloonMarker balloon={mockBalloon} isSelected={true} onClick={onClick} />
+        <BalloonMarker balloon={mockBalloon} isSelected={true} />
       </MapContainer>
     );
     expect(container.querySelector(".balloon-marker--selected")).toBeTruthy();
-  });
-
-  it("calls onClick when marker is clicked", async () => {
-    const onClick = vi.fn();
-    const { container } = render(
-      <MapContainer center={[47.41, 0.98]} zoom={11}>
-        <BalloonMarker balloon={mockBalloon} isSelected={false} onClick={onClick} />
-      </MapContainer>
-    );
-
-    const marker = container.querySelector(".balloon-marker");
-    if (marker) {
-      await userEvent.click(marker);
-      expect(onClick).toHaveBeenCalled();
-    }
   });
 });
