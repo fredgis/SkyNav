@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -16,26 +16,35 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
   onClickRef.current = onClick;
   const boundMarkerRef = useRef<L.Marker | null>(null);
 
-  // Callback ref — fires when the L.Marker instance is attached or detached
+  // Callback ref — fires when the L.Marker instance is attached/detached
   const setMarkerRef = useCallback((marker: L.Marker | null) => {
-    // Unbind previous
     if (boundMarkerRef.current) {
       boundMarkerRef.current.off("click");
     }
     boundMarkerRef.current = marker;
     if (marker) {
       marker.on("click", () => {
-        console.log("[BalloonMarker] click fired:", balloon.balloon_id);
+        console.log("[BalloonMarker] Leaflet click:", balloon.balloon_id);
         onClickRef.current();
       });
     }
   }, [balloon.balloon_id]);
 
-  const iconHtml = getBalloonIcon(
-    balloon.flight_phase,
-    false,
-    balloon.heading_deg
-  );
+  // DOM-level onclick fallback — register a global handler called from the divIcon HTML
+  useEffect(() => {
+    const handlerName = `__skynav_click_${balloon.balloon_id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+    (window as any)[handlerName] = () => {
+      console.log("[BalloonMarker] DOM click:", balloon.balloon_id);
+      onClickRef.current();
+    };
+    return () => { delete (window as any)[handlerName]; };
+  }, [balloon.balloon_id]);
+
+  const handlerName = `__skynav_click_${balloon.balloon_id.replace(/[^a-zA-Z0-9]/g, "_")}`;
+  const rawSvg = getBalloonIcon(balloon.flight_phase, false, balloon.heading_deg);
+
+  // Wrap SVG in a clickable div with native DOM onclick (bypasses Leaflet event system)
+  const iconHtml = `<div onclick="window.${handlerName} && window.${handlerName}()" style="cursor:pointer;pointer-events:auto">${rawSvg}</div>`;
 
   const icon = L.divIcon({
     html: iconHtml,

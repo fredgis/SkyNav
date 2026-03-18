@@ -13,33 +13,12 @@ export function AgentSidebar() {
       }}>
         SkyNav Agent 🎈
       </div>
-      <div style={{ flex: 1, position: "relative", minHeight: 0, overflow: "hidden" }}>
-        {/* CopilotKit CSS has height:100% COMMENTED OUT — must force full layout */}
+      <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
+        {/* CopilotKit CSS has height:100% COMMENTED OUT — only override that.
+            Do NOT add overflow:hidden — it breaks textarea focus in Fabric iframe. */}
         <style>{`
-          .copilotKitChat {
-            height: 100% !important;
-            max-height: 100% !important;
-            overflow: hidden !important;
-          }
-          .copilotKitChat .copilotKitMessages {
-            flex: 1 1 0% !important;
-            overflow-y: auto !important;
-            min-height: 0 !important;
-          }
-          .copilotKitChat .copilotKitInputContainer {
-            flex-shrink: 0 !important;
-            position: relative !important;
-            z-index: 10 !important;
-          }
-          .copilotKitChat .copilotKitInput {
-            pointer-events: auto !important;
-            z-index: 10 !important;
-          }
-          .copilotKitChat .copilotKitInput > textarea {
-            pointer-events: auto !important;
-            z-index: 10 !important;
-            cursor: text !important;
-          }
+          .copilotKitChat { height: 100% !important; }
+          .copilotKitChat .copilotKitInputContainer { flex-shrink: 0 !important; }
         `}</style>
         <CopilotChat
           labels={{
