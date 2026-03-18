@@ -118,6 +118,18 @@ function App() {
                 />
               </div>
 
+              {/* Trajectory loading indicator */}
+              {trajectoryLoading && (
+                <div style={{
+                  position: "absolute", top: 10, left: "50%", transform: "translateX(-50%)",
+                  background: "rgba(59,130,246,0.9)", color: "white", padding: "6px 16px",
+                  borderRadius: 20, fontSize: 12, fontWeight: 600, zIndex: 1000,
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+                }}>
+                  Loading trajectory…
+                </div>
+              )}
+
               {/* Detail Panel (slides in from right) */}
               {selectedBalloon && (
                 <BalloonDetail

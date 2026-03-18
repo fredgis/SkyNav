@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useRef } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -12,9 +12,24 @@ interface BalloonMarkerProps {
 }
 
 export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerProps) {
-  const markerRef = useRef<L.Marker>(null);
   const onClickRef = useRef(onClick);
   onClickRef.current = onClick;
+  const boundMarkerRef = useRef<L.Marker | null>(null);
+
+  // Callback ref — fires when the L.Marker instance is attached or detached
+  const setMarkerRef = useCallback((marker: L.Marker | null) => {
+    // Unbind previous
+    if (boundMarkerRef.current) {
+      boundMarkerRef.current.off("click");
+    }
+    boundMarkerRef.current = marker;
+    if (marker) {
+      marker.on("click", () => {
+        console.log("[BalloonMarker] click fired:", balloon.balloon_id);
+        onClickRef.current();
+      });
+    }
+  }, [balloon.balloon_id]);
 
   const iconHtml = getBalloonIcon(
     balloon.flight_phase,
@@ -29,23 +44,11 @@ export function BalloonMarker({ balloon, isSelected, onClick }: BalloonMarkerPro
     iconAnchor: [20, 40],
   });
 
-  // Bind click directly via Leaflet API (more reliable than react-leaflet eventHandlers in iframes)
-  useEffect(() => {
-    const marker = markerRef.current;
-    if (!marker) return;
-    const handler = () => {
-      console.log("[BalloonMarker] Leaflet click fired:", balloon.balloon_id);
-      onClickRef.current();
-    };
-    marker.on("click", handler);
-    return () => { marker.off("click", handler); };
-  }, [balloon.balloon_id]);
-
   const phaseColor = FLIGHT_PHASE_COLORS[balloon.flight_phase] ?? "#6B7280";
 
   return (
     <Marker
-      ref={markerRef}
+      ref={setMarkerRef}
       position={[balloon.latitude, balloon.longitude]}
       icon={icon}
     >
