@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/types";
@@ -35,19 +35,40 @@ function MapController({
   trajectory?: BalloonTelemetry[];
 }) {
   const map = useMap();
+  const lastViewKeyRef = useRef<string | null>(null);
+
+  const selectedBalloon = useMemo(
+    () => balloons.find((balloon) => balloon.balloon_id === selectedBalloonId) ?? null,
+    [balloons, selectedBalloonId],
+  );
+
+  const trajectoryPoints = useMemo(
+    () => (trajectory ?? []).filter((point) => isValidCoord(point.latitude, point.longitude)),
+    [trajectory],
+  );
 
   useEffect(() => {
     // Small delay to let the iframe/container settle its dimensions.
     // Without this, Leaflet's internal center can be NaN in Fabric iframes.
     const timer = setTimeout(() => {
       try {
-        const trajectoryPoints = (trajectory ?? []).filter((point) =>
-          isValidCoord(point.latitude, point.longitude),
-        );
-
         if (selectedBalloonId && trajectoryPoints.length > 1) {
           const startPoint = trajectoryPoints[0]!;
           const endPoint = trajectoryPoints[trajectoryPoints.length - 1]!;
+          const nextViewKey = [
+            "trajectory",
+            selectedBalloonId,
+            trajectoryPoints.length,
+            startPoint.latitude.toFixed(5),
+            startPoint.longitude.toFixed(5),
+            endPoint.latitude.toFixed(5),
+            endPoint.longitude.toFixed(5),
+          ].join(":");
+
+          if (lastViewKeyRef.current === nextViewKey) {
+            return;
+          }
+          lastViewKeyRef.current = nextViewKey;
 
           map.fitBounds([
             [startPoint.latitude, startPoint.longitude],
@@ -56,16 +77,36 @@ function MapController({
             paddingTopLeft: [40, 40],
             paddingBottomRight: [440, 40],
             maxZoom: 17,
+            animate: false,
           });
-        } else if (selectedBalloonId) {
-          const balloon = balloons.find((b) => b.balloon_id === selectedBalloonId);
-          if (balloon && isValidCoord(balloon.latitude, balloon.longitude)) {
-            map.flyTo([balloon.latitude, balloon.longitude], 14, { duration: 1 });
+        } else if (selectedBalloonId && selectedBalloon && isValidCoord(selectedBalloon.latitude, selectedBalloon.longitude)) {
+          const nextViewKey = [
+            "balloon",
+            selectedBalloonId,
+            selectedBalloon.latitude.toFixed(5),
+            selectedBalloon.longitude.toFixed(5),
+          ].join(":");
+
+          if (lastViewKeyRef.current === nextViewKey) {
+            return;
           }
+          lastViewKeyRef.current = nextViewKey;
+
+          map.setView([selectedBalloon.latitude, selectedBalloon.longitude], 14, { animate: false });
         } else if (mapCenter && isValidCoord(mapCenter.lat, mapCenter.lng)) {
-          map.flyTo([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, {
-            duration: 1,
-          });
+          const nextViewKey = [
+            "map",
+            mapCenter.lat.toFixed(5),
+            mapCenter.lng.toFixed(5),
+            mapZoom || DEFAULT_MAP_ZOOM,
+          ].join(":");
+
+          if (lastViewKeyRef.current === nextViewKey) {
+            return;
+          }
+          lastViewKeyRef.current = nextViewKey;
+
+          map.setView([mapCenter.lat, mapCenter.lng], mapZoom || DEFAULT_MAP_ZOOM, { animate: false });
         }
       } catch (err) {
         // Fallback: if flyTo fails (e.g. map not yet sized), use setView
@@ -81,7 +122,7 @@ function MapController({
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [selectedBalloonId, balloons, mapCenter, mapZoom, map, trajectory]);
+  }, [selectedBalloon, selectedBalloonId, mapCenter, mapZoom, map, trajectoryPoints]);
 
   return null;
 }

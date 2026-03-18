@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api-config";
 import { useFleetState } from "@/hooks/useFleetState";
 import ReactMarkdown from "react-markdown";
@@ -20,6 +20,12 @@ interface MapFocusHint {
 interface ParsedAssistantContent {
   markdown: string;
   mapFocus: MapFocusHint | null;
+  tables: AssistantTable[];
+}
+
+interface AssistantTable {
+  headers: string[];
+  rows: string[][];
 }
 
 function normalizeAssistantMarkdown(content: string): string {
@@ -99,27 +105,145 @@ function parseMapFocusList(content: string): { mapFocus: MapFocusHint | null; cl
   };
 }
 
+function stripInlineMarkdown(value: string): string {
+  return value
+    .replace(/\\([*_`#[\](){}.!+-])/g, "$1")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+}
+
+function parsePipeTables(content: string): { tables: AssistantTable[]; cleanedMarkdown: string } {
+  const lines = content.split("\n");
+  const cleanedLines: string[] = [];
+  const tables: AssistantTable[] = [];
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    const isTableLine = /^\s*\|.*\|\s*$/.test(line);
+
+    if (!isTableLine) {
+      cleanedLines.push(line);
+      continue;
+    }
+
+    const block: string[] = [line];
+    while (index + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[index + 1] ?? "")) {
+      index += 1;
+      block.push(lines[index] ?? "");
+    }
+
+    const rows = block
+      .map((row) => row.trim())
+      .filter(Boolean)
+      .map((row) => row.replace(/^\|\s*/, "").replace(/\s*\|$/, ""))
+      .map((row) => row.split("|").map((cell) => stripInlineMarkdown(cell.trim())));
+
+    const contentRows = rows.filter((row) => !row.every((cell) => /^:?-{3,}:?$/.test(cell)));
+
+    if (contentRows.length >= 2) {
+      tables.push({
+        headers: contentRows[0] ?? [],
+        rows: contentRows.slice(1),
+      });
+      cleanedLines.push("");
+      continue;
+    }
+
+    cleanedLines.push(...block);
+  }
+
+  return {
+    tables,
+    cleanedMarkdown: cleanedLines.join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+  };
+}
+
 function parseAssistantContent(content: string): ParsedAssistantContent {
   const normalized = normalizeAssistantMarkdown(content);
   const blockMatch = normalized.match(/```json\s*([\s\S]*?selectedBalloonId[\s\S]*?)```/i);
   if (blockMatch) {
     const mapFocus = parseMapFocusObject(blockMatch[1].trim());
+    const withoutFocusBlock = normalized.replace(blockMatch[0], "").replace(/\n{3,}/g, "\n\n").trim();
+    const { tables, cleanedMarkdown } = parsePipeTables(withoutFocusBlock);
     return {
-      markdown: normalized.replace(blockMatch[0], "").replace(/\n{3,}/g, "\n\n").trim(),
+      markdown: cleanedMarkdown,
       mapFocus,
+      tables,
     };
   }
 
   const { mapFocus, cleanedMarkdown } = parseMapFocusList(normalized);
+  const { tables, cleanedMarkdown: tableCleanedMarkdown } = parsePipeTables(cleanedMarkdown);
   return {
-    markdown: cleanedMarkdown,
+    markdown: tableCleanedMarkdown,
     mapFocus,
+    tables,
   };
 }
 
-function MapFocusCard({ focus }: { focus: MapFocusHint }) {
-  const { selectBalloon, setMapView } = useFleetState();
+function AssistantDataTable({ table }: { table: AssistantTable }) {
+  return (
+    <div
+      style={{
+        margin: "8px 0 12px",
+        overflowX: "auto",
+        border: "1px solid #DBEAFE",
+        borderRadius: 12,
+        background: "#F8FBFF",
+      }}
+    >
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+        <thead>
+          <tr style={{ background: "#E0F2FE" }}>
+            {table.headers.map((header, index) => (
+              <th
+                key={`${header}-${index}`}
+                style={{
+                  padding: "10px 12px",
+                  textAlign: "left",
+                  color: "#0F172A",
+                  borderBottom: "1px solid #BFDBFE",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((row, rowIndex) => (
+            <tr key={`row-${rowIndex}`}>
+              {table.headers.map((_, cellIndex) => (
+                <td
+                  key={`cell-${rowIndex}-${cellIndex}`}
+                  style={{
+                    padding: "9px 12px",
+                    borderBottom: rowIndex === table.rows.length - 1 ? "none" : "1px solid #E5E7EB",
+                    color: "#334155",
+                    verticalAlign: "top",
+                  }}
+                >
+                  {row[cellIndex] ?? ""}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
+function MapFocusCard({
+  focus,
+  onFocusMap,
+}: {
+  focus: MapFocusHint;
+  onFocusMap: (focus: MapFocusHint) => void;
+}) {
   return (
     <div
       style={{
@@ -151,14 +275,7 @@ function MapFocusCard({ focus }: { focus: MapFocusHint }) {
       </div>
       <button
         type="button"
-        onClick={() => {
-          if (focus.selectedBalloonId) {
-            selectBalloon(focus.selectedBalloonId);
-          }
-          if (focus.mapCenter && focus.mapZoom) {
-            setMapView(focus.mapCenter, focus.mapZoom);
-          }
-        }}
+        onClick={() => onFocusMap(focus)}
         style={{
           marginTop: 12,
           width: "100%",
@@ -177,7 +294,13 @@ function MapFocusCard({ focus }: { focus: MapFocusHint }) {
   );
 }
 
-function AssistantMessage({ content }: { content: string }) {
+function AssistantMessage({
+  content,
+  onFocusMap,
+}: {
+  content: string;
+  onFocusMap: (focus: MapFocusHint) => void;
+}) {
   const parsedContent = parseAssistantContent(content);
 
   return (
@@ -280,7 +403,10 @@ function AssistantMessage({ content }: { content: string }) {
           {parsedContent.markdown}
         </ReactMarkdown>
       )}
-      {parsedContent.mapFocus && <MapFocusCard focus={parsedContent.mapFocus} />}
+      {parsedContent.tables.map((table, index) => (
+        <AssistantDataTable key={`table-${index}`} table={table} />
+      ))}
+      {parsedContent.mapFocus && <MapFocusCard focus={parsedContent.mapFocus} onFocusMap={onFocusMap} />}
     </div>
   );
 }
@@ -331,11 +457,31 @@ async function fetchAssistantReply(messages: DisplayMessage[], signal: AbortSign
 }
 
 export function AgentSidebar() {
+  const { selectBalloon, setMapView } = useFleetState();
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [messages, isLoading]);
+
+  function handleFocusMap(focus: MapFocusHint) {
+    if (focus.selectedBalloonId) {
+      selectBalloon(focus.selectedBalloonId);
+    }
+    if (focus.mapCenter && focus.mapZoom != null) {
+      setMapView(focus.mapCenter, focus.mapZoom);
+    }
+  }
 
   function createMessageId() {
     return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -416,6 +562,7 @@ export function AgentSidebar() {
       </div>
 
       <div
+        ref={messagesContainerRef}
         style={{
           flex: 1,
           minHeight: 0,
@@ -470,7 +617,7 @@ export function AgentSidebar() {
             }}
           >
             {message.role === "assistant" ? (
-              <AssistantMessage content={message.content || "…"} />
+              <AssistantMessage content={message.content || "…"} onFocusMap={handleFocusMap} />
             ) : (
               message.content || "…"
             )}
@@ -494,6 +641,8 @@ export function AgentSidebar() {
             Thinking...
           </div>
         )}
+
+        <div ref={messagesEndRef} />
       </div>
 
       <form
