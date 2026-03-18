@@ -1,5 +1,8 @@
 import { bootstrap } from '@ms-fabric/workload-client';
 
+declare const __BUILD_TIMESTAMP__: string;
+console.log(`[SkyNav] Build: ${__BUILD_TIMESTAMP__}`);
+
 // Handle authentication redirect
 const redirectUriPath = '/close';
 const url = new URL(window.location.href);

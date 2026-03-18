@@ -10,6 +10,9 @@ export default defineConfig({
       "@shared": resolve(__dirname, "../../shared"),
     },
   },
+  define: {
+    __BUILD_TIMESTAMP__: JSON.stringify(new Date().toISOString()),
+  },
   build: {
     outDir: "dist",
     sourcemap: true,
