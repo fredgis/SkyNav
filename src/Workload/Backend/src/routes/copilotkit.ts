@@ -40,14 +40,15 @@ const azureADTokenProvider = getBearerTokenProvider(
   "https://cognitiveservices.azure.com/.default",
 );
 
-const endpoint =
+const rawEndpoint =
   process.env["SKYNAV_AZURE_OPENAI_ENDPOINT"] ??
-  "https://fgiai.cognitiveservices.azure.com";
+  "https://fgiai.openai.azure.com";
 const model =
   process.env["SKYNAV_AZURE_OPENAI_MODEL"] ?? "gpt-5.2";
 
-// Extract base origin from endpoint URL (strips any path like /openai/v1/)
-const endpointOrigin = new URL(endpoint).origin;
+// AzureOpenAI expects the resource endpoint and appends /openai internally.
+// Normalize any env var that may already include /openai or /openai/v1.
+const endpointOrigin = new URL(rawEndpoint).origin;
 
 const openai = new AzureOpenAI({
   azureADTokenProvider,
@@ -110,3 +111,5 @@ export function copilotKitRouter(
 ): void {
   void handler(req, res);
 }
+
+export { skynavAgent };

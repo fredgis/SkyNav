@@ -1,105 +1,92 @@
-import { Polyline, CircleMarker, Tooltip } from "react-leaflet";
-import type { BalloonTelemetry, FlightPhase } from "@/lib/types";
-import { FLIGHT_PHASE_COLORS } from "@/lib/types";
+import { useMemo } from "react";
+import { Marker, Polyline, Tooltip } from "react-leaflet";
+import L from "leaflet";
+import type { BalloonTelemetry } from "@/lib/types";
+import { getBalloonIcon } from "./BalloonIcon";
 
 interface BalloonTrajectoryProps {
   trajectory: BalloonTelemetry[];
 }
 
-/** Resolve color for a flight phase with a safe fallback */
-function phaseColor(phase: FlightPhase | undefined): string {
-  if (!phase) return "#9CA3AF";
-  return FLIGHT_PHASE_COLORS[phase] ?? "#9CA3AF";
-}
+const MAX_RENDERED_POINTS = 300;
 
-/**
- * Renders the balloon trajectory as colored polyline segments.
- * Each segment between two consecutive points inherits the flight_phase
- * color of the END point (i.e. the phase at that moment).
- * Small circle markers are placed at each point for visual clarity.
- */
 export function BalloonTrajectory({ trajectory }: BalloonTrajectoryProps) {
   if (trajectory.length < 2) return null;
 
-  // Build segments: each segment = pair of consecutive valid points
-  const segments: {
-    positions: [number, number][];
-    color: string;
-    phase: string;
-  }[] = [];
-
-  for (let i = 1; i < trajectory.length; i++) {
-    const prev = trajectory[i - 1]!;
-    const curr = trajectory[i]!;
-
-    // Skip invalid coordinates
-    if (
-      !Number.isFinite(prev.latitude) || !Number.isFinite(prev.longitude) ||
-      !Number.isFinite(curr.latitude) || !Number.isFinite(curr.longitude)
-    ) continue;
-
-    segments.push({
-      positions: [
-        [prev.latitude, prev.longitude],
-        [curr.latitude, curr.longitude],
-      ],
-      color: phaseColor(curr.flight_phase),
-      phase: curr.flight_phase ?? "unknown",
-    });
-  }
-
-  // Circle markers at each point (small dots showing individual readings)
-  const dots = trajectory.filter(
-    (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude),
+  const trajectoryPoints = trajectory.filter(
+    (point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude),
   );
+
+  if (trajectoryPoints.length < 2) return null;
+
+  const startPoint = trajectoryPoints[0]!;
+  const endPoint = trajectoryPoints[trajectoryPoints.length - 1]!;
+
+  const renderedPoints = useMemo(() => {
+    if (trajectoryPoints.length <= MAX_RENDERED_POINTS) {
+      return trajectoryPoints;
+    }
+
+    const step = Math.ceil(trajectoryPoints.length / MAX_RENDERED_POINTS);
+    const sampled = trajectoryPoints.filter((_, index) => index % step === 0);
+
+    if (sampled[0] !== startPoint) {
+      sampled.unshift(startPoint);
+    }
+    if (sampled[sampled.length - 1] !== endPoint) {
+      sampled.push(endPoint);
+    }
+
+    return sampled;
+  }, [endPoint, startPoint, trajectoryPoints]);
+
+  const renderedPositions = renderedPoints.map((point) => [point.latitude, point.longitude] as [number, number]);
+
+  const markerIcons = useMemo(() => {
+    return [startPoint, endPoint].map((point, index) => {
+      const isLatest = index === 1;
+      const size = isLatest ? 28 : 22;
+      const rawSvg = getBalloonIcon(point.flight_phase, false, point.heading_deg);
+      return L.divIcon({
+        html: `<div style="width:${size}px;height:${size}px;transform: translate(-50%, -100%); opacity:1">${rawSvg}</div>`,
+        className: "trajectory-balloon-marker",
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size],
+      });
+    });
+  }, [endPoint, startPoint]);
 
   return (
     <>
-      {/* Colored polyline segments */}
-      {segments.map((seg, i) => (
-        <Polyline
-          key={`seg-${i}`}
-          positions={seg.positions}
-          pathOptions={{
-            color: seg.color,
-            weight: 3,
-            opacity: 0.8,
-            // Fade older segments slightly
-            dashArray: i < segments.length * 0.3 ? "4 6" : undefined,
-          }}
-        />
-      ))}
+      <Polyline
+        positions={renderedPositions}
+        pathOptions={{
+          color: "#0F6CBD",
+          weight: 5,
+          opacity: 0.9,
+          lineCap: "round",
+          lineJoin: "round",
+        }}
+      />
 
-      {/* Dot markers along the path */}
-      {dots.map((point, i) => (
-        <CircleMarker
-          key={`dot-${i}`}
-          center={[point.latitude, point.longitude]}
-          radius={i === dots.length - 1 ? 5 : 2.5}
-          pathOptions={{
-            color: phaseColor(point.flight_phase),
-            fillColor: phaseColor(point.flight_phase),
-            fillOpacity: i === dots.length - 1 ? 1 : 0.6,
-            weight: i === dots.length - 1 ? 2 : 1,
-          }}
+      {[startPoint, endPoint].map((point, index) => (
+        <Marker
+          key={`traj-endpoint-marker-${index}`}
+          position={[point.latitude, point.longitude]}
+          icon={markerIcons[index]!}
+          interactive={false}
+          zIndexOffset={index === 1 ? 1400 : 1200}
         >
-          {/* Show tooltip only on every 10th dot + first + last to avoid clutter */}
-          {(i === 0 || i === dots.length - 1 || i % 10 === 0) && (
-            <Tooltip direction="top" offset={[0, -4]} opacity={0.9}>
-              <div style={{ fontSize: "11px", lineHeight: 1.4 }}>
-                <strong>#{i + 1}</strong> — {point.flight_phase}
-                <br />
-                {(point.altitude_m ?? 0).toFixed(0)}m
-                {" · "}
-                {(point.speed_kmh ?? 0).toFixed(1)} km/h
-                <br />
-                <span style={{ color: "#9CA3AF", fontSize: "10px" }}>
-                  {point.timestamp ? new Date(point.timestamp).toLocaleTimeString() : "—"}
-                </span>
-              </div>
-            </Tooltip>
-          )}
-        </CircleMarker>
+          <Tooltip direction="top" offset={[0, -10]} opacity={0.95}>
+            <div style={{ fontSize: "11px", lineHeight: 1.4 }}>
+              <strong>{index === 0 ? "Departure" : "Arrival"}</strong> — {point.flight_phase}
+              <br />
+              {(point.altitude_m ?? 0).toFixed(0)}m
+              {" · "}
+              {(point.speed_kmh ?? 0).toFixed(1)} km/h
+            </div>
+          </Tooltip>
+        </Marker>
       ))}
     </>
   );

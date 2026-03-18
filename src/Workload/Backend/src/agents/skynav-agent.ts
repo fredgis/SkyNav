@@ -201,6 +201,11 @@ export interface SkyNavAgentConfig {
   systemPrompt: string;
 }
 
+export interface SkyNavChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
 /** Short-lived dedup cache — entries expire after 30 seconds. */
 const _recentMessages = new Map<string, number>();
 const DEDUP_TTL_MS = 30_000;
@@ -274,7 +279,75 @@ export class SkyNavAgent extends AbstractAgent {
     });
   }
 
+  async respond(history: SkyNavChatMessage[]): Promise<string> {
+    return this.completeChat(history);
+  }
+
   // ── Core: multi-turn chat with tool calling ──────────────────────────────
+
+  private async completeChat(history: SkyNavChatMessage[]): Promise<string> {
+    const messages: ChatCompletionMessageParam[] = [
+      { role: "system", content: this.systemPrompt },
+      ...history.map((message) => ({
+        role: message.role,
+        content: message.content,
+      })),
+    ];
+
+    const MAX_TOOL_ROUNDS = 5;
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const response = await this.openai.chat.completions.create({
+        model: this.modelName,
+        messages,
+        tools: TOOLS,
+        stream: false,
+      });
+
+      const choice = response.choices[0];
+      if (!choice) break;
+
+      const assistantMsg = choice.message;
+      const toolCalls = assistantMsg.tool_calls;
+
+      if (toolCalls && toolCalls.length > 0) {
+        messages.push(assistantMsg);
+
+        for (const tc of toolCalls) {
+          const toolName = tc.function.name;
+          let args: Record<string, unknown> = {};
+          try {
+            args = JSON.parse(tc.function.arguments || "{}");
+          } catch {
+            args = {};
+          }
+
+          const result = await executeTool(toolName, args);
+          messages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            content: result,
+          });
+        }
+        continue;
+      }
+
+      if (typeof assistantMsg.content === "string" && assistantMsg.content.trim()) {
+        return assistantMsg.content;
+      }
+
+      if (Array.isArray(assistantMsg.content)) {
+        const text = assistantMsg.content
+          .map((part) => (part.type === "text" ? part.text : ""))
+          .join("\n")
+          .trim();
+        if (text) return text;
+      }
+
+      break;
+    }
+
+    return "I couldn't produce a response for that request.";
+  }
 
   private async streamChat(
     input: RunAgentInput,
@@ -288,78 +361,18 @@ export class SkyNavAgent extends AbstractAgent {
 
     emit({ type: EventType.RUN_STARTED, runId, threadId });
 
-    // Build messages
-    const messages: ChatCompletionMessageParam[] = [
-      { role: "system", content: this.systemPrompt },
-    ];
+    const history = (input.messages ?? [])
+      .filter((message) => message.role === "user" || message.role === "assistant")
+      .map((message) => ({
+        role: message.role as "user" | "assistant",
+        content: ((message as Record<string, unknown>).content as string | undefined) ?? "",
+      }));
 
-    for (const msg of input.messages ?? []) {
-      if (msg.role === "user" || msg.role === "assistant") {
-        messages.push({
-          role: msg.role as "user" | "assistant",
-          content: (msg as Record<string, unknown>).content as string ?? "",
-        });
-      }
-    }
-
-    // Tool-call loop: keep calling OpenAI until we get a text response (max 5 rounds)
-    const MAX_TOOL_ROUNDS = 5;
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const response = await this.openai.chat.completions.create({
-        model: this.modelName,
-        messages,
-        tools: TOOLS,
-        stream: false, // non-streaming for tool call detection
-      });
-
-      const choice = response.choices[0];
-      if (!choice) break;
-
-      const assistantMsg = choice.message;
-      const toolCalls = assistantMsg.tool_calls;
-
-      if (toolCalls && toolCalls.length > 0) {
-        // Add assistant message with tool calls to history
-        messages.push(assistantMsg);
-
-        // Execute each tool call
-        for (const tc of toolCalls) {
-          const toolName = tc.function.name;
-          let args: Record<string, unknown> = {};
-          try {
-            args = JSON.parse(tc.function.arguments || "{}");
-          } catch { /* empty args */ }
-
-          console.log(`[SkyNavAgent] Tool call: ${toolName}(${JSON.stringify(args)})`);
-
-          // Emit AG-UI tool events
-          emit({ type: EventType.TOOL_CALL_START, toolCallId: tc.id, toolCallName: toolName, parentMessageId: runId });
-          emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: tc.id, delta: tc.function.arguments || "{}" });
-
-          const result = await executeTool(toolName, args);
-
-          emit({ type: EventType.TOOL_CALL_END, toolCallId: tc.id });
-
-          // Add tool result to messages
-          messages.push({
-            role: "tool",
-            tool_call_id: tc.id,
-            content: result,
-          });
-        }
-        // Loop back for next OpenAI call with tool results
-        continue;
-      }
-
-      // No tool calls — emit the text response directly
-      if (assistantMsg.content) {
-        const messageId = crypto.randomUUID();
-        emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
-        emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: assistantMsg.content });
-        emit({ type: EventType.TEXT_MESSAGE_END, messageId });
-      }
-      break; // Done
-    }
+    const assistantText = await this.completeChat(history);
+    const messageId = crypto.randomUUID();
+    emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
+    emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: assistantText });
+    emit({ type: EventType.TEXT_MESSAGE_END, messageId });
 
     emit({ type: EventType.RUN_FINISHED, runId, threadId });
     subscriber.complete();

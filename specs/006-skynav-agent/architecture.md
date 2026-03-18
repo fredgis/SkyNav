@@ -2,7 +2,9 @@
 
 ## Overview
 
-SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon fleet map, a conversational AI agent, and an ontology viewer inside the Fabric portal. The frontend runs in a Fabric iframe at `skynav.fredgis.com`. The backend hosts a CopilotKit `CopilotRuntime` that orchestrates Azure OpenAI and 4 MCP servers. All AI tool calls go through MCP — the runtime has zero custom tools.
+SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon fleet map, a conversational AI agent, and an ontology viewer inside the Fabric portal. The frontend runs in a Fabric iframe at `skynav.fredgis.com`. The backend hosts a CopilotKit `CopilotRuntime` backed by Azure OpenAI and a custom `SkyNavAgent` for domain-specific tool execution. The current chat experience uses a custom headless sidebar built on `@copilotkit/react-core`; the packaged `@copilotkit/react-ui` layer is no longer used.
+
+The conversational runtime currently relies on direct backend tools (`get_fleet_status`, `get_balloon_detail`, `get_active_alerts`, `get_weather`) implemented in `SkyNavAgent`. MCP servers still exist in the repository as adjacent capabilities, but they are not the active execution path for the production chat flow.
 
 The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them.
 
@@ -12,13 +14,15 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 |----------|-----------|
 | **Single source of truth** for types | `src/shared/types.ts` — imported by Frontend, Backend, and MCP servers |
 | **Unified TTL cache** | `src/shared/ttl-cache.ts` — replaces 3 separate cache implementations, max 200 entries |
-| **CopilotRuntime native** | `@copilotkit/runtime` + `OpenAIAdapter` + `AzureOpenAI` — zero custom bridge code, ~50 lines of config |
+| **Copilot runtime + custom agent** | `@copilotkit/runtime` + `OpenAIAdapter` + `SkyNavAgent` — lightweight runtime wrapper with domain tools executed server-side |
+| **Headless chat UI** | `AgentSidebar.tsx` posts directly to `/api/chat` — avoids the failing Copilot message accept path while keeping the custom UI |
 | **State bridge** | `App.tsx` consumes `useFleetState()` → agent STATE_DELTA reaches the map |
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
-| **Auth on all routes** | `fabricAuthMiddleware` (jose JWKS) on copilotkit/telemetry/ontology, `webhookAuthMiddleware` on webhook |
+| **Selective route auth** | `fabricAuthMiddleware` (jose JWKS) on telemetry/ontology, `webhookAuthMiddleware` on webhook, Copilot runtime currently exposed behind rate limiting only |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
 | **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider` — zero API keys |
-| **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (10/min) and `/api/webhook` (30/min) |
+| **Rate limiting** | `express-rate-limit` on `/api/copilotkit` (30/min) and `/api/webhook` (30/min) |
+| **Responsive trajectory rendering** | `BalloonTrajectory.tsx` samples long histories, draws a single route line, and renders only departure/arrival balloon markers |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
 | **NODE_ENV strict** | `=== "development"` for auth bypass (not `!== "production"`) — default-deny in unknown environments |
 | **Timing-safe webhook** | `crypto.timingSafeEqual` for HMAC secret comparison — prevents timing side-channel |
@@ -60,13 +64,13 @@ graph TB
             App["App.tsx"]
             MapTab["🗺️ Map View"]
             OntoTab["🧠 Ontology View"]
-            Sidebar["💬 AgentSidebar"]
+            Sidebar["💬 AgentSidebar.tsx<br/>(headless Copilot chat)"]
         end
 
         subgraph MapComponents[" Map Components "]
             FleetMap["FleetMap.tsx<br/>(Leaflet + OSM)"]
             BalloonMarker["BalloonMarker.tsx<br/>(SVG icons × 4 states)"]
-            FlightPath["FlightPath.tsx"]
+            FlightPath["BalloonTrajectory.tsx<br/>(sampled line + endpoints)"]
             FlightProjection["FlightProjection.tsx"]
             LandingSite["LandingSiteMarker.tsx"]
         end
@@ -100,7 +104,8 @@ graph TB
         Express["Express"]
 
         subgraph Routes[" Routes "]
-            CopilotKit["/api/copilotkit<br/>(SSE stream)"]
+            ChatRoute["/api/chat<br/>(direct JSON chat)"]
+            CopilotKit["/api/copilotkit<br/>(CopilotRuntime stream)"]
             Telemetry["/api/telemetry"]
             Webhook["/api/webhook/activator"]
             OntologyProxy["/api/ontology"]
@@ -110,7 +115,7 @@ graph TB
         FabricAuth["fabric-auth.ts<br/>(jose JWKS)"]
         WebhookAuth["webhook-auth.ts<br/>(HMAC)"]
         SessionRegistry["session-registry.ts<br/>(SSE broadcast)"]
-        CopilotRuntime["CopilotRuntime<br/>(OpenAIAdapter + MCP)"]
+        CopilotRuntime["CopilotRuntime<br/>(OpenAIAdapter + SkyNavAgent)"]
     end
 
     subgraph MCP[" MCP Servers — stdio "]
@@ -149,11 +154,10 @@ graph TB
 
     Sidebar --> GenerativeUI & FleetState & ChatSuggestions
 
-    Sidebar -->|CopilotKit protocol| CopilotKit
+    Sidebar -->|JSON chat| ChatRoute
     CopilotKit --> CopilotRuntime
-    CopilotRuntime -->|stdio| DataMCP & OntologyMCP & WindMCP & MeteoMCP
 
-    FabricAuth --> CopilotKit & Telemetry & OntologyProxy
+    FabricAuth --> Telemetry & OntologyProxy
     WebhookAuth --> Webhook
     SessionRegistry --> CopilotKit & Webhook
 
@@ -628,7 +632,7 @@ stateDiagram-v2
     class UIToAgent uiFlow
 ```
 
-The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent and the React frontend. When the agent calls `get_balloon_detail`, a `STATE_DELTA` event updates `selectedBalloonId` and `mapCenter` — the map pans automatically. When the user clicks a balloon on the map, the state update flows back to the agent context.
+The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent and the React frontend. When the agent updates selection-related state, a `STATE_DELTA` event updates `selectedBalloonId` and `mapCenter` so the map pans automatically. When the user clicks a balloon on the map, the state update flows back to the agent context.
 
 ---
 
@@ -636,39 +640,41 @@ The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent 
 
 ### Architecture Chain
 
-The agent uses **CopilotKit CopilotRuntime** — CopilotKit's native server-side runtime that handles LLM orchestration, MCP tool execution, and streaming natively. Zero custom bridge code:
+The agent uses **CopilotKit CopilotRuntime** as the transport/runtime layer, but the domain behavior now lives in a custom `SkyNavAgent`. The frontend uses a custom headless `AgentSidebar` that calls `/api/chat` directly instead of the packaged CopilotKit UI.
 
 ```
-User message (CopilotKit React)
-  → POST /api/copilotkit
-    → copilotRuntimeNodeHttpEndpoint (Express middleware)
-      → CopilotRuntime { remoteActions: 4 MCP servers, instructions: AGENTS.md }
-        → OpenAIAdapter → AzureOpenAI (gpt-5.2 via Managed Identity)
-          → MCP tool calls (stdio) → results → LLM continues
-      → CopilotKit protocol (SSE) → React hooks (useCopilotChat, useCoAgent)
+User message (AgentSidebar)
+    → POST /api/chat
+        → chatRouter
+            → skynavAgent.respond(history)
+                → OpenAIAdapter / AzureOpenAI (gpt-5.2 via Managed Identity)
+                → SkyNavAgent executeTool() → KQL / backend data sources → LLM continues
+            → JSON response → AgentSidebar renders assistant reply
 ```
 
-**Avant** : un agent custom `CopilotSDKAgent` (~420 lignes) traduisait manuellement les events Copilot SDK → AG-UI → SSE. **Maintenant** : `CopilotRuntime` + `OpenAIAdapter` + `copilotRuntimeNodeHttpEndpoint` font tout ça nativement en ~50 lignes de configuration dans `routes/copilotkit.ts`.
+The key runtime change from the latest debugging cycle is Azure endpoint normalization in `routes/copilotkit.ts`: the backend now strips any `/openai` or `/openai/v1` suffix from `SKYNAV_AZURE_OPENAI_ENDPOINT` before constructing `AzureOpenAI`, matching the SDK's expected resource endpoint shape.
 
 ### System Prompt
 
-Le fichier `src/AGENTS.md` est chargé au démarrage et injecté via `CopilotRuntime({ instructions })`. Il définit :
+Le fichier `src/AGENTS.md` est chargé au démarrage et passé à `SkyNavAgent` comme system prompt. Il définit :
 
 - **Persona** : gestionnaire de flotte de montgolfières, expert en dynamique de vol, météo, réglementations aéronautiques, intelligence géospatiale
-- **20 outils** répartis sur 4 MCP servers (pas de tools custom dans le runtime)
+- **Le comportement métier** attendu pour la flotte, la météo et les recommandations opérationnelles
 - **Guidelines** : toujours vérifier météo + vent + zones restreintes + NOTAMs avant de recommander un vol
 - **Aucune restriction géographique** — fonctionne pour toute zone d'opération
 
-### MCP Servers (20 tools)
+### Active Chat Tools
 
-La configuration est centralisée dans `src/mcp.json` — le `CopilotRuntime` spawne chaque serveur via `stdio` en tant que `remoteActions` :
+Le flux conversationnel actif repose actuellement sur les tools serveur exposés par `SkyNavAgent` :
 
-| MCP Server | Tools | Data Source |
+| Tool | Purpose | Data Source |
 |---|---|---|
-| **skynav-data** | 7 — `get_fleet_status`, `get_balloon_detail`, `get_flight_history`, `get_active_alerts`, `recommend_landing_site`, `plan_flight`, `get_notams` | KQL Eventhouse |
-| **skynav-ontology** | 5 — `get_entities`, `get_entity_detail`, `get_relationships`, `search_ontology`, `check_restricted_zones` | Fabric IQ API |
-| **skynav-wind** | 3 — `get_wind_grid`, `get_wind_at_altitude`, `get_wind_forecast` | Open-Meteo pressure-level |
-| **open-meteo** | 5 — `get_weather`, `get_forecast`, `get_air_quality`, `geocode_location`, `get_sunrise_sunset` | Open-Meteo public API |
+| `get_fleet_status` | Latest fleet positions and operational metrics | KQL Eventhouse |
+| `get_balloon_detail` | Telemetry history and operational metrics for one balloon | KQL Eventhouse |
+| `get_active_alerts` | Active alerts filtered by balloon or severity | KQL Eventhouse |
+| `get_weather` | Latest weather observations near a point | KQL Eventhouse |
+
+The repository still contains MCP servers under `src/mcp-servers/`, but they are not wired as `remoteActions` in the current `CopilotRuntime` configuration.
 
 ### LLM Provider
 
@@ -681,18 +687,36 @@ Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par
 
 En production → Managed Identity de l'App Service. En local → Azure CLI ou VS Code credentials.
 
-Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (endpoint) + `SKYNAV_AZURE_OPENAI_MODEL` (deployment name).
+Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (resource endpoint, normalized to origin) + `SKYNAV_AZURE_OPENAI_MODEL` (deployment name).
 
 ### Frontend Integration
 
-Le Frontend ne change pas — `<CopilotKit runtimeUrl="/api/copilotkit">` parle le même protocole que CopilotRuntime. Les hooks utilisés :
+Le Frontend conserve `@copilotkit/react-core` pour l'état co-agent et les actions génératives, mais la couche UI packagée n'est plus utilisée. `index.ui.tsx` et `AppWithCopilot.tsx` enveloppent toujours l'application avec `<CopilotKit runtimeUrl=... headers=...>`, tandis que `AgentSidebar.tsx` appelle désormais directement `/api/chat`.
 
 | Hook | Usage |
 |---|---|
 | `useCoAgent<SkyNavAgentState>` | Synchronise l'état agent ↔ UI (sélection balloon, map pan/zoom, alertes, couches météo) |
 | `useCopilotAction` | 4 actions generative UI : `render_balloon_info`, `render_flight_plan`, `render_alert`, `render_scoring_table` |
 | `useCopilotChatSuggestions` | Suggestions contextuelles selon l'état fleet (alertes actives, balloon sélectionné) |
-| `CopilotSidebar` | Panneau conversationnel avec branding SkyNav |
+| `useCopilotChat` | Conservé pour les intégrations Copilot existantes hors du flux principal de saisie utilisateur |
+
+### Direct Chat Fallback
+
+The user-facing sidebar now bypasses the failing Copilot message submission path:
+
+- `AgentSidebar.tsx` manages local message history and loading state
+- it posts `{ messages }` to `/api/chat`
+- `chat.ts` validates the payload with Zod and delegates to `skynavAgent.respond()`
+- `SkyNavAgent` reuses the same Azure OpenAI + tool-calling loop as the streaming runtime, but returns a plain assistant string
+
+### Trajectory Rendering
+
+The selected-balloon route is now optimized for responsiveness:
+
+- `useBalloonTrajectory.ts` clears stale route state immediately when the selection changes
+- `BalloonTrajectory.tsx` samples long histories to a capped number of points before drawing
+- only the departure and arrival balloon markers are rendered on the route
+- `FleetMap.tsx` fits the map to the trajectory endpoints instead of every historical point
 
 ---
 

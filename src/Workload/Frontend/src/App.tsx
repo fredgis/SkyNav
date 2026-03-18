@@ -9,7 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useFleetState } from "./hooks/useFleetState";
 import { useBalloonTrajectory } from "./hooks/useBalloonTrajectory";
-import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, type FlightPhase } from "@/lib/types";
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLIGHT_PHASES, type FlightPhase } from "@/lib/types";
 
 function App() {
   // Agent-managed state (primary data source — populated via STATE_DELTA from agent)
@@ -28,7 +28,7 @@ function App() {
   const { balloons: polledBalloons, lastUpdate } = useTelemetry();
 
   // Trajectory for selected balloon
-  const { trajectory, isLoading: trajectoryLoading } = useBalloonTrajectory(state.selectedBalloonId);
+  const { trajectory, isLoading: trajectoryLoading, pushTelemetry } = useBalloonTrajectory(state.selectedBalloonId);
 
   // Debug: log when selection changes
   useEffect(() => {
@@ -38,23 +38,24 @@ function App() {
   }, [state.selectedBalloonId, trajectory.length, trajectoryLoading]);
 
   // UI-only local state (not shared with agent)
-  const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(new Set());
+  const [activeFilters, setActiveFilters] = useState<Set<FlightPhase>>(() => new Set(FLIGHT_PHASES));
   const [searchQuery, setSearchQuery] = useState("");
 
   // Feed polled telemetry into agent state as a fallback data source
   useEffect(() => {
     if (polledBalloons.length > 0) {
       updateFleetData(polledBalloons);
+      // Also accumulate into trajectory local buffer
+      pushTelemetry(polledBalloons);
     }
-  }, [polledBalloons, updateFleetData]);
+  }, [polledBalloons, updateFleetData, pushTelemetry]);
 
   // Use agent state as the source of truth for balloons
   const balloons = state.fleetData ?? [];
 
   // Filter balloons by phase and search query
   const filteredBalloons = balloons.filter((balloon) => {
-    const phaseMatch =
-      activeFilters.size === 0 || activeFilters.has(balloon.flight_phase);
+    const phaseMatch = activeFilters.has(balloon.flight_phase);
     const searchMatch =
       searchQuery === "" ||
       (balloon.balloon_id ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||

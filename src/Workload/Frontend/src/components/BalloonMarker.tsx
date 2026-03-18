@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from "react";
 import { Marker, Tooltip } from "react-leaflet";
 import L from "leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
@@ -7,28 +8,33 @@ import { getBalloonIcon } from "./BalloonIcon";
 interface BalloonMarkerProps {
   balloon: BalloonTelemetry;
   isSelected: boolean;
+  onBalloonClick?: (id: string) => void;
 }
 
-/**
- * Pure display component — no click handlers.
- * Click detection is handled at map level (MapClickHandler) for reliability.
- */
-export function BalloonMarker({ balloon, isSelected }: BalloonMarkerProps) {
+export function BalloonMarker({ balloon, isSelected, onBalloonClick }: BalloonMarkerProps) {
   const rawSvg = getBalloonIcon(balloon.flight_phase, false, balloon.heading_deg);
 
-  const icon = L.divIcon({
-    html: rawSvg,
+  const icon = useMemo(() => L.divIcon({
+    html: `<div style="pointer-events:auto;cursor:pointer;width:100%;height:100%">${rawSvg}</div>`,
     className: `balloon-marker ${isSelected ? "balloon-marker--selected" : ""}`,
     iconSize: [40, 40],
     iconAnchor: [20, 40],
-  });
+  }), [rawSvg, isSelected]);
 
   const phaseColor = FLIGHT_PHASE_COLORS[balloon.flight_phase] ?? "#6B7280";
+
+  const handleClick = useCallback(() => {
+    console.log("[BalloonMarker] clicked:", balloon.balloon_id);
+    onBalloonClick?.(balloon.balloon_id);
+  }, [balloon.balloon_id, onBalloonClick]);
 
   return (
     <Marker
       position={[balloon.latitude, balloon.longitude]}
       icon={icon}
+      interactive={true}
+      bubblingMouseEvents={false}
+      eventHandlers={{ click: handleClick }}
     >
       <Tooltip direction="top" offset={[0, -40]} opacity={0.95}>
         <div style={{ minWidth: "200px", fontSize: "12px", lineHeight: 1.5 }}>

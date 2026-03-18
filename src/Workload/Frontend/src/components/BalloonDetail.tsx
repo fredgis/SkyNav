@@ -15,15 +15,20 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
 
   return (
     <div
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
       style={{
-        position: "fixed",
-        right: 0,
-        top: 0,
-        bottom: 0,
-        width: "400px",
+        position: "absolute",
+        right: 16,
+        top: 16,
+        bottom: 16,
+        width: "360px",
+        maxWidth: "calc(100% - 32px)",
         background: "white",
         boxShadow: "-4px 0 12px rgba(0,0,0,0.15)",
-        zIndex: 1000,
+        borderRadius: 16,
+        border: "1px solid #E5E7EB",
+        zIndex: 700,
         display: "flex",
         flexDirection: "column",
         animation: "slideIn 0.3s ease-out",
@@ -57,7 +62,10 @@ export function BalloonDetail({ balloon, onClose }: BalloonDetailProps) {
         <Button
           appearance="subtle"
           icon={<Dismiss24Regular />}
-          onClick={onClose}
+          onClick={(event) => {
+            event.stopPropagation();
+            onClose();
+          }}
           aria-label="Close"
         />
       </div>

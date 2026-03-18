@@ -33,7 +33,7 @@ telemetryRouter.get("/fleet", async (_req: Request, res: Response) => {
 
 /**
  * GET /api/telemetry/balloon/:balloonId
- * Returns the last 100 telemetry records for a specific balloon.
+ * Returns telemetry history for a specific balloon.
  */
 telemetryRouter.get("/balloon/:balloonId", async (req: Request, res: Response) => {
   const balloonId = req.params["balloonId"];
@@ -49,14 +49,13 @@ telemetryRouter.get("/balloon/:balloonId", async (req: Request, res: Response) =
       balloon_telemetry
       | where balloon_id == "${balloonId}"
       | order by timestamp desc
-      | take 100
       | project balloon_id, timestamp, latitude, longitude, altitude_m,
                 heading_deg, speed_kmh, wind_speed_kmh, wind_direction_deg,
                 temperature_c, propane_level_pct, passenger_count,
                 flight_phase, pilot_name, battery_pct
     `);
 
-    res.json({ records });
+    res.json({ records, totalRecords: records.length });
   } catch (error) {
     console.error(`KQL balloon query failed for ${balloonId}:`, error);
     res.status(500).json({

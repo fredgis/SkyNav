@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@copilotkit/react-core": "^1.50.0",
-    "@copilotkit/react-ui": "^1.50.0",
     "@fluentui/react": "^8.120.0",
     "@fluentui/react-components": "^9.54.0",
     "@ms-fabric/workload-client": "^3.0.0",

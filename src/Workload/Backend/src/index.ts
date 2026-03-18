@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { healthRouter } from "./routes/health.js";
+import { chatRouter } from "./routes/chat.js";
 import { copilotKitRouter } from "./routes/copilotkit.js";
 import { telemetryRouter } from "./routes/telemetry.js";
 import { webhookRouter } from "./routes/webhook.js";
@@ -53,7 +54,8 @@ const webhookRateLimiter = rateLimit({
 // Routes
 // ---------------------------------------------------------------------------
 app.use("/health", healthRouter);
-app.use("/api/copilotkit", copilotRateLimiter, fabricAuthMiddleware, copilotKitRouter);
+app.use("/api/chat", copilotRateLimiter, chatRouter);
+app.use("/api/copilotkit", copilotRateLimiter, copilotKitRouter);
 app.use("/api/telemetry", fabricAuthMiddleware, telemetryRouter);
 app.use("/api/webhook", webhookRateLimiter, webhookAuthMiddleware, webhookRouter);
 app.use("/api/ontology", fabricAuthMiddleware, ontologyRouter);

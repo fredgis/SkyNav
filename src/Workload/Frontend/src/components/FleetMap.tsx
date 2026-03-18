@@ -1,6 +1,5 @@
 import { useEffect } from "react";
-import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import L from "leaflet";
+import { MapContainer, TileLayer, useMap } from "react-leaflet";
 import type { BalloonTelemetry } from "@/lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/types";
 import { BalloonMarker } from "./BalloonMarker";
@@ -27,11 +26,13 @@ function MapController({
   balloons,
   mapCenter,
   mapZoom,
+  trajectory,
 }: {
   selectedBalloonId: string | null;
   balloons: BalloonTelemetry[];
   mapCenter?: { lat: number; lng: number };
   mapZoom?: number;
+  trajectory?: BalloonTelemetry[];
 }) {
   const map = useMap();
 
@@ -40,7 +41,23 @@ function MapController({
     // Without this, Leaflet's internal center can be NaN in Fabric iframes.
     const timer = setTimeout(() => {
       try {
-        if (selectedBalloonId) {
+        const trajectoryPoints = (trajectory ?? []).filter((point) =>
+          isValidCoord(point.latitude, point.longitude),
+        );
+
+        if (selectedBalloonId && trajectoryPoints.length > 1) {
+          const startPoint = trajectoryPoints[0]!;
+          const endPoint = trajectoryPoints[trajectoryPoints.length - 1]!;
+
+          map.fitBounds([
+            [startPoint.latitude, startPoint.longitude],
+            [endPoint.latitude, endPoint.longitude],
+          ], {
+            paddingTopLeft: [40, 40],
+            paddingBottomRight: [440, 40],
+            maxZoom: 17,
+          });
+        } else if (selectedBalloonId) {
           const balloon = balloons.find((b) => b.balloon_id === selectedBalloonId);
           if (balloon && isValidCoord(balloon.latitude, balloon.longitude)) {
             map.flyTo([balloon.latitude, balloon.longitude], 14, { duration: 1 });
@@ -64,7 +81,7 @@ function MapController({
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [selectedBalloonId, balloons, mapCenter, mapZoom, map]);
+  }, [selectedBalloonId, balloons, mapCenter, mapZoom, map, trajectory]);
 
   return null;
 }
@@ -85,43 +102,6 @@ function MapSizeInvalidator() {
     }, 200);
     return () => clearTimeout(t);
   }, [map]);
-  return null;
-}
-
-/**
- * Map-level click handler — detects clicks near balloon markers.
- * Bypasses ALL Leaflet marker/divIcon event issues by using
- * pixel-distance proximity detection on the map click event.
- */
-function MapClickHandler({
-  balloons,
-  onBalloonClick,
-}: {
-  balloons: BalloonTelemetry[];
-  onBalloonClick: (id: string) => void;
-}) {
-  const map = useMapEvents({
-    click(e) {
-      const clickPoint = map.latLngToContainerPoint(e.latlng);
-      let closestId: string | null = null;
-      let closestDist = Infinity;
-
-      for (const b of balloons) {
-        if (!isValidCoord(b.latitude, b.longitude)) continue;
-        const pt = map.latLngToContainerPoint(L.latLng(b.latitude, b.longitude));
-        const dist = clickPoint.distanceTo(pt);
-        if (dist < 35 && dist < closestDist) {
-          closestId = b.balloon_id;
-          closestDist = dist;
-        }
-      }
-
-      if (closestId) {
-        console.log("[MapClickHandler] Balloon selected:", closestId, "dist:", closestDist.toFixed(0), "px");
-        onBalloonClick(closestId);
-      }
-    },
-  });
   return null;
 }
 
@@ -149,9 +129,13 @@ export function FleetMap({
         .balloon-marker {
           background: transparent !important;
           border: none !important;
-          cursor: pointer;
-          pointer-events: all !important;
+          cursor: pointer !important;
+          pointer-events: auto !important;
           transition: transform 0.2s ease;
+        }
+        .balloon-marker * {
+          pointer-events: auto !important;
+          cursor: pointer !important;
         }
         .balloon-marker:hover {
           transform: scale(1.3);
@@ -162,8 +146,18 @@ export function FleetMap({
           filter: drop-shadow(0 0 8px #3B82F6);
           z-index: 999 !important;
         }
+        /* Ensure leaflet icon wrappers don't eat events */
+        .leaflet-marker-icon {
+          pointer-events: auto !important;
+          cursor: pointer !important;
+        }
         /* Ensure tooltips don't block marker clicks */
         .leaflet-tooltip { pointer-events: none !important; }
+        .leaflet-tooltip-pane { pointer-events: none !important; }
+        .trajectory-balloon-marker {
+          background: transparent !important;
+          border: none !important;
+        }
       `}</style>
 
       <MapContainer
@@ -173,15 +167,12 @@ export function FleetMap({
         zoomControl={true}
       >
         <TileLayer
-          attribution='Tiles &copy; Esri &mdash; National Geographic'
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}"
-          maxZoom={16}
+          attribution='Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), and the GIS User Community'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+          maxZoom={20}
         />
         
         <MapSizeInvalidator />
-
-        {/* Map-level click handler for balloon selection */}
-        <MapClickHandler balloons={balloons} onBalloonClick={onBalloonClick} />
 
         {/* Trajectory trail for selected balloon */}
         {trajectory && trajectory.length > 1 && (
@@ -193,6 +184,7 @@ export function FleetMap({
           balloons={balloons}
           mapCenter={mapCenter}
           mapZoom={mapZoom}
+          trajectory={trajectory}
         />
 
         {balloons
@@ -202,6 +194,7 @@ export function FleetMap({
               key={balloon.balloon_id}
               balloon={balloon}
               isSelected={selectedBalloonId === balloon.balloon_id}
+              onBalloonClick={onBalloonClick}
             />
           ))}
       </MapContainer>

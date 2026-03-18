@@ -1,4 +1,5 @@
 import { createBrowserHistory } from "history";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { FluentProvider, webLightTheme } from "@fluentui/react-components";
 import { createWorkloadClient, InitParams } from "@ms-fabric/workload-client";
@@ -8,6 +9,8 @@ import App from "./App";
 import { AgentSidebar } from "./components/AgentSidebar";
 import { useGenerativeUI } from "./components/GenerativeUI";
 import { useChatSuggestions } from "./hooks/useChatSuggestions";
+import { useWorkloadClient } from "./context/WorkloadContext";
+import { authHeaders, getFabricToken } from "./lib/auth-helper";
 
 function CopilotIntegration() {
   useGenerativeUI();
@@ -20,10 +23,46 @@ function CopilotIntegration() {
         <App />
       </div>
       {/* Agent chat panel — fixed width on the right */}
-      <div style={{ width: "380px", flexShrink: 0, borderLeft: "1px solid #E5E7EB" }}>
+      <div style={{ width: "380px", flexShrink: 0, borderLeft: "1px solid #E5E7EB", height: "100vh", overflow: "hidden" }}>
         <AgentSidebar />
       </div>
     </div>
+  );
+}
+
+function CopilotBootstrap() {
+  const workloadClient = useWorkloadClient();
+  const [headers, setHeaders] = useState<Record<string, string>>({
+    "Content-Type": "application/json",
+  });
+
+  const runtimeUrl =
+    import.meta.env.VITE_COPILOT_RUNTIME_URL ||
+    (import.meta.env.VITE_API_URL
+      ? import.meta.env.VITE_API_URL + "/api/copilotkit"
+      : "/api/copilotkit");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrateHeaders() {
+      const token = await getFabricToken(workloadClient);
+      if (!cancelled) {
+        setHeaders(authHeaders(token));
+      }
+    }
+
+    void hydrateHeaders();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workloadClient]);
+
+  return (
+    <CopilotKit runtimeUrl={runtimeUrl} headers={headers}>
+      <CopilotIntegration />
+    </CopilotKit>
   );
 }
 
@@ -75,12 +114,7 @@ export async function initialize(params: InitParams) {
       return;
     }
 
-    const runtimeUrl =
-      import.meta.env.VITE_COPILOT_RUNTIME_URL ||
-      (import.meta.env.VITE_API_URL
-        ? import.meta.env.VITE_API_URL + "/api/copilotkit"
-        : "/api/copilotkit");
-    console.log("✅ Runtime URL:", runtimeUrl);
+    console.log("✅ Copilot bootstrap configured");
 
     const root = createRoot(rootElement);
     console.log("✅ React root created");
@@ -88,9 +122,7 @@ export async function initialize(params: InitParams) {
     root.render(
       <FluentProvider theme={webLightTheme}>
         <WorkloadProvider workloadClient={workloadClient}>
-          <CopilotKit runtimeUrl={runtimeUrl}>
-            <CopilotIntegration />
-          </CopilotKit>
+          <CopilotBootstrap />
         </WorkloadProvider>
       </FluentProvider>
     );
