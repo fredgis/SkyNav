@@ -1,11 +1,104 @@
 import { useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api-config";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 type ChatRole = "user" | "assistant";
 interface DisplayMessage {
   id: string;
   role: ChatRole;
   content: string;
+}
+
+function AssistantMessage({ content }: { content: string }) {
+  return (
+    <div style={{ fontSize: 14, lineHeight: 1.65 }}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: ({ children }) => <h1 style={{ margin: "0 0 10px", fontSize: 22, lineHeight: 1.2 }}>{children}</h1>,
+          h2: ({ children }) => <h2 style={{ margin: "0 0 10px", fontSize: 18, lineHeight: 1.25 }}>{children}</h2>,
+          h3: ({ children }) => <h3 style={{ margin: "0 0 8px", fontSize: 16, lineHeight: 1.3 }}>{children}</h3>,
+          p: ({ children }) => <p style={{ margin: "0 0 10px" }}>{children}</p>,
+          ul: ({ children }) => <ul style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ul>,
+          ol: ({ children }) => <ol style={{ margin: "0 0 10px", paddingLeft: 20 }}>{children}</ol>,
+          li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
+          strong: ({ children }) => <strong style={{ color: "#0F172A", fontWeight: 700 }}>{children}</strong>,
+          code: (props) => {
+            const { children } = props;
+            const inline = Boolean((props as { inline?: boolean }).inline);
+
+            return inline ? (
+              <code
+                style={{
+                  background: "#E2E8F0",
+                  borderRadius: 6,
+                  padding: "1px 5px",
+                  fontSize: 13,
+                  fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                }}
+              >
+                {children}
+              </code>
+            ) : (
+              <code
+                style={{
+                  display: "block",
+                  background: "#0F172A",
+                  color: "#E2E8F0",
+                  borderRadius: 10,
+                  padding: 12,
+                  overflowX: "auto",
+                  fontSize: 13,
+                  fontFamily: "Consolas, 'SFMono-Regular', monospace",
+                }}
+              >
+                {children}
+              </code>
+            );
+          },
+          table: ({ children }) => (
+            <div style={{ overflowX: "auto", margin: "0 0 10px" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>{children}</table>
+            </div>
+          ),
+          thead: ({ children }) => <thead style={{ background: "#E0F2FE" }}>{children}</thead>,
+          th: ({ children }) => (
+            <th
+              style={{
+                textAlign: "left",
+                padding: "8px 10px",
+                borderBottom: "1px solid #BFDBFE",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {children}
+            </th>
+          ),
+          td: ({ children }) => (
+            <td style={{ padding: "8px 10px", borderBottom: "1px solid #E5E7EB", verticalAlign: "top" }}>
+              {children}
+            </td>
+          ),
+          blockquote: ({ children }) => (
+            <blockquote
+              style={{
+                margin: "0 0 10px",
+                padding: "8px 12px",
+                borderLeft: "3px solid #38BDF8",
+                background: "#F0F9FF",
+                color: "#334155",
+              }}
+            >
+              {children}
+            </blockquote>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
 }
 
 function stringifyMessageContent(content: unknown): string {
@@ -175,7 +268,11 @@ export function AgentSidebar() {
               boxShadow: message.role === "user" ? "0 6px 20px rgba(29,78,216,0.18)" : "0 2px 10px rgba(15,23,42,0.06)",
             }}
           >
-            {message.content || "…"}
+            {message.role === "assistant" ? (
+              <AssistantMessage content={message.content || "…"} />
+            ) : (
+              message.content || "…"
+            )}
           </div>
         ))}
 
