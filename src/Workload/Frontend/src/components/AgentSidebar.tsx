@@ -467,12 +467,24 @@ export function AgentSidebar() {
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      messagesEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-    });
+  function scrollConversationToBottom() {
+    const container = messagesContainerRef.current;
+    if (!container) return;
 
-    return () => cancelAnimationFrame(frame);
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: "auto",
+    });
+  }
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(scrollConversationToBottom);
+    const timeout = window.setTimeout(scrollConversationToBottom, 120);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+    };
   }, [messages, isLoading]);
 
   function handleFocusMap(focus: MapFocusHint) {
@@ -570,10 +582,11 @@ export function AgentSidebar() {
           minWidth: 0,
           overflowY: "auto",
           overflowX: "hidden",
-          padding: "16px",
+          padding: "16px 16px 24px",
           display: "flex",
           flexDirection: "column",
           gap: "12px",
+          scrollBehavior: "auto",
         }}
       >
         {messages.length === 0 && (
@@ -603,8 +616,8 @@ export function AgentSidebar() {
             key={message.id}
             style={{
               alignSelf: message.role === "user" ? "flex-end" : "flex-start",
-              maxWidth: "100%",
-              width: message.role === "assistant" ? "100%" : "fit-content",
+              maxWidth: message.role === "assistant" ? "100%" : "85%",
+              width: "auto",
               background: message.role === "user" ? "#1D4ED8" : "#FFFFFF",
               color: message.role === "user" ? "#FFFFFF" : "#111827",
               border: message.role === "user" ? "none" : "1px solid #E5E7EB",
@@ -612,7 +625,7 @@ export function AgentSidebar() {
               padding: "10px 12px",
               whiteSpace: message.role === "user" ? "pre-wrap" : "normal",
               wordBreak: "break-word",
-              overflow: "hidden",
+              overflow: "visible",
               boxSizing: "border-box",
               boxShadow: message.role === "user" ? "0 6px 20px rgba(29,78,216,0.18)" : "0 2px 10px rgba(15,23,42,0.06)",
             }}
