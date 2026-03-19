@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   forceSimulation,
   forceLink,
@@ -31,15 +31,17 @@ interface OntologyGraphProps {
 
 const entityConfig: Record<
   OntologyEntity["entity_type"],
-  { icon: string; color: string }
+  { icon: string; color: string; label: string }
 > = {
-  Balloon: { icon: "🎈", color: "#0078D4" },
-  Pilot: { icon: "👨‍✈️", color: "#10B981" },
-  Flight: { icon: "✈️", color: "#F59E0B" },
-  Site: { icon: "📍", color: "#8B5CF6" },
-  RestrictedZone: { icon: "🚫", color: "#EF4444" },
-  WeatherWindow: { icon: "🌤️", color: "#06B6D4" },
+  Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
+  Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilots" },
+  Flight: { icon: "✈️", color: "#F59E0B", label: "Flights" },
+  Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
+  RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
+  WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
 };
+
+const NODE_RADIUS = 28;
 
 /** Target ~30 fps: minimum ms between React re-renders */
 const FRAME_INTERVAL_MS = 1000 / 30;
@@ -68,16 +70,25 @@ export function OntologyGraph({
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const draggedNodeRef = useRef<GraphNode | null>(null);
 
+  // Zoom/Pan state
+  const [viewBox, setViewBox] = useState({ x: 0, y: 0, w: 800, h: 600 });
+  const isPanning = useRef(false);
+  const panStart = useRef({ x: 0, y: 0 });
+
+  // Node entry animation tracking
+  const [animatedNodes, setAnimatedNodes] = useState<Set<string>>(new Set());
+  const animationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) {
-        setDimensions({
-          width: entry.contentRect.width,
-          height: entry.contentRect.height,
-        });
+        const w = entry.contentRect.width;
+        const h = entry.contentRect.height;
+        setDimensions({ width: w, height: h });
+        setViewBox((prev) => ({ ...prev, w, h }));
       }
     });
 
@@ -125,16 +136,23 @@ export function OntologyGraph({
     // Trigger one initial render so the SVG shows the nodes
     setRenderTick((t) => t + 1);
 
+    // Trigger entry animation
+    setAnimatedNodes(new Set());
+    if (animationTimerRef.current) clearTimeout(animationTimerRef.current);
+    animationTimerRef.current = setTimeout(() => {
+      setAnimatedNodes(new Set(graphNodes.map((n) => n.id)));
+    }, 50);
+
     const simulation = forceSimulation(graphNodes)
       .force(
         "link",
         forceLink<GraphNode, GraphLink>(graphLinks)
           .id((d) => d.id)
-          .distance((d) => (d.relationship.relation_type === "one_to_many" ? 120 : 150))
+          .distance((d) => (d.relationship.relation_type === "one_to_many" ? 140 : 170))
       )
-      .force("charge", forceManyBody<GraphNode>().strength(-300))
+      .force("charge", forceManyBody<GraphNode>().strength(-400))
       .force("center", forceCenter(dimensions.width / 2, dimensions.height / 2))
-      .force("collide", forceCollide<GraphNode>(50))
+      .force("collide", forceCollide<GraphNode>(60))
       .on("tick", () => {
         // d3 mutates graphNodes/graphLinks in place — refs already point to them.
         // Schedule a React re-render via rAF, throttled to ~30 fps.
@@ -157,6 +175,7 @@ export function OntologyGraph({
         cancelAnimationFrame(frameRequestRef.current);
         frameRequestRef.current = null;
       }
+      if (animationTimerRef.current) clearTimeout(animationTimerRef.current);
     };
   }, [entities, relationships, dimensions]);
 
@@ -165,6 +184,19 @@ export function OntologyGraph({
   const links = linksRef.current;
   // Keep renderTick referenced so the linter doesn't strip it
   void renderTick;
+
+  // Connected node IDs for the selected entity
+  const connectedNodeIds = useMemo(() => {
+    if (!selectedEntityId) return new Set<string>();
+    const ids = new Set<string>();
+    links.forEach((link) => {
+      const s = (link.source as GraphNode).id;
+      const t = (link.target as GraphNode).id;
+      if (s === selectedEntityId) ids.add(t);
+      if (t === selectedEntityId) ids.add(s);
+    });
+    return ids;
+  }, [selectedEntityId, links]);
 
   const handleNodeClick = useCallback(
     (node: GraphNode) => {
@@ -182,17 +214,38 @@ export function OntologyGraph({
 
   const handleMouseMove = useCallback(
     (event: React.MouseEvent<SVGSVGElement>) => {
-      if (!draggedNodeRef.current || !svgRef.current) return;
+      // Node drag
+      if (draggedNodeRef.current && svgRef.current) {
+        const svg = svgRef.current;
+        const rect = svg.getBoundingClientRect();
+        // Convert screen coords to viewBox coords
+        const scaleX = viewBox.w / rect.width;
+        const scaleY = viewBox.h / rect.height;
+        const x = viewBox.x + (event.clientX - rect.left) * scaleX;
+        const y = viewBox.y + (event.clientY - rect.top) * scaleY;
+        draggedNodeRef.current.fx = x;
+        draggedNodeRef.current.fy = y;
+        return;
+      }
 
-      const svg = svgRef.current;
-      const rect = svg.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-
-      draggedNodeRef.current.fx = x;
-      draggedNodeRef.current.fy = y;
+      // Canvas pan
+      if (isPanning.current) {
+        const dx = event.clientX - panStart.current.x;
+        const dy = event.clientY - panStart.current.y;
+        panStart.current = { x: event.clientX, y: event.clientY };
+        const svg = svgRef.current;
+        if (!svg) return;
+        const rect = svg.getBoundingClientRect();
+        const scaleX = viewBox.w / rect.width;
+        const scaleY = viewBox.h / rect.height;
+        setViewBox((v) => ({
+          ...v,
+          x: v.x - dx * scaleX,
+          y: v.y - dy * scaleY,
+        }));
+      }
     },
-    []
+    [viewBox]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -204,7 +257,78 @@ export function OntologyGraph({
     if (simulationRef.current) {
       simulationRef.current.alphaTarget(0);
     }
+    isPanning.current = false;
   }, []);
+
+  const handleSvgMouseDown = useCallback((event: React.MouseEvent<SVGSVGElement>) => {
+    // Only start pan if clicking on the background (not a node)
+    if ((event.target as SVGElement).tagName === "svg" || (event.target as SVGElement).tagName === "rect") {
+      isPanning.current = true;
+      panStart.current = { x: event.clientX, y: event.clientY };
+    }
+  }, []);
+
+  const handleWheel = useCallback((event: React.WheelEvent<SVGSVGElement>) => {
+    event.preventDefault();
+    const zoomFactor = event.deltaY > 0 ? 1.1 : 0.9;
+
+    if (!svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const mouseXRatio = (event.clientX - rect.left) / rect.width;
+    const mouseYRatio = (event.clientY - rect.top) / rect.height;
+
+    setViewBox((v) => {
+      const newW = v.w * zoomFactor;
+      const newH = v.h * zoomFactor;
+      const newX = v.x + (v.w - newW) * mouseXRatio;
+      const newY = v.y + (v.h - newH) * mouseYRatio;
+      return { x: newX, y: newY, w: newW, h: newH };
+    });
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setViewBox((v) => ({
+      x: v.x + v.w * 0.1,
+      y: v.y + v.h * 0.1,
+      w: v.w * 0.8,
+      h: v.h * 0.8,
+    }));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setViewBox((v) => ({
+      x: v.x - v.w * 0.125,
+      y: v.y - v.h * 0.125,
+      w: v.w * 1.25,
+      h: v.h * 1.25,
+    }));
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    if (nodes.length === 0) {
+      setViewBox({ x: 0, y: 0, w: dimensions.width, h: dimensions.height });
+      return;
+    }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    nodes.forEach((n) => {
+      const nx = n.x ?? 0;
+      const ny = n.y ?? 0;
+      if (nx < minX) minX = nx;
+      if (ny < minY) minY = ny;
+      if (nx > maxX) maxX = nx;
+      if (ny > maxY) maxY = ny;
+    });
+    const padding = 80;
+    const w = Math.max(maxX - minX + padding * 2, 200);
+    const h = Math.max(maxY - minY + padding * 2, 200);
+    setViewBox({ x: minX - padding, y: minY - padding, w, h });
+  }, [nodes, dimensions]);
+
+  // Legend data — unique types present
+  const presentTypes = useMemo(() => {
+    const types = new Set(nodes.map((n) => n.type));
+    return (Object.keys(entityConfig) as OntologyEntity["entity_type"][]).filter((t) => types.has(t));
+  }, [nodes]);
 
   return (
     <div
@@ -214,17 +338,38 @@ export function OntologyGraph({
         height: "100%",
         position: "relative",
         overflow: "hidden",
+        background: "radial-gradient(ellipse at center, #EBF0F7 0%, #F8F9FB 50%, #FFFFFF 100%)",
       }}
     >
       <svg
         ref={svgRef}
         width={dimensions.width}
         height={dimensions.height}
+        viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+        onMouseDown={handleSvgMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        style={{ cursor: draggedNodeRef.current ? "grabbing" : "default" }}
+        onWheel={handleWheel}
+        style={{ cursor: draggedNodeRef.current ? "grabbing" : isPanning.current ? "grabbing" : "default" }}
       >
+        {/* SVG defs for glow filter */}
+        <defs>
+          <filter id="node-shadow" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.12" />
+          </filter>
+          <filter id="node-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feFlood floodColor="#0078D4" floodOpacity="0.5" result="color" />
+            <feComposite in="color" in2="blur" operator="in" result="glow" />
+            <feMerge>
+              <feMergeNode in="glow" />
+              <feMergeNode in="glow" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
         <g>
           {links.map((link, index) => {
             const source = link.source as GraphNode;
@@ -245,10 +390,11 @@ export function OntologyGraph({
 
           {nodes.map((node) => {
             const config = entityConfig[node.type];
-            const isSelected =
-              selectedEntityId === `${node.entity.entity_type}-${node.entity.id}`;
-            const scale = isSelected ? 1.2 : 1;
-            const strokeWidth = isSelected ? 3 : 1;
+            const nodeId = `${node.entity.entity_type}-${node.entity.id}`;
+            const isSelected = selectedEntityId === nodeId;
+            const isConnected = connectedNodeIds.has(nodeId);
+            const isAnimated = animatedNodes.has(node.id);
+            const dimmed = selectedEntityId !== null && !isSelected && !isConnected;
 
             return (
               <g
@@ -262,34 +408,65 @@ export function OntologyGraph({
                   e.stopPropagation();
                   handleNodeClick(node);
                 }}
-                style={{ cursor: "pointer" }}
+                style={{
+                  cursor: "pointer",
+                  opacity: isAnimated ? (dimmed ? 0.35 : 1) : 0,
+                  transform: isAnimated ? "scale(1)" : "scale(0.3)",
+                  transition: "opacity 0.4s ease-out, transform 0.4s ease-out",
+                }}
               >
-                <circle
-                  r={20 * scale}
-                  fill={config.color}
-                  stroke={isSelected ? "#000" : "#fff"}
-                  strokeWidth={strokeWidth}
-                  opacity={0.9}
-                />
+                {/* Type label above */}
                 <text
                   textAnchor="middle"
-                  dy={5}
-                  fontSize={16 * scale}
+                  dy={-NODE_RADIUS - 10}
+                  fontSize={9}
+                  fontWeight={400}
+                  fill="#999"
+                  style={{ pointerEvents: "none", userSelect: "none" }}
+                >
+                  {node.type}
+                </text>
+
+                {/* Node circle */}
+                <circle
+                  r={NODE_RADIUS}
+                  fill={config.color}
+                  stroke="white"
+                  strokeWidth={isSelected ? 4 : 3}
+                  filter={isSelected ? "url(#node-glow)" : "url(#node-shadow)"}
+                  opacity={0.92}
+                />
+
+                {/* Icon */}
+                <text
+                  textAnchor="middle"
+                  dy={6}
+                  fontSize={20}
                   style={{ pointerEvents: "none", userSelect: "none" }}
                 >
                   {config.icon}
                 </text>
+
+                {/* ID label below */}
                 <text
                   textAnchor="middle"
-                  dy={35}
+                  dy={NODE_RADIUS + 16}
                   fontSize={11}
                   fontWeight={isSelected ? 600 : 400}
-                  style={{ pointerEvents: "none", userSelect: "none" }}
+                  fill={isSelected ? "#0078D4" : "#333"}
+                  style={{
+                    pointerEvents: "none",
+                    userSelect: "none",
+                    paintOrder: "stroke",
+                    stroke: "white",
+                    strokeWidth: 3,
+                    strokeLinejoin: "round",
+                  }}
                 >
                   {node.entity.id}
                 </text>
                 <title>
-                  {node.type} - {node.entity.id} ({Object.keys(node.entity.properties).length}{" "}
+                  {node.type} — {node.entity.id} ({Object.keys(node.entity.properties).length}{" "}
                   properties)
                 </title>
               </g>
@@ -297,6 +474,96 @@ export function OntologyGraph({
           })}
         </g>
       </svg>
+
+      {/* Zoom controls – bottom right */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: 16,
+          right: 16,
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+          zIndex: 10,
+        }}
+      >
+        <button
+          onClick={handleZoomIn}
+          title="Zoom in"
+          style={{
+            width: 32, height: 32, border: "1px solid #ddd", borderRadius: 6,
+            backgroundColor: "white", cursor: "pointer", fontSize: 16, fontWeight: 700,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.1)",
+          }}
+        >
+          +
+        </button>
+        <button
+          onClick={handleZoomOut}
+          title="Zoom out"
+          style={{
+            width: 32, height: 32, border: "1px solid #ddd", borderRadius: 6,
+            backgroundColor: "white", cursor: "pointer", fontSize: 16, fontWeight: 700,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.1)",
+          }}
+        >
+          −
+        </button>
+        <button
+          onClick={handleResetView}
+          title="Reset view (fit all)"
+          style={{
+            width: 32, height: 32, border: "1px solid #ddd", borderRadius: 6,
+            backgroundColor: "white", cursor: "pointer", fontSize: 11, fontWeight: 600,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.1)", color: "#555",
+          }}
+        >
+          ⊞
+        </button>
+      </div>
+
+      {/* Legend – bottom left */}
+      {presentTypes.length > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 16,
+            left: 16,
+            backgroundColor: "rgba(255,255,255,0.92)",
+            border: "1px solid #e0e0e0",
+            borderRadius: 8,
+            padding: "10px 14px",
+            boxShadow: "0 1px 6px rgba(0,0,0,0.08)",
+            zIndex: 10,
+          }}
+        >
+          <div style={{ fontSize: 10, fontWeight: 600, color: "#999", marginBottom: 6, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            Legend
+          </div>
+          {presentTypes.map((type) => {
+            const cfg = entityConfig[type];
+            return (
+              <div key={type} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
+                <span
+                  style={{
+                    width: 12,
+                    height: 12,
+                    borderRadius: "50%",
+                    backgroundColor: cfg.color,
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ fontSize: 11, color: "#555" }}>
+                  {cfg.icon} {cfg.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

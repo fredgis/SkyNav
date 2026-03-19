@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
 import { OntologyGraph } from "./OntologyGraph";
 import { OntologyDetail } from "./OntologyDetail";
@@ -6,11 +6,27 @@ import { OntologySearch } from "./OntologySearch";
 import { fetchEntities, fetchRelationships, setOntologyToken } from "@/services/ontology-api";
 import { getFabricToken } from "@/lib/auth-helper";
 import { useWorkloadClient } from "@/context/WorkloadContext";
-import { Spinner } from "@fluentui/react-components";
+import { Spinner, Button } from "@fluentui/react-components";
 
 interface OntologyViewerProps {
   visible: boolean;
 }
+
+const entityConfig: Record<
+  OntologyEntity["entity_type"],
+  { icon: string; color: string; label: string }
+> = {
+  Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
+  Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilots" },
+  Flight: { icon: "✈️", color: "#F59E0B", label: "Flights" },
+  Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
+  RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
+  WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
+};
+
+const ALL_ENTITY_TYPES: OntologyEntity["entity_type"][] = [
+  "Balloon", "Pilot", "Flight", "Site", "RestrictedZone", "WeatherWindow",
+];
 
 export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Element | null {
   const [entities, setEntities] = useState<OntologyEntity[]>([]);
@@ -19,6 +35,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ontologyName, setOntologyName] = useState("SkyNav");
+  const [visibleTypes, setVisibleTypes] = useState<Set<OntologyEntity["entity_type"]>>(new Set(ALL_ENTITY_TYPES));
 
   // Always call the hook (React rules) — may be null outside WorkloadProvider
   const workloadClient = useWorkloadClient();
@@ -64,13 +81,56 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
     loadOntology();
   }, [visible]);
 
-  const handleSelectEntity = (entity: OntologyEntity): void => {
-    setSelectedEntity(entity);
-  };
+  // Entity type counts
+  const typeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const type of ALL_ENTITY_TYPES) counts[type] = 0;
+    for (const e of entities) counts[e.entity_type] = (counts[e.entity_type] || 0) + 1;
+    return counts;
+  }, [entities]);
 
-  const handleCloseDetail = (): void => {
+  // Filtered entities based on visible types
+  const filteredEntities = useMemo(
+    () => entities.filter((e) => visibleTypes.has(e.entity_type)),
+    [entities, visibleTypes]
+  );
+
+  const toggleType = useCallback((type: OntologyEntity["entity_type"]) => {
+    setVisibleTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(type)) {
+        next.delete(type);
+      } else {
+        next.add(type);
+      }
+      return next;
+    });
+  }, []);
+
+  const resetFilters = useCallback(() => {
+    setVisibleTypes(new Set(ALL_ENTITY_TYPES));
+  }, []);
+
+  const allVisible = visibleTypes.size === ALL_ENTITY_TYPES.length;
+
+  const handleSelectEntity = useCallback((entity: OntologyEntity) => {
+    setSelectedEntity(entity);
+  }, []);
+
+  const handleCloseDetail = useCallback(() => {
     setSelectedEntity(null);
-  };
+  }, []);
+
+  const handleNavigateToEntity = useCallback((entity: OntologyEntity) => {
+    // Ensure the target entity's type is visible
+    setVisibleTypes((prev) => {
+      if (prev.has(entity.entity_type)) return prev;
+      const next = new Set(prev);
+      next.add(entity.entity_type);
+      return next;
+    });
+    setSelectedEntity(entity);
+  }, []);
 
   if (!visible) return null;
 
@@ -84,6 +144,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
         backgroundColor: "#f5f5f5",
       }}
     >
+      {/* Header */}
       <div
         style={{
           padding: "16px 24px",
@@ -100,6 +161,72 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
         <OntologySearch entities={entities} onSelect={handleSelectEntity} />
       </div>
 
+      {/* Filter Toolbar */}
+      {!loading && !error && entities.length > 0 && (
+        <div
+          style={{
+            padding: "8px 24px",
+            backgroundColor: "white",
+            borderBottom: "1px solid #e8e8e8",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          {ALL_ENTITY_TYPES.map((type) => {
+            const cfg = entityConfig[type];
+            const active = visibleTypes.has(type);
+            const count = typeCounts[type] || 0;
+            return (
+              <button
+                key={type}
+                onClick={() => toggleType(type)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  padding: "5px 12px",
+                  borderRadius: 16,
+                  border: active ? `1.5px solid ${cfg.color}` : "1.5px solid #ccc",
+                  backgroundColor: active ? cfg.color : "transparent",
+                  color: active ? "white" : "#666",
+                  cursor: "pointer",
+                  fontSize: 12,
+                  fontWeight: 500,
+                  transition: "all 0.15s ease",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <span>{cfg.icon}</span>
+                <span>{cfg.label}</span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    opacity: 0.85,
+                    marginLeft: 2,
+                  }}
+                >
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
+          {!allVisible && (
+            <Button
+              appearance="subtle"
+              size="small"
+              onClick={resetFilters}
+              style={{ fontSize: 12, marginLeft: 4 }}
+            >
+              Reset
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Main content */}
       <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
         {loading && (
           <div
@@ -137,12 +264,12 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
                 left: 0,
                 top: 0,
                 bottom: 0,
-                right: selectedEntity ? "320px" : 0,
+                right: selectedEntity ? "380px" : 0,
                 transition: "right 0.3s ease-out",
               }}
             >
               <OntologyGraph
-                entities={entities}
+                entities={filteredEntities}
                 relationships={relationships}
                 selectedEntityId={
                   selectedEntity
@@ -152,7 +279,12 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
                 onSelect={handleSelectEntity}
               />
             </div>
-            <OntologyDetail entity={selectedEntity} onClose={handleCloseDetail} />
+            <OntologyDetail
+              entity={selectedEntity}
+              entities={entities}
+              onClose={handleCloseDetail}
+              onNavigateToEntity={handleNavigateToEntity}
+            />
           </>
         )}
       </div>
