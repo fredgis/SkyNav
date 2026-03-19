@@ -9,17 +9,20 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useFleetState } from "./hooks/useFleetState";
 import { useBalloonTrajectory } from "./hooks/useBalloonTrajectory";
-import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, FLIGHT_PHASES, type FlightPhase } from "@/lib/types";
+import { FLIGHT_PHASES, type FlightPhase } from "@/lib/types";
 
 function App() {
   // Agent-managed state (primary data source — populated via STATE_DELTA from agent)
   const {
     state,
     selectedBalloon,
+    selectionVersion,
+    mapCommand,
     effectiveMapCenter,
     effectiveMapZoom,
     selectBalloon,
-    setMapView,
+    clearSelectedBalloon,
+    centerFleet,
     setActiveTab,
     updateFleetData,
   } = useFleetState();
@@ -76,8 +79,7 @@ function App() {
   }
 
   function handleCenterFleet() {
-    setMapView(DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM);
-    selectBalloon(null);
+    centerFleet();
   }
 
   return (
@@ -112,6 +114,8 @@ function App() {
                 <FleetMap
                   balloons={filteredBalloons}
                   selectedBalloonId={state.selectedBalloonId}
+                  selectionVersion={selectionVersion}
+                  mapCommand={mapCommand}
                   onBalloonClick={selectBalloon}
                   mapCenter={effectiveMapCenter}
                   mapZoom={effectiveMapZoom}
@@ -135,7 +139,7 @@ function App() {
               {selectedBalloon && (
                 <BalloonDetail
                   balloon={selectedBalloon}
-                  onClose={() => selectBalloon(null)}
+                  onClose={clearSelectedBalloon}
                 />
               )}
             </div>

@@ -11,14 +11,27 @@ function isValidLatLng(c: { lat: number; lng: number } | null | undefined): c is
 export interface FleetStateValue {
   state: SkyNavAgentState;
   selectedBalloon: SkyNavAgentState["fleetData"][number] | null;
+  selectionVersion: number;
+  mapCommand: MapCommand | null;
   effectiveMapCenter: { lat: number; lng: number };
   effectiveMapZoom: number;
   selectBalloon: (balloonId: string | null) => void;
+  clearSelectedBalloon: () => void;
+  focusMap: (center: { lat: number; lng: number }, zoom: number) => void;
+  centerFleet: () => void;
   setMapView: (center: { lat: number; lng: number }, zoom: number) => void;
   toggleWeatherLayer: (layer: keyof SkyNavAgentState["weatherLayers"]) => void;
   setActiveTab: (tab: SkyNavAgentState["activeTab"]) => void;
   updateFleetData: (fleetData: SkyNavAgentState["fleetData"]) => void;
   updateActiveAlerts: (activeAlerts: SkyNavAgentState["activeAlerts"]) => void;
+}
+
+export interface MapCommand {
+  kind: "balloon" | "focus" | "fleet";
+  version: number;
+  balloonId?: string;
+  center?: { lat: number; lng: number };
+  zoom?: number;
 }
 
 const FleetStateContext = createContext<FleetStateValue | null>(null);
@@ -32,6 +45,9 @@ function useFleetStateValue(): FleetStateValue {
 
   // Local display state — 100% immune to AG-UI STATE_DELTA cascades
   const [state, setLocalState] = useState<SkyNavAgentState>(INITIAL_AGENT_STATE);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [mapCommand, setMapCommand] = useState<MapCommand | null>(null);
+  const actionVersionRef = useRef(0);
 
   // Keep a ref that always holds the latest state so dispatch closures
   // never read a stale render-cycle snapshot.
@@ -83,26 +99,68 @@ function useFleetStateValue(): FleetStateValue {
 
   const selectBalloon = useCallback((balloonId: string | null) => {
     const current = stateRef.current;
+    const version = actionVersionRef.current + 1;
+    actionVersionRef.current = version;
+    setSelectionVersion(version);
     if (balloonId) {
       const balloon = current.fleetData.find((b) => b.balloon_id === balloonId);
       if (balloon && Number.isFinite(balloon.latitude) && Number.isFinite(balloon.longitude)) {
+        setMapCommand({ kind: "balloon", balloonId, version });
         setState({
           selectedBalloonId: balloonId,
           mapCenter: { lat: balloon.latitude, lng: balloon.longitude },
           mapZoom: 14,
         });
       } else {
+        setMapCommand({ kind: "balloon", balloonId, version });
         setState({ selectedBalloonId: balloonId });
       }
     } else {
+      setMapCommand(null);
       setState({ selectedBalloonId: null });
     }
   }, [setState]);
 
+  const clearSelectedBalloon = useCallback(() => {
+    setState({ selectedBalloonId: null });
+  }, [setState]);
+
   const setMapView = useCallback((center: { lat: number; lng: number }, zoom: number) => {
     if (Number.isFinite(center.lat) && Number.isFinite(center.lng)) {
+      const version = actionVersionRef.current + 1;
+      actionVersionRef.current = version;
+      setSelectionVersion(version);
+      setMapCommand({ kind: "focus", center, zoom, version });
       setState({ mapCenter: center, mapZoom: zoom });
     }
+  }, [setState]);
+
+  const focusMap = useCallback((center: { lat: number; lng: number }, zoom: number) => {
+    if (!Number.isFinite(center.lat) || !Number.isFinite(center.lng)) {
+      return;
+    }
+
+    const version = actionVersionRef.current + 1;
+    actionVersionRef.current = version;
+    setSelectionVersion(version);
+    setMapCommand({ kind: "focus", center, zoom, version });
+    setState({
+      selectedBalloonId: null,
+      mapCenter: center,
+      mapZoom: zoom,
+    });
+  }, [setState]);
+
+  const centerFleet = useCallback(() => {
+    const version = actionVersionRef.current + 1;
+    actionVersionRef.current = version;
+    setSelectionVersion(version);
+    setMapCommand({ kind: "fleet", center: DEFAULT_MAP_CENTER, zoom: DEFAULT_MAP_ZOOM, version });
+    setState({
+      selectedBalloonId: null,
+      mapCenter: DEFAULT_MAP_CENTER,
+      mapZoom: DEFAULT_MAP_ZOOM,
+    });
   }, [setState]);
 
   const toggleWeatherLayer = useCallback((layer: keyof SkyNavAgentState["weatherLayers"]) => {
@@ -130,9 +188,14 @@ function useFleetStateValue(): FleetStateValue {
   return {
     state,
     selectedBalloon,
+    selectionVersion,
+    mapCommand,
     effectiveMapCenter,
     effectiveMapZoom,
     selectBalloon,
+    clearSelectedBalloon,
+    focusMap,
+    centerFleet,
     setMapView,
     toggleWeatherLayer,
     setActiveTab,

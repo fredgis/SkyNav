@@ -31,10 +31,20 @@ app.set("trust proxy", 1);
 // Rate limiters
 // ---------------------------------------------------------------------------
 
-/** CopilotKit — 30 req / min per IP (generous for multi-turn agent conversations). */
-const copilotRateLimiter = rateLimit({
+/** Sidebar chat fallback — user initiated messages only. */
+const chatRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 30,
+  limit: 40,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skipFailedRequests: true,
+  message: { error: "Too many requests" },
+});
+
+/** Copilot runtime background traffic — suggestions/state sync can be chatty. */
+const copilotRuntimeRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 180,
   standardHeaders: "draft-7",
   legacyHeaders: false,
   skipFailedRequests: true,
@@ -54,8 +64,8 @@ const webhookRateLimiter = rateLimit({
 // Routes
 // ---------------------------------------------------------------------------
 app.use("/health", healthRouter);
-app.use("/api/chat", copilotRateLimiter, chatRouter);
-app.use("/api/copilotkit", copilotRateLimiter, copilotKitRouter);
+app.use("/api/chat", chatRateLimiter, chatRouter);
+app.use("/api/copilotkit", copilotRuntimeRateLimiter, copilotKitRouter);
 app.use("/api/telemetry", fabricAuthMiddleware, telemetryRouter);
 app.use("/api/webhook", webhookRateLimiter, webhookAuthMiddleware, webhookRouter);
 app.use("/api/ontology", fabricAuthMiddleware, ontologyRouter);

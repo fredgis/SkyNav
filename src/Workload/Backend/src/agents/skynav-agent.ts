@@ -19,6 +19,7 @@ import type {
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
 import { executeKql } from "../lib/kql-client.js";
+import { geocodeLocation } from "../lib/geocode.js";
 
 // ── OpenAI Tool Definitions ─────────────────────────────────────────────────
 
@@ -92,6 +93,24 @@ const TOOLS: ChatCompletionTool[] = [
           },
         },
         required: [],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "geocode_location",
+      description:
+        "Convert a city, town, landmark, or place name in France into latitude/longitude coordinates for map focus.",
+      parameters: {
+        type: "object",
+        properties: {
+          location: {
+            type: "string",
+            description: "Place name to geocode, for example Tours, Amboise, or Orleans",
+          },
+        },
+        required: ["location"],
       },
     },
   },
@@ -181,6 +200,20 @@ async function executeTool(
                     wind_speed_kmh, wind_direction_deg
         `);
         return JSON.stringify({ observations, count: observations.length });
+      }
+
+      case "geocode_location": {
+        const location = String(args.location ?? "").trim();
+        if (!location) {
+          return JSON.stringify({ error: "Missing location" });
+        }
+
+        const geocoded = await geocodeLocation(location);
+        if (!geocoded) {
+          return JSON.stringify({ error: `Location not found: ${location}` });
+        }
+
+        return JSON.stringify(geocoded);
       }
 
       default:

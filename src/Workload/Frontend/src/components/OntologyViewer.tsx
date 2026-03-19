@@ -12,8 +12,8 @@ interface OntologyViewerProps {
   visible: boolean;
 }
 
-const entityConfig: Record<
-  OntologyEntity["entity_type"],
+const KNOWN_ENTITY_CONFIG: Record<
+  string,
   { icon: string; color: string; label: string }
 > = {
   Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
@@ -22,11 +22,20 @@ const entityConfig: Record<
   Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
   RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
   WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
+  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certifications" },
 };
 
-const ALL_ENTITY_TYPES: OntologyEntity["entity_type"][] = [
-  "Balloon", "Pilot", "Flight", "Site", "RestrictedZone", "WeatherWindow",
-];
+const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
+
+export function getEntityConfig(type: string): { icon: string; color: string; label: string } {
+  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
+  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
+  return {
+    icon: "📦",
+    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
+    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
+  };
+}
 
 export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Element | null {
   const [entities, setEntities] = useState<OntologyEntity[]>([]);
@@ -35,7 +44,14 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [ontologyName, setOntologyName] = useState("SkyNav");
-  const [visibleTypes, setVisibleTypes] = useState<Set<OntologyEntity["entity_type"]>>(new Set(ALL_ENTITY_TYPES));
+
+  // Dynamic entity types from data
+  const allEntityTypes = useMemo(() => {
+    const types = Array.from(new Set(entities.map(e => e.entity_type)));
+    return types.sort();
+  }, [entities]);
+
+  const [visibleTypes, setVisibleTypes] = useState<Set<string>>(new Set());
 
   // Always call the hook (React rules) — may be null outside WorkloadProvider
   const workloadClient = useWorkloadClient();
@@ -70,6 +86,8 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
 
       setEntities(entitiesResult);
       setRelationships(relationshipsResult);
+      // Show all types by default
+      setVisibleTypes(new Set(entitiesResult.map(e => e.entity_type)));
       setLoading(false);
 
       const envOntologyName = import.meta.env.VITE_SKYNAV_ONTOLOGY_NAME;
@@ -84,10 +102,10 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   // Entity type counts
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const type of ALL_ENTITY_TYPES) counts[type] = 0;
+    for (const type of allEntityTypes) counts[type] = 0;
     for (const e of entities) counts[e.entity_type] = (counts[e.entity_type] || 0) + 1;
     return counts;
-  }, [entities]);
+  }, [entities, allEntityTypes]);
 
   // Filtered entities based on visible types
   const filteredEntities = useMemo(
@@ -95,7 +113,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
     [entities, visibleTypes]
   );
 
-  const toggleType = useCallback((type: OntologyEntity["entity_type"]) => {
+  const toggleType = useCallback((type: string) => {
     setVisibleTypes((prev) => {
       const next = new Set(prev);
       if (next.has(type)) {
@@ -108,10 +126,10 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   }, []);
 
   const resetFilters = useCallback(() => {
-    setVisibleTypes(new Set(ALL_ENTITY_TYPES));
-  }, []);
+    setVisibleTypes(new Set(allEntityTypes));
+  }, [allEntityTypes]);
 
-  const allVisible = visibleTypes.size === ALL_ENTITY_TYPES.length;
+  const allVisible = visibleTypes.size === allEntityTypes.length;
 
   const handleSelectEntity = useCallback((entity: OntologyEntity) => {
     setSelectedEntity(entity);
@@ -174,8 +192,8 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
             flexWrap: "wrap",
           }}
         >
-          {ALL_ENTITY_TYPES.map((type) => {
-            const cfg = entityConfig[type];
+          {allEntityTypes.map((type) => {
+            const cfg = getEntityConfig(type);
             const active = visibleTypes.has(type);
             const count = typeCounts[type] || 0;
             return (

@@ -7,15 +7,11 @@ import { CopilotKit } from "@copilotkit/react-core";
 import { WorkloadProvider } from "./context/WorkloadContext";
 import App from "./App";
 import { AgentSidebar } from "./components/AgentSidebar";
-import { useGenerativeUI } from "./components/GenerativeUI";
-import { useChatSuggestions } from "./hooks/useChatSuggestions";
+import { FleetStateProvider } from "./hooks/useFleetState";
 import { useWorkloadClient } from "./context/WorkloadContext";
 import { authHeaders, getFabricToken } from "./lib/auth-helper";
 
-function CopilotIntegration() {
-  useGenerativeUI();
-  useChatSuggestions();
-
+function CopilotContent() {
   return (
     <div style={{ display: "flex", height: "100vh", width: "100vw" }}>
       {/* Map area — takes remaining space */}
@@ -27,6 +23,14 @@ function CopilotIntegration() {
         <AgentSidebar />
       </div>
     </div>
+  );
+}
+
+function CopilotIntegration() {
+  return (
+    <FleetStateProvider>
+      <CopilotContent />
+    </FleetStateProvider>
   );
 }
 

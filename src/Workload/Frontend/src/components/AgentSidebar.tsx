@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api-config";
 import { useFleetState } from "@/hooks/useFleetState";
+import { useWorkloadClient } from "@/context/WorkloadContext";
+import { authHeaders, getFabricToken } from "@/lib/auth-helper";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -162,7 +164,7 @@ function parsePipeTables(content: string): { tables: AssistantTable[]; cleanedMa
 
 function parseAssistantContent(content: string): ParsedAssistantContent {
   const normalized = normalizeAssistantMarkdown(content);
-  const blockMatch = normalized.match(/```json\s*([\s\S]*?selectedBalloonId[\s\S]*?)```/i);
+  const blockMatch = normalized.match(/```(?:json)?\s*([\s\S]*?(?:selectedBalloonId|mapCenter|mapZoom)[\s\S]*?)```/i);
   const blockContent = blockMatch?.[1]?.trim();
   if (blockMatch && blockContent) {
     const mapFocus = parseMapFocusObject(blockContent);
@@ -173,6 +175,21 @@ function parseAssistantContent(content: string): ParsedAssistantContent {
       mapFocus,
       tables,
     };
+  }
+
+  const inlineObjectMatch = normalized.match(/\{[\s\S]*?(?:"selectedBalloonId"|"mapCenter"|"mapZoom")[\s\S]*?\}/);
+  const inlineObjectContent = inlineObjectMatch?.[0]?.trim();
+  if (inlineObjectContent) {
+    const mapFocus = parseMapFocusObject(inlineObjectContent);
+    if (mapFocus) {
+      const withoutFocusObject = normalized.replace(inlineObjectContent, "").replace(/\n{3,}/g, "\n\n").trim();
+      const { tables, cleanedMarkdown } = parsePipeTables(withoutFocusObject);
+      return {
+        markdown: cleanedMarkdown,
+        mapFocus,
+        tables,
+      };
+    }
   }
 
   const { mapFocus, cleanedMarkdown } = parseMapFocusList(normalized);
@@ -433,12 +450,14 @@ function stringifyMessageContent(content: unknown): string {
   }
 }
 
-async function fetchAssistantReply(messages: DisplayMessage[], signal: AbortSignal): Promise<string> {
+async function fetchAssistantReply(
+  messages: DisplayMessage[],
+  signal: AbortSignal,
+  headers: Record<string, string>,
+): Promise<string> {
   const response = await fetch(`${getApiBaseUrl()}/api/chat`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify({
       messages: messages.map((message) => ({
         role: message.role,
@@ -450,7 +469,18 @@ async function fetchAssistantReply(messages: DisplayMessage[], signal: AbortSign
 
   if (!response.ok) {
     const errorBody = await response.text();
-    throw new Error(errorBody || `HTTP ${response.status}`);
+    let errorMessage = `HTTP ${response.status}`;
+
+    if (errorBody) {
+      try {
+        const parsed = JSON.parse(errorBody) as { error?: unknown; message?: unknown };
+        errorMessage = String(parsed.message ?? parsed.error ?? errorBody);
+      } catch {
+        errorMessage = errorBody;
+      }
+    }
+
+    throw new Error(errorMessage);
   }
 
   const payload = (await response.json()) as { reply?: unknown };
@@ -458,7 +488,8 @@ async function fetchAssistantReply(messages: DisplayMessage[], signal: AbortSign
 }
 
 export function AgentSidebar() {
-  const { selectBalloon, setMapView } = useFleetState();
+  const workloadClient = useWorkloadClient();
+  const { selectBalloon, focusMap } = useFleetState();
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -490,9 +521,10 @@ export function AgentSidebar() {
   function handleFocusMap(focus: MapFocusHint) {
     if (focus.selectedBalloonId) {
       selectBalloon(focus.selectedBalloonId);
+      return;
     }
     if (focus.mapCenter && focus.mapZoom != null) {
-      setMapView(focus.mapCenter, focus.mapZoom);
+      focusMap(focus.mapCenter, focus.mapZoom);
     }
   }
 
@@ -503,6 +535,10 @@ export function AgentSidebar() {
   }
 
   async function handleSend() {
+    if (isLoading) {
+      return;
+    }
+
     const nextMessage = draft.trim();
     if (!nextMessage) return;
 
@@ -523,7 +559,12 @@ export function AgentSidebar() {
     setIsLoading(true);
 
     try {
-      const reply = await fetchAssistantReply(nextMessages, controller.signal);
+      const token = await getFabricToken(workloadClient);
+      const reply = await fetchAssistantReply(nextMessages, controller.signal, authHeaders(token));
+      const parsedReply = parseAssistantContent(reply);
+      if (parsedReply.mapFocus) {
+        handleFocusMap(parsedReply.mapFocus);
+      }
       setMessages((previous) => [
         ...previous,
         {
@@ -536,7 +577,7 @@ export function AgentSidebar() {
       if (error instanceof Error && error.name === "AbortError") {
         return;
       }
-      setSendError("The assistant could not process the message.");
+      setSendError(error instanceof Error && error.message ? error.message : "The assistant could not process the message.");
       console.error("[AgentSidebar] Failed to send message:", error);
     } finally {
       if (abortRef.current === controller) {
@@ -662,7 +703,9 @@ export function AgentSidebar() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void handleSend();
+          if (!isLoading) {
+            void handleSend();
+          }
         }}
         style={{
           borderTop: "1px solid #E5E7EB",
@@ -679,7 +722,9 @@ export function AgentSidebar() {
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              void handleSend();
+              if (!isLoading) {
+                void handleSend();
+              }
             }
           }}
           placeholder="Ask about fleet status, weather, or flight planning..."
@@ -744,18 +789,14 @@ export function AgentSidebar() {
             )}
             <button
               type="submit"
-              disabled={!draft.trim()}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                void handleSend();
-              }}
+              disabled={!draft.trim() || isLoading}
               style={{
                 border: "none",
-                background: !draft.trim() ? "#93C5FD" : "#2563EB",
+                background: !draft.trim() || isLoading ? "#93C5FD" : "#2563EB",
                 color: "#FFFFFF",
                 borderRadius: 10,
                 padding: "8px 14px",
-                cursor: !draft.trim() ? "not-allowed" : "pointer",
+                cursor: !draft.trim() || isLoading ? "not-allowed" : "pointer",
                 fontWeight: 600,
                 pointerEvents: "auto",
                 position: "relative",

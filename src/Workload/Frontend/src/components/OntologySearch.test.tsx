@@ -35,14 +35,14 @@ describe("OntologySearch", () => {
   it("renders search box", () => {
     render(<OntologySearch entities={mockEntities} onSelect={vi.fn()} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     expect(searchBox).toBeInTheDocument();
   });
 
   it("filters entities by ID", async () => {
     render(<OntologySearch entities={mockEntities} onSelect={vi.fn()} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     await userEvent.type(searchBox, "B-001");
 
     expect(screen.getByText("B-001")).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe("OntologySearch", () => {
   it("filters entities by type", async () => {
     render(<OntologySearch entities={mockEntities} onSelect={vi.fn()} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     await userEvent.type(searchBox, "Pilot");
 
     expect(screen.getByText("P-001")).toBeInTheDocument();
@@ -62,7 +62,7 @@ describe("OntologySearch", () => {
   it("filters entities by property value", async () => {
     render(<OntologySearch entities={mockEntities} onSelect={vi.fn()} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     await userEvent.type(searchBox, "Jean Dupont");
 
     expect(screen.getByText("P-001")).toBeInTheDocument();
@@ -72,7 +72,7 @@ describe("OntologySearch", () => {
     const onSelect = vi.fn();
     render(<OntologySearch entities={mockEntities} onSelect={onSelect} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     await userEvent.type(searchBox, "B-001");
 
     const result = screen.getByText("B-001");
@@ -87,7 +87,7 @@ describe("OntologySearch", () => {
     const onSelect = vi.fn();
     render(<OntologySearch entities={mockEntities} onSelect={onSelect} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i) as HTMLInputElement;
+    const searchBox = screen.getByPlaceholderText(/type to search/i) as HTMLInputElement;
     await userEvent.type(searchBox, "B-001");
 
     const result = screen.getByText("B-001");
@@ -105,7 +105,7 @@ describe("OntologySearch", () => {
   it("is case-insensitive", async () => {
     render(<OntologySearch entities={mockEntities} onSelect={vi.fn()} />);
 
-    const searchBox = screen.getByPlaceholderText(/search entities/i);
+    const searchBox = screen.getByPlaceholderText(/type to search/i);
     await userEvent.type(searchBox, "balloon");
 
     expect(screen.getByText("B-001")).toBeInTheDocument();

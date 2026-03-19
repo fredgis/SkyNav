@@ -1,6 +1,8 @@
 import { useEffect, useReducer, useRef } from "react";
 import type { BalloonTelemetry } from "@/lib/types";
 import { getApiBaseUrl } from "@/lib/api-config";
+import { useWorkloadClient } from "@/context/WorkloadContext";
+import { authHeaders, getFabricToken } from "@/lib/auth-helper";
 
 interface TelemetryState {
   balloons: BalloonTelemetry[];
@@ -37,6 +39,7 @@ const BASE_DELAY_MS = 5000;  // 5 seconds
 const MAX_DELAY_MS = 60000;  // 1 minute cap
 
 export function useTelemetry() {
+  const workloadClient = useWorkloadClient();
   const [state, dispatch] = useReducer(telemetryReducer, {
     balloons: [],
     lastUpdate: null,
@@ -59,7 +62,9 @@ export function useTelemetry() {
       abortControllerRef.current = new AbortController();
 
       try {
+        const token = await getFabricToken(workloadClient);
         const response = await fetch(`${getApiBaseUrl()}/api/telemetry/fleet`, {
+          headers: authHeaders(token),
           signal: abortControllerRef.current.signal,
         });
 
@@ -103,7 +108,7 @@ export function useTelemetry() {
         abortControllerRef.current.abort();
       }
     };
-  }, []);
+  }, [workloadClient]);
 
   return state;
 }

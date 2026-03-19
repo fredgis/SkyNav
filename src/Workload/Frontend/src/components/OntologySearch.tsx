@@ -1,20 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import type { OntologyEntity } from "@/lib/types";
 import { SearchBox } from "@fluentui/react-components";
+import { getEntityConfig } from "./OntologyViewer";
 
 interface OntologySearchProps {
   entities: OntologyEntity[];
   onSelect: (entity: OntologyEntity) => void;
 }
-
-const entityConfig: Record<OntologyEntity["entity_type"], { icon: string; color: string }> = {
-  Balloon: { icon: "🎈", color: "#0078D4" },
-  Pilot: { icon: "👨‍✈️", color: "#10B981" },
-  Flight: { icon: "✈️", color: "#F59E0B" },
-  Site: { icon: "📍", color: "#8B5CF6" },
-  RestrictedZone: { icon: "🚫", color: "#EF4444" },
-  WeatherWindow: { icon: "🌤️", color: "#06B6D4" },
-};
 
 const MAX_RESULTS = 10;
 
@@ -90,7 +82,7 @@ export function OntologySearch({
           }}
         >
           {filteredEntities.map((entity) => {
-            const cfg = entityConfig[entity.entity_type];
+            const cfg = getEntityConfig(entity.entity_type);
             return (
               <button
                 key={`${entity.entity_type}-${entity.id}`}

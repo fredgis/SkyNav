@@ -10,14 +10,27 @@ interface OntologyDetailProps {
   onNavigateToEntity: (entity: OntologyEntity) => void;
 }
 
-const entityConfig: Record<OntologyEntity["entity_type"], { icon: string; color: string; label: string }> = {
+const KNOWN_ENTITY_CONFIG: Record<string, { icon: string; color: string; label: string }> = {
   Balloon: { icon: "🎈", color: "#0078D4", label: "Balloon" },
   Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilot" },
   Flight: { icon: "✈️", color: "#F59E0B", label: "Flight" },
   Site: { icon: "📍", color: "#8B5CF6", label: "Site" },
   RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zone" },
   WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Window" },
+  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certification" },
 };
+
+const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
+
+function getEntityConfig(type: string): { icon: string; color: string; label: string } {
+  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
+  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
+  return {
+    icon: "📦",
+    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
+    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
+  };
+}
 
 export function OntologyDetail({
   entity,
@@ -27,19 +40,17 @@ export function OntologyDetail({
 }: OntologyDetailProps): React.JSX.Element | null {
   if (!entity) return null;
 
-  const config = entityConfig[entity.entity_type];
+  const config = getEntityConfig(entity.entity_type);
   const propertyEntries = Object.entries(entity.properties);
   const relationshipEntries = Object.entries(entity.relationships);
 
-  const handleRelClick = (targetId: string): void => {
-    const found = entities.find((e) => e.id === targetId);
+  const handleRelClick = (targetTypeName: string): void => {
+    const found = entities.find((e) => e.entity_type === targetTypeName);
     if (found) onNavigateToEntity(found);
   };
 
-  // Try to infer entity type for a relationship target by searching entities
-  const inferTargetType = (targetId: string): OntologyEntity["entity_type"] | null => {
-    const found = entities.find((e) => e.id === targetId);
-    return found ? found.entity_type : null;
+  const getTargetConfig = (targetTypeName: string) => {
+    return getEntityConfig(targetTypeName);
   };
 
   return (
@@ -169,13 +180,12 @@ export function OntologyDetail({
                   {relType.replace(/_/g, " ")}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {relIds.map((id) => {
-                    const targetType = inferTargetType(id);
-                    const targetCfg = targetType ? entityConfig[targetType] : null;
+                  {relIds.map((targetName) => {
+                    const targetCfg = getTargetConfig(targetName);
                     return (
                       <button
-                        key={id}
-                        onClick={() => handleRelClick(id)}
+                        key={targetName}
+                        onClick={() => handleRelClick(targetName)}
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
@@ -184,25 +194,23 @@ export function OntologyDetail({
                           fontWeight: 500,
                           padding: "4px 10px",
                           borderRadius: 14,
-                          border: `1px solid ${targetCfg ? targetCfg.color + "40" : "#ddd"}`,
-                          backgroundColor: targetCfg ? targetCfg.color + "10" : "#f5f5f5",
-                          color: targetCfg ? targetCfg.color : "#555",
-                          cursor: targetCfg ? "pointer" : "default",
+                          border: `1px solid ${targetCfg.color}40`,
+                          backgroundColor: targetCfg.color + "10",
+                          color: targetCfg.color,
+                          cursor: "pointer",
                           transition: "background-color 0.15s, transform 0.1s",
                         }}
                         onMouseEnter={(e) => {
-                          if (targetCfg) {
-                            e.currentTarget.style.backgroundColor = targetCfg.color + "22";
-                            e.currentTarget.style.transform = "scale(1.05)";
-                          }
+                          e.currentTarget.style.backgroundColor = targetCfg.color + "22";
+                          e.currentTarget.style.transform = "scale(1.05)";
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = targetCfg ? targetCfg.color + "10" : "#f5f5f5";
+                          e.currentTarget.style.backgroundColor = targetCfg.color + "10";
                           e.currentTarget.style.transform = "scale(1)";
                         }}
                       >
-                        {targetCfg && <span style={{ fontSize: 13 }}>{targetCfg.icon}</span>}
-                        {id}
+                        <span style={{ fontSize: 13 }}>{targetCfg.icon}</span>
+                        {targetName}
                       </button>
                     );
                   })}
@@ -268,7 +276,15 @@ function PropertyValue({ value }: { value: unknown }): React.JSX.Element {
 
 function formatPropertyValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "object") return JSON.stringify(value);
+  if (typeof value === "object" && value !== null) {
+    const obj = value as Record<string, unknown>;
+    // Ontology property schema: { type: "String", id: "...", timeseries?: true }
+    if (obj.type && typeof obj.type === "string") {
+      const ts = obj.timeseries ? " ⏱️" : "";
+      return `${obj.type}${ts}`;
+    }
+    return JSON.stringify(value);
+  }
   return String(value);
 }
 

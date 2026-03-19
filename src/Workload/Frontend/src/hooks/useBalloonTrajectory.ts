@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { BalloonTelemetry } from "@/lib/types";
 import { getApiBaseUrl } from "@/lib/api-config";
+import { useWorkloadClient } from "@/context/WorkloadContext";
+import { authHeaders, getFabricToken } from "@/lib/auth-helper";
 
 const MAX_LOCAL_POINTS = 100;
 
@@ -10,6 +12,7 @@ const MAX_LOCAL_POINTS = 100;
  * is unavailable or returns empty data (common in Fabric iframe context).
  */
 export function useBalloonTrajectory(balloonId: string | null) {
+  const workloadClient = useWorkloadClient();
   const [trajectory, setTrajectory] = useState<BalloonTelemetry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -46,7 +49,11 @@ export function useBalloonTrajectory(balloonId: string | null) {
       const url = `${getApiBaseUrl()}/api/telemetry/balloon/${encodeURIComponent(balloonId!)}`;
       console.log("[useBalloonTrajectory] fetching:", url);
       try {
-        const res = await fetch(url, { signal: abortRef.current!.signal });
+        const token = await getFabricToken(workloadClient);
+        const res = await fetch(url, {
+          headers: authHeaders(token),
+          signal: abortRef.current!.signal,
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
         const data = await res.json();
         const records: BalloonTelemetry[] = data.records ?? [];
@@ -78,7 +85,7 @@ export function useBalloonTrajectory(balloonId: string | null) {
       cancelled = true;
       abortRef.current?.abort();
     };
-  }, [balloonId]);
+  }, [balloonId, workloadClient]);
 
   return { trajectory, isLoading, pushTelemetry };
 }

@@ -37,13 +37,7 @@ export interface BalloonTelemetry {
 // ─── Ontology Entities (from Fabric IQ — provided externally) ───
 
 export interface OntologyEntity {
-  readonly entity_type:
-    | "Balloon"
-    | "Pilot"
-    | "Flight"
-    | "Site"
-    | "RestrictedZone"
-    | "WeatherWindow";
+  readonly entity_type: string;
   readonly id: string;
   readonly properties: Record<string, unknown>;
   readonly relationships: Record<string, string[]>;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { OntologyGraph } from "./OntologyGraph";
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
@@ -61,7 +61,7 @@ const mockRelationships: OntologyRelationship[] = [
 describe("OntologyGraph", () => {
   it("renders SVG with entity nodes", () => {
     const onSelect = vi.fn();
-    render(
+    const { container } = render(
       <OntologyGraph
         entities={mockEntities}
         relationships={mockRelationships}
@@ -70,7 +70,7 @@ describe("OntologyGraph", () => {
       />
     );
 
-    const svg = screen.getByRole("img", { hidden: true });
+    const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
   });
 
@@ -111,7 +111,7 @@ describe("OntologyGraph", () => {
     }
   });
 
-  it("highlights selected node", () => {
+  it("highlights selected node with glow filter", () => {
     const onSelect = vi.fn();
     const { container } = render(
       <OntologyGraph
@@ -124,12 +124,12 @@ describe("OntologyGraph", () => {
 
     const circles = container.querySelectorAll("circle");
     const selectedCircle = Array.from(circles).find(
-      (circle) => circle.getAttribute("stroke") === "#000"
+      (circle) => circle.getAttribute("filter") === "url(#node-glow)"
     );
     expect(selectedCircle).toBeTruthy();
   });
 
-  it("renders relationship edges", () => {
+  it("renders relationship edges as paths", () => {
     const onSelect = vi.fn();
     const { container } = render(
       <OntologyGraph
@@ -140,7 +140,7 @@ describe("OntologyGraph", () => {
       />
     );
 
-    const lines = container.querySelectorAll("line");
-    expect(lines.length).toBeGreaterThan(0);
+    const edges = container.querySelectorAll(".ontology-edge");
+    expect(edges.length).toBeGreaterThan(0);
   });
 });

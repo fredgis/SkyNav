@@ -29,8 +29,8 @@ interface OntologyGraphProps {
   onSelect: (entity: OntologyEntity) => void;
 }
 
-const entityConfig: Record<
-  OntologyEntity["entity_type"],
+const KNOWN_ENTITY_CONFIG: Record<
+  string,
   { icon: string; color: string; label: string }
 > = {
   Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
@@ -39,7 +39,20 @@ const entityConfig: Record<
   Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
   RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
   WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
+  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certifications" },
 };
+
+const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
+
+function getEntityConfig(type: string): { icon: string; color: string; label: string } {
+  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
+  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
+  return {
+    icon: "📦",
+    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
+    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
+  };
+}
 
 const NODE_RADIUS = 28;
 
@@ -105,29 +118,22 @@ export function OntologyGraph({
       y: dimensions.height / 2 + (Math.random() - 0.5) * 100,
     }));
 
-    const nodeMap = new Map(graphNodes.map((n) => [n.id, n]));
+    // Map by entity_type name for schema-level relationship linking
+    const nodeByType = new Map(graphNodes.map((n) => [n.entity.entity_type, n]));
 
     const graphLinks: GraphLink[] = [];
+
+    // Schema-level linking: each OntologyRelationship connects source_type → target_type
     relationships.forEach((rel) => {
-      entities.forEach((sourceEntity) => {
-        if (sourceEntity.entity_type !== rel.source_type) return;
-
-        const targetIds = sourceEntity.relationships[rel.relation_name] || [];
-        targetIds.forEach((targetId) => {
-          const sourceNode = nodeMap.get(
-            `${sourceEntity.entity_type}-${sourceEntity.id}`
-          );
-          const targetNode = nodeMap.get(`${rel.target_type}-${targetId}`);
-
-          if (sourceNode && targetNode) {
-            graphLinks.push({
-              source: sourceNode,
-              target: targetNode,
-              relationship: rel,
-            });
-          }
+      const sourceNode = nodeByType.get(rel.source_type);
+      const targetNode = nodeByType.get(rel.target_type);
+      if (sourceNode && targetNode) {
+        graphLinks.push({
+          source: sourceNode,
+          target: targetNode,
+          relationship: rel,
         });
-      });
+      }
     });
 
     // Store in refs (no re-render yet)
@@ -326,8 +332,7 @@ export function OntologyGraph({
 
   // Legend data — unique types present
   const presentTypes = useMemo(() => {
-    const types = new Set(nodes.map((n) => n.type));
-    return (Object.keys(entityConfig) as OntologyEntity["entity_type"][]).filter((t) => types.has(t));
+    return Array.from(new Set(nodes.map((n) => n.type)));
   }, [nodes]);
 
   return (
@@ -389,7 +394,7 @@ export function OntologyGraph({
           })}
 
           {nodes.map((node) => {
-            const config = entityConfig[node.type];
+            const config = getEntityConfig(node.type);
             const nodeId = `${node.entity.entity_type}-${node.entity.id}`;
             const isSelected = selectedEntityId === nodeId;
             const isConnected = connectedNodeIds.has(nodeId);
@@ -447,7 +452,7 @@ export function OntologyGraph({
                   {config.icon}
                 </text>
 
-                {/* ID label below */}
+                {/* Name label below */}
                 <text
                   textAnchor="middle"
                   dy={NODE_RADIUS + 16}
@@ -463,7 +468,7 @@ export function OntologyGraph({
                     strokeLinejoin: "round",
                   }}
                 >
-                  {node.entity.id}
+                  {node.entity.entity_type}
                 </text>
                 <title>
                   {node.type} — {node.entity.id} ({Object.keys(node.entity.properties).length}{" "}
@@ -544,7 +549,7 @@ export function OntologyGraph({
             Legend
           </div>
           {presentTypes.map((type) => {
-            const cfg = entityConfig[type];
+            const cfg = getEntityConfig(type);
             return (
               <div key={type} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
                 <span
