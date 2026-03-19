@@ -165,7 +165,22 @@ car elles nécessitent une action dans un portail web ou un outil spécifique :
 
 **Où exécuter** : Azure Portal → Eventhouse → Query Editor, ou Fabric → Eventhouse → KQL Queryset.
 
-### 2. 📤 Upload NuGet Package (Fabric Admin Portal)
+### 2. 🏢 Grant Fabric Workspace Role (Ontology / IQ API)
+
+> **Pourquoi manuel ?** L'API Fabric workspace role assignment n'est pas exposée via Azure CLI.
+> La Managed Identity du backend utilise `DefaultAzureCredential` pour appeler l'API Ontology (IQ)
+> et doit être **Member** ou **Contributor** du workspace Fabric contenant le Knowledge Graph.
+
+1. Aller sur **[app.fabric.microsoft.com](https://app.fabric.microsoft.com)**
+2. Ouvrir le **workspace** contenant le Knowledge Graph / Ontology
+3. **Settings** → **Manage access** → **Add people or groups**
+4. Coller le **Principal ID** de la Managed Identity (affiché en fin de script : `MI_PRINCIPAL_ID`)
+5. Sélectionner le rôle **Member** (ou **Contributor**)
+6. Cliquer **Add**
+
+> ⚠️ Sans cette étape, les appels à l'API Ontology retourneront **HTTP 401 Unauthorized**.
+
+### 3. 📤 Upload NuGet Package (Fabric Admin Portal)
 
 > **Pourquoi manuel ?** L'API Fabric Workload Publishing n'est pas exposée publiquement
 > via CLI. Le upload se fait via le portail admin.
@@ -175,7 +190,7 @@ car elles nécessitent une action dans un portail web ou un outil spécifique :
 3. Sélectionner le fichier `.nupkg` généré dans `build/output/`
 4. Attendre la validation (quelques secondes)
 
-### 3. ✅ Activer le Workload (Fabric Tenant & Capacity Settings)
+### 4. ✅ Activer le Workload (Fabric Tenant & Capacity Settings)
 
 > **Pourquoi manuel ?** Les API Fabric Admin pour l'activation des workloads custom
 > ne sont pas encore disponibles via CLI.
@@ -186,7 +201,7 @@ car elles nécessitent une action dans un portail web ou un outil spécifique :
 4. Activer **`Org.SkyNavAgent`**
 5. Rafraîchir le portail Fabric — **SkyNav Fleet Manager** apparaît dans le menu Create
 
-### 4. ⚡ Configurer Fabric Activator (Optionnel)
+### 5. ⚡ Configurer Fabric Activator (Optionnel)
 
 > **Pourquoi manuel ?** L'API Fabric Activator webhook n'est pas exposée via CLI.
 
@@ -196,7 +211,7 @@ car elles nécessitent une action dans un portail web ou un outil spécifique :
    - **Header** : `X-Webhook-Secret` = valeur affichée en fin de script
 3. Les alertes seront poussées en temps réel aux sessions connectées via SSE
 
-### 5. 🌐 Vérification du domaine dans Entra ID
+### 6. 🌐 Vérification du domaine dans Entra ID
 
 > **Pourquoi potentiellement manuel ?** Si le domaine custom n'est pas encore vérifié
 > dans Entra ID, il faut ajouter un enregistrement TXT dans le DNS.
@@ -274,8 +289,9 @@ az ad app delete --id $APP_ID
 | 7 | Deploy Frontend (SWA) | ✅ Script | Phase 4, 5 |
 | 8 | Build NuGet Package | ✅ Script | Phase 5, 6 |
 | 9 | Grant KQL Viewer Role | ✋ Manuel | Phase 3 (MI) |
-| 10 | Upload NuGet | ✋ Manuel | Phase 8 |
-| 11 | Activer Workload Fabric | ✋ Manuel | Phase 10 |
-| 12 | Configurer Activator | ✋ Manuel (optionnel) | Phase 6, 11 |
+| 10 | Grant Fabric Workspace Role (Ontology) | ✋ Manuel | Phase 3 (MI) |
+| 11 | Upload NuGet | ✋ Manuel | Phase 8 |
+| 12 | Activer Workload Fabric | ✋ Manuel | Phase 11 |
+| 13 | Configurer Activator | ✋ Manuel (optionnel) | Phase 6, 12 |
 
 > Voir le [Deployment Dependency Graph](./README.md#deployment-dependency-graph) pour la vue visuelle complète.

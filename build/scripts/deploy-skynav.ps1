@@ -17,6 +17,7 @@
 
     Étapes MANUELLES post-script :
       - Grant KQL Viewer role pour la Managed Identity (commande KQL)
+      - Grant Fabric Workspace Member/Contributor role pour la Managed Identity (Ontology API)
       - Upload du NuGet dans Fabric Admin Portal
       - Activation du workload dans Fabric Capacity Settings
       - (Optionnel) Configuration Fabric Activator webhook
@@ -799,17 +800,24 @@ Write-Host "  1. GRANT KQL VIEWER ROLE" -ForegroundColor White
 Write-Host "     Exécutez dans votre Eventhouse (KQL Query Editor) :" -ForegroundColor Gray
 Write-Host "     .add database $EventhouseDatabase viewers ('aadapp=$MI_PRINCIPAL_ID;$TENANT_ID')" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "  2. UPLOAD NUGET" -ForegroundColor White
+Write-Host "  2. GRANT FABRIC WORKSPACE ROLE (Ontology / IQ API)" -ForegroundColor White
+Write-Host "     La Managed Identity du backend doit être Member ou Contributor du workspace Fabric" -ForegroundColor Gray
+Write-Host "     pour accéder à l'API Ontology (IQ) via DefaultAzureCredential." -ForegroundColor Gray
+Write-Host "     → Fabric Portal → Workspace Settings → Manage access" -ForegroundColor Gray
+Write-Host "     → Add people → coller le Principal ID : $MI_PRINCIPAL_ID" -ForegroundColor Cyan
+Write-Host "     → Rôle : Member (ou Contributor)" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  3. UPLOAD NUGET" -ForegroundColor White
 Write-Host "     → admin.fabric.microsoft.com → Workload Publishing → Upload" -ForegroundColor Gray
 if ($nupkgFile) {
     Write-Host "     → Fichier : $($nupkgFile.FullName)" -ForegroundColor Cyan
 }
 Write-Host ""
-Write-Host "  3. ACTIVER LE WORKLOAD" -ForegroundColor White
+Write-Host "  4. ACTIVER LE WORKLOAD" -ForegroundColor White
 Write-Host "     → Fabric Admin Portal → Tenant Settings → Additional workloads" -ForegroundColor Gray
 Write-Host "     → Capacity Settings → Activer 'Org.SkyNavAgent'" -ForegroundColor Gray
 Write-Host ""
-Write-Host "  4. (OPTIONNEL) CONFIGURER FABRIC ACTIVATOR" -ForegroundColor White
+Write-Host "  5. (OPTIONNEL) CONFIGURER FABRIC ACTIVATOR" -ForegroundColor White
 Write-Host "     → Webhook URL  : https://$BackendAppName.azurewebsites.net/api/webhook/activator" -ForegroundColor Cyan
 Write-Host "     → Header secret: $WEBHOOK_SECRET" -ForegroundColor Cyan
 Write-Host ""
@@ -845,7 +853,7 @@ Write-Host "══════════════════════�
 }
 
 Write-Host ""
-Write-Host "  5. VÉRIFIER" -ForegroundColor White
+Write-Host "  6. VÉRIFIER" -ForegroundColor White
 Write-Host "     → curl https://$BackendAppName.azurewebsites.net/health" -ForegroundColor Cyan
 Write-Host "     → Fabric → + New → SkyNav Dashboard" -ForegroundColor Gray
 Write-Host ""
