@@ -41,8 +41,8 @@ export function OntologyDetail({
   if (!entity) return null;
 
   const config = getEntityConfig(entity.entity_type);
-  const propertyEntries = Object.entries(entity.properties);
-  const relationshipEntries = Object.entries(entity.relationships);
+  const propertyEntries = Object.entries(entity.properties ?? {});
+  const relationshipEntries = Object.entries(entity.relationships ?? {});
 
   const handleRelClick = (targetTypeName: string): void => {
     const found = entities.find((e) => e.entity_type === targetTypeName);

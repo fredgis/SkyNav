@@ -471,7 +471,7 @@ export function OntologyGraph({
                   {node.entity.entity_type}
                 </text>
                 <title>
-                  {node.type} — {node.entity.id} ({Object.keys(node.entity.properties).length}{" "}
+                  {node.type} — {node.entity.id} ({Object.keys(node.entity.properties ?? {}).length}{" "}
                   properties)
                 </title>
               </g>
