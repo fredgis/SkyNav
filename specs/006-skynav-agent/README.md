@@ -123,7 +123,7 @@ az webapp create `
 az webapp identity assign --name skynav-agent-backend --resource-group rg-skynav-agent
 ```
 
-> 💡 **Note**: The backend uses `DefaultAzureCredential` (Managed Identity) for KQL Eventhouse access — no keys needed for KQL. The Managed Identity must have **Viewer** role on the Eventhouse database.
+> 💡 **Note**: The backend uses `DefaultAzureCredential` (Managed Identity) for KQL Eventhouse access and Fabric IQ Ontology API — no keys needed. The Managed Identity must have **Viewer** role on the Eventhouse database and **Member** (or Contributor) role on the Fabric workspace.
 
 #### Grant KQL Eventhouse Access
 
@@ -138,6 +138,19 @@ The Managed Identity of the App Service needs read access to the KQL Eventhouse 
 > ```powershell
 > az webapp identity show --name skynav-agent-backend --resource-group rg-skynav-agent --query principalId -o tsv
 > ```
+
+#### Grant Fabric Workspace Access (Ontology / IQ API)
+
+The Managed Identity of the App Service also needs access to the Fabric workspace containing the Knowledge Graph (IQ Ontology). The backend uses `DefaultAzureCredential` as fallback when the frontend doesn't forward a valid user token.
+
+1. Go to **[app.fabric.microsoft.com](https://app.fabric.microsoft.com)**
+2. Open the **workspace** containing the Knowledge Graph / Ontology item
+3. **Settings** → **Manage access** → **Add people or groups**
+4. Paste the **Principal ID** of the Managed Identity (same as above)
+5. Select role **Member** (or **Contributor**)
+6. Click **Add**
+
+> ⚠️ Without this step, the Ontology tab will return **HTTP 401 Unauthorized** when loading entities.
 
 ### Step 3: Configure Microsoft Entra ID Application
 
@@ -305,6 +318,11 @@ az role assignment create `
   --assignee-object-id $MI_PRINCIPAL_ID `
   --assignee-principal-type ServicePrincipal `
   --scope "/subscriptions/{sub}/resourceGroups/{rg}/providers/Microsoft.CognitiveServices/accounts/{aoai-name}"
+
+# Grant Fabric Workspace Member role to Managed Identity (for Ontology / IQ API access)
+# This must be done manually in Fabric Portal:
+#   → app.fabric.microsoft.com → Workspace Settings → Manage access
+#   → Add the MI Principal ID ($MI_PRINCIPAL_ID) as Member or Contributor
 
 # Configure startup command
 az webapp config set `
@@ -644,6 +662,7 @@ flowchart TD
     APPSVC["🖥️ App Service<br/>skynav-agent-backend"]:::azure
     MI["🪪 Managed Identity<br/>System-assigned on App Service"]:::azure
     KQL_ROLE["📊 KQL Viewer Role<br/>Grant MI on Eventhouse"]:::azure
+    IQ_ROLE["🏢 Fabric Workspace Role<br/>Grant MI Member on Workspace"]:::azure
     SWA["🌍 Static Web App<br/>Standard tier"]:::azure
     SWA_DOMAIN["🔗 Custom Domain Binding<br/>CNAME → Static Web App"]:::azure
 
@@ -675,15 +694,18 @@ flowchart TD
     ENTRA --> ENV_VARS
     ENTRA --> MANIFEST
     FABRIC_WS --> KQL_ROLE
+    FABRIC_WS --> IQ_ROLE
     SECRET --> ENV_VARS
 
     %% Azure infra chain
     RG --> PLAN --> APPSVC --> MI --> KQL_ROLE
+    MI --> IQ_ROLE
     RG --> SWA --> SWA_DOMAIN
 
     %% Config
     APPSVC --> ENV_VARS
     KQL_ROLE --> ENV_VARS
+    IQ_ROLE --> ENV_VARS
 
     %% Builds (parallel, no deps between them)
     ENV_VARS --> BUILD_BE
@@ -944,7 +966,7 @@ SkyNav/
 | CORS blocked | Production CORS is restricted | Add your domain to the allowlist in `Backend/src/index.ts` |
 | Backend crash: ENOENT AGENTS.md | Zip missing AGENTS.md | Include `Copy-Item ..\..\AGENTS.md "$staging\AGENTS.md"` in deploy script |
 | Webhook returns 401 | Wrong HMAC secret | Verify `SKYNAV_WEBHOOK_SECRET` matches Fabric Activator config |
-| Ontology tab is empty | Fabric IQ API unreachable | Check `SKYNAV_ONTOLOGY_API_URL` and `SKYNAV_ONTOLOGY_NAME`; verify token has Fabric IQ read permission |
+| Ontology tab is empty / 401 | Fabric IQ API unreachable or MI lacks workspace role | Check `SKYNAV_ONTOLOGY_API_URL` and `SKYNAV_ONTOLOGY_NAME`; verify Managed Identity is **Member** of the Fabric workspace (see [Grant Fabric Workspace Access](#grant-fabric-workspace-access-ontology--iq-api)) |
 
 ### NuGet Package Structure (Critical)
 
