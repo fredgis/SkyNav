@@ -20,7 +20,7 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
 | **Selective route auth** | `fabricAuthMiddleware` (jose JWKS) on telemetry/ontology, `webhookAuthMiddleware` on webhook, Copilot runtime currently exposed behind rate limiting only |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
-| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider` — zero API keys |
+| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider`, Fabric IQ Ontology via MI fallback — zero API keys |
 | **Rate limiting** | `express-rate-limit` — 3 tiers: `/api/chat` (40/min), `/api/copilotkit` (180/min), `/api/webhook` (30/min). All per-IP, 60s sliding window. See [Rate Limiting](#rate-limiting) section below |
 | **Responsive trajectory rendering** | `BalloonTrajectory.tsx` samples long histories, draws a single route line, and renders only departure/arrival balloon markers |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
@@ -683,6 +683,78 @@ Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par
 En production → Managed Identity de l'App Service. En local → Azure CLI ou VS Code credentials.
 
 Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (resource endpoint, normalized to origin) + `SKYNAV_AZURE_OPENAI_MODEL` (deployment name).
+
+### Authentication & Token Flow
+
+Le workload utilise **3 flux d'authentification distincts** selon la ressource cible. Comprendre ces flux est essentiel car les tokens ne sont pas interchangeables — chaque API attend une **audience** spécifique.
+
+#### Vue d'ensemble
+
+```mermaid
+sequenceDiagram
+    participant User as 👤 User (Fabric Portal)
+    participant FE as 🌐 Frontend (SWA)
+    participant SDK as 📦 workloadClient SDK
+    participant BE as ⚙️ Backend (App Service)
+    participant MI as 🪪 Managed Identity
+    participant KQL as 📊 KQL Eventhouse
+    participant IQ as 🏢 Fabric IQ (Ontology)
+    participant AOAI as 🤖 Azure OpenAI
+
+    Note over User,SDK: Flux 1 — Token utilisateur (audience: app Entra ID)
+    User->>FE: Browse workload dans Fabric
+    FE->>SDK: acquireAccessToken({})
+    SDK-->>FE: JWT (aud: api://d2e194bd-...)
+    FE->>BE: GET /api/ontology/entities<br/>Authorization: Bearer <user-token>
+    BE->>BE: fabricAuthMiddleware<br/>Valide JWT (jose JWKS)
+
+    Note over BE,MI: Flux 2 — Managed Identity (audience: Fabric API)
+    BE->>MI: DefaultAzureCredential.getToken()<br/>scope: https://api.fabric.microsoft.com/.default
+    MI-->>BE: JWT (aud: https://api.fabric.microsoft.com)
+    BE->>IQ: GET /ontologies/skynav/entities<br/>Authorization: Bearer <MI-token>
+    IQ-->>BE: 200 OK — entities JSON
+
+    Note over BE,MI: Flux 3 — Managed Identity (audience: Cognitive Services)
+    BE->>MI: getBearerTokenProvider()<br/>scope: https://cognitiveservices.azure.com/.default
+    MI-->>BE: JWT (aud: cognitiveservices)
+    BE->>AOAI: Chat completion (gpt-5.2)
+    AOAI-->>BE: Response
+
+    Note over BE,MI: Flux 4 — Managed Identity (audience: Kusto)
+    BE->>MI: DefaultAzureCredential.getToken()<br/>scope: https://*.kusto.data.microsoft.com/.default
+    MI-->>BE: JWT (aud: kusto)
+    BE->>KQL: KQL query
+    KQL-->>BE: Telemetry data
+```
+
+#### Pourquoi le token utilisateur ne peut pas appeler Fabric IQ directement
+
+| Propriété | Token utilisateur (workloadClient) | Token Managed Identity |
+|-----------|-----------------------------------|----------------------|
+| **Acquis par** | `workloadClient.auth.acquireAccessToken({})` | `DefaultAzureCredential.getToken(scope)` |
+| **Audience (aud)** | `api://d2e194bd-58d8-4fca-b700-439305c3b79e` (app Entra ID) | `https://api.fabric.microsoft.com` |
+| **Usage** | Valider l'identité de l'utilisateur côté backend | Appeler les APIs Fabric (IQ, REST) |
+| **Scope** | Implicite (défini par l'app registration) | Explicite (`https://api.fabric.microsoft.com/.default`) |
+
+Le SDK Fabric Workload (`@ms-fabric/workload-client`) émet un token **scopé pour l'application Entra ID**, pas pour l'API Fabric. C'est par design : le workload backend est censé valider l'identité de l'utilisateur avec ce token, puis utiliser ses propres credentials (Managed Identity) pour appeler les APIs Fabric en backend.
+
+> ⚠️ **Alternative OBO (On-Behalf-Of)** : Il serait théoriquement possible d'échanger le token utilisateur contre un token Fabric via le flux OBO, mais cela nécessiterait un client secret dans l'app registration, la permission déléguée `user_impersonation` sur l'API Fabric, et un flux plus complexe. La solution Managed Identity est plus simple et plus sécurisée (pas de secret à gérer).
+
+#### Rôles requis pour la Managed Identity
+
+| Ressource cible | Rôle requis | Comment l'attribuer |
+|----------------|-------------|---------------------|
+| **KQL Eventhouse** | `Viewer` sur la database | `.add database <db> viewers ('aadapp=<MI_ID>;<TENANT_ID>')` dans KQL Query Editor |
+| **Fabric Workspace** (IQ Ontology) | `Member` ou `Contributor` | Fabric Portal → Workspace Settings → Manage access → Ajouter MI Principal ID |
+| **Azure OpenAI** | `Cognitive Services User` | `az role assignment create --role "Cognitive Services User" --assignee-object-id <MI_ID>` |
+
+#### Mode développement (`NODE_ENV=development`)
+
+En dev, le middleware `fabricAuthMiddleware` ne valide pas le JWT :
+- Si un Bearer token est présent → il est forwardé tel quel dans `req.fabricContext.token`
+- Sinon → un stub `"dev-token"` est injecté (les APIs upstream échouent avec 401)
+
+La route ontology détecte les tokens courts (<50 caractères) comme des stubs et bascule automatiquement sur `DefaultAzureCredential` (Managed Identity). En local, Azure CLI credentials sont utilisées si disponibles.
 
 ### Frontend Integration
 
