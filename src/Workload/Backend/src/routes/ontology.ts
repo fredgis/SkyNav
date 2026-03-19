@@ -1,4 +1,5 @@
 import express, { type Request, type Response } from "express";
+import { DefaultAzureCredential } from "@azure/identity";
 
 const router = express.Router();
 
@@ -9,6 +10,28 @@ function getOntologyConfig() {
     apiUrl: process.env.SKYNAV_ONTOLOGY_API_URL ?? "",
     name: process.env.SKYNAV_ONTOLOGY_NAME ?? "skynav",
   };
+}
+
+// --- Managed Identity token acquisition (fallback when frontend has no real token) ---
+
+const credential = new DefaultAzureCredential();
+
+/**
+ * Get a valid Fabric API token. Prefers the user's forwarded token;
+ * falls back to Managed Identity if the forwarded token is a stub.
+ */
+async function getUpstreamToken(req: Request): Promise<string | null> {
+  const forwarded = req.fabricContext?.token;
+  // Real tokens are long JWTs; the dev stub is "dev-token"
+  if (forwarded && forwarded.length > 50) return forwarded;
+
+  try {
+    const result = await credential.getToken("https://api.fabric.microsoft.com/.default");
+    return result?.token ?? null;
+  } catch (err) {
+    console.warn("[ontology] Failed to acquire Managed Identity token:", err);
+    return null;
+  }
 }
 
 // --- Input validation helpers ---
@@ -51,9 +74,9 @@ router.get("/entities", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const token = req.fabricContext?.token;
+    const token = await getUpstreamToken(req);
     if (!token) {
-      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      res.status(401).json({ error: "Unauthorized", message: "No valid token available (frontend or Managed Identity)" });
       return;
     }
 
@@ -111,9 +134,9 @@ router.get(
         return;
       }
 
-      const token = req.fabricContext?.token;
+      const token = await getUpstreamToken(req);
       if (!token) {
-        res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+        res.status(401).json({ error: "Unauthorized", message: "No valid token available (frontend or Managed Identity)" });
         return;
       }
 
@@ -149,9 +172,9 @@ router.get(
 // GET /api/ontology/relationships
 router.get("/relationships", async (req: Request, res: Response): Promise<void> => {
   try {
-    const token = req.fabricContext?.token;
+    const token = await getUpstreamToken(req);
     if (!token) {
-      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      res.status(401).json({ error: "Unauthorized", message: "No valid token available (frontend or Managed Identity)" });
       return;
     }
 
@@ -187,9 +210,9 @@ router.get("/relationships", async (req: Request, res: Response): Promise<void> 
 router.get("/search", async (req: Request, res: Response): Promise<void> => {
   try {
     const query = req.query.q as string | undefined;
-    const token = req.fabricContext?.token;
+    const token = await getUpstreamToken(req);
     if (!token) {
-      res.status(401).json({ error: "Unauthorized", message: "Missing Fabric context" });
+      res.status(401).json({ error: "Unauthorized", message: "No valid token available (frontend or Managed Identity)" });
       return;
     }
 
