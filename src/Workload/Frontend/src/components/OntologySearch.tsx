@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import type { OntologyEntity } from "@/lib/types";
+import { getEntityConfig, normalizeEntityType } from "@/lib/ontology-entity-config";
 import { SearchBox } from "@fluentui/react-components";
-import { getEntityConfig } from "./OntologyViewer";
 
 interface OntologySearchProps {
   entities: OntologyEntity[];
@@ -24,9 +24,9 @@ export function OntologySearch({
     const lowerQuery = query.toLowerCase();
     return entities
       .filter((entity) => {
-        const idMatch = entity.id.toLowerCase().includes(lowerQuery);
-        const typeMatch = entity.entity_type.toLowerCase().includes(lowerQuery);
-        const propsMatch = Object.values(entity.properties).some((value) =>
+        const idMatch = String(entity.id ?? "").toLowerCase().includes(lowerQuery);
+        const typeMatch = normalizeEntityType(entity.entity_type).toLowerCase().includes(lowerQuery);
+        const propsMatch = Object.values(entity.properties ?? {}).some((value) =>
           String(value).toLowerCase().includes(lowerQuery)
         );
         return idMatch || typeMatch || propsMatch;
@@ -85,7 +85,7 @@ export function OntologySearch({
             const cfg = getEntityConfig(entity.entity_type);
             return (
               <button
-                key={`${entity.entity_type}-${entity.id}`}
+                key={`${normalizeEntityType(entity.entity_type)}-${entity.id}`}
                 onClick={() => handleSelect(entity)}
                 style={{
                   display: "flex",
@@ -137,7 +137,7 @@ export function OntologySearch({
                       fontWeight: 500,
                     }}
                   >
-                    {entity.entity_type}
+                    {normalizeEntityType(entity.entity_type)}
                   </div>
                 </div>
               </button>

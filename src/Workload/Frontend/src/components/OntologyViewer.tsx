@@ -6,35 +6,11 @@ import { OntologySearch } from "./OntologySearch";
 import { fetchEntities, fetchRelationships, setOntologyToken } from "@/services/ontology-api";
 import { getFabricToken } from "@/lib/auth-helper";
 import { useWorkloadClient } from "@/context/WorkloadContext";
+import { getEntityConfig, normalizeEntityType } from "@/lib/ontology-entity-config";
 import { Spinner, Button } from "@fluentui/react-components";
 
 interface OntologyViewerProps {
   visible: boolean;
-}
-
-const KNOWN_ENTITY_CONFIG: Record<
-  string,
-  { icon: string; color: string; label: string }
-> = {
-  Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
-  Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilots" },
-  Flight: { icon: "✈️", color: "#F59E0B", label: "Flights" },
-  Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
-  RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
-  WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
-  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certifications" },
-};
-
-const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
-
-export function getEntityConfig(type: string): { icon: string; color: string; label: string } {
-  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
-  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
-  return {
-    icon: "📦",
-    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
-    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
-  };
 }
 
 export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Element | null {
@@ -47,7 +23,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
 
   // Dynamic entity types from data
   const allEntityTypes = useMemo(() => {
-    const types = Array.from(new Set(entities.map(e => e.entity_type)));
+    const types = Array.from(new Set(entities.map((e) => normalizeEntityType(e.entity_type))));
     return types.sort();
   }, [entities]);
 
@@ -87,7 +63,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
       setEntities(entitiesResult);
       setRelationships(relationshipsResult);
       // Show all types by default
-      setVisibleTypes(new Set(entitiesResult.map(e => e.entity_type)));
+      setVisibleTypes(new Set(entitiesResult.map((e) => normalizeEntityType(e.entity_type))));
       setLoading(false);
 
       const envOntologyName = import.meta.env.VITE_SKYNAV_ONTOLOGY_NAME;
@@ -103,13 +79,16 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const type of allEntityTypes) counts[type] = 0;
-    for (const e of entities) counts[e.entity_type] = (counts[e.entity_type] || 0) + 1;
+    for (const e of entities) {
+      const entityType = normalizeEntityType(e.entity_type);
+      counts[entityType] = (counts[entityType] || 0) + 1;
+    }
     return counts;
   }, [entities, allEntityTypes]);
 
   // Filtered entities based on visible types
   const filteredEntities = useMemo(
-    () => entities.filter((e) => visibleTypes.has(e.entity_type)),
+    () => entities.filter((e) => visibleTypes.has(normalizeEntityType(e.entity_type))),
     [entities, visibleTypes]
   );
 
@@ -142,9 +121,10 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
   const handleNavigateToEntity = useCallback((entity: OntologyEntity) => {
     // Ensure the target entity's type is visible
     setVisibleTypes((prev) => {
-      if (prev.has(entity.entity_type)) return prev;
+      const entityType = normalizeEntityType(entity.entity_type);
+      if (prev.has(entityType)) return prev;
       const next = new Set(prev);
-      next.add(entity.entity_type);
+      next.add(entityType);
       return next;
     });
     setSelectedEntity(entity);
@@ -291,7 +271,7 @@ export function OntologyViewer({ visible }: OntologyViewerProps): React.JSX.Elem
                 relationships={relationships}
                 selectedEntityId={
                   selectedEntity
-                    ? `${selectedEntity.entity_type}-${selectedEntity.id}`
+                    ? `${normalizeEntityType(selectedEntity.entity_type)}-${selectedEntity.id}`
                     : null
                 }
                 onSelect={handleSelectEntity}

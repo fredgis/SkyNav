@@ -1,6 +1,7 @@
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
 import { getApiBaseUrl } from "@/lib/api-config";
 import { authHeaders } from "@/lib/auth-helper";
+import { normalizeEntityType } from "@/lib/ontology-entity-config";
 import { TTLCache } from "@shared/ttl-cache";
 
 interface ApiError {
@@ -47,6 +48,58 @@ function isApiError(result: unknown): result is ApiError {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function normalizeEntity(input: unknown): OntologyEntity {
+  const entity = isRecord(input) ? input : {};
+  const properties = isRecord(entity.properties) ? entity.properties : {};
+  const rawRelationships = isRecord(entity.relationships) ? entity.relationships : {};
+  const relationships = Object.fromEntries(
+    Object.entries(rawRelationships).map(([key, value]) => [
+      key,
+      Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        : typeof value === "string" && value.trim().length > 0
+          ? [value]
+          : [],
+    ])
+  );
+
+  return {
+    entity_type: normalizeEntityType(entity.entity_type),
+    id:
+      typeof entity.id === "string" && entity.id.trim().length > 0
+        ? entity.id
+        : normalizeEntityType(entity.entity_type),
+    properties,
+    relationships,
+  };
+}
+
+function normalizeRelationship(input: unknown): OntologyRelationship | null {
+  const relationship = isRecord(input) ? input : null;
+  if (!relationship) {
+    return null;
+  }
+
+  const sourceType = normalizeEntityType(relationship.source_type);
+  const targetType = normalizeEntityType(relationship.target_type);
+  const relationName =
+    typeof relationship.relation_name === "string" && relationship.relation_name.trim().length > 0
+      ? relationship.relation_name
+      : `${sourceType} to ${targetType}`;
+
+  return {
+    source_type: sourceType,
+    target_type: targetType,
+    relation_type:
+      relationship.relation_type === "one_to_many" ? "one_to_many" : "many_to_many",
+    relation_name: relationName,
+  };
+}
+
 export async function fetchEntities(): Promise<OntologyEntity[] | ApiError> {
   const cacheKey = "entities";
   const cached = cache.get(cacheKey) as OntologyEntity[] | undefined;
@@ -54,7 +107,9 @@ export async function fetchEntities(): Promise<OntologyEntity[] | ApiError> {
 
   const result = await fetchJson<OntologyEntity[]>(`${getApiBaseUrl()}/api/ontology/entities`);
   if (!isApiError(result)) {
-    cache.set(cacheKey, result);
+    const normalized = Array.isArray(result) ? result.map(normalizeEntity) : [];
+    cache.set(cacheKey, normalized);
+    return normalized;
   }
   return result;
 }
@@ -70,7 +125,13 @@ export async function fetchRelationships(): Promise<
     `${getApiBaseUrl()}/api/ontology/relationships`
   );
   if (!isApiError(result)) {
-    cache.set(cacheKey, result);
+    const normalized = Array.isArray(result)
+      ? result
+          .map(normalizeRelationship)
+          .filter((relationship): relationship is OntologyRelationship => relationship !== null)
+      : [];
+    cache.set(cacheKey, normalized);
+    return normalized;
   }
   return result;
 }
@@ -87,7 +148,9 @@ export async function fetchEntityDetail(
     `${getApiBaseUrl()}/api/ontology/entities/${entityType}/${entityId}`
   );
   if (!isApiError(result)) {
-    cache.set(cacheKey, result);
+    const normalized = normalizeEntity(result);
+    cache.set(cacheKey, normalized);
+    return normalized;
   }
   return result;
 }
@@ -107,7 +170,9 @@ export async function searchEntities(
     `${getApiBaseUrl()}/api/ontology/entities/search?q=${encodeURIComponent(query)}`
   );
   if (!isApiError(result)) {
-    cache.set(cacheKey, result);
+    const normalized = Array.isArray(result) ? result.map(normalizeEntity) : [];
+    cache.set(cacheKey, normalized);
+    return normalized;
   }
   return result;
 }

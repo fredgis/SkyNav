@@ -1,4 +1,5 @@
 import React from "react";
+import { getEntityConfig, normalizeEntityType } from "@/lib/ontology-entity-config";
 import type { OntologyEntity } from "@/lib/types";
 import { Button, Tooltip } from "@fluentui/react-components";
 import { Dismiss24Regular } from "@fluentui/react-icons";
@@ -8,28 +9,6 @@ interface OntologyDetailProps {
   entities: OntologyEntity[];
   onClose: () => void;
   onNavigateToEntity: (entity: OntologyEntity) => void;
-}
-
-const KNOWN_ENTITY_CONFIG: Record<string, { icon: string; color: string; label: string }> = {
-  Balloon: { icon: "🎈", color: "#0078D4", label: "Balloon" },
-  Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilot" },
-  Flight: { icon: "✈️", color: "#F59E0B", label: "Flight" },
-  Site: { icon: "📍", color: "#8B5CF6", label: "Site" },
-  RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zone" },
-  WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Window" },
-  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certification" },
-};
-
-const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
-
-function getEntityConfig(type: string): { icon: string; color: string; label: string } {
-  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
-  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
-  return {
-    icon: "📦",
-    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
-    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
-  };
 }
 
 export function OntologyDetail({
@@ -44,13 +23,21 @@ export function OntologyDetail({
   const propertyEntries = Object.entries(entity.properties ?? {});
   const relationshipEntries = Object.entries(entity.relationships ?? {});
 
+  const findRelatedEntity = (targetReference: string): OntologyEntity | undefined => {
+    const normalizedTarget = normalizeEntityType(targetReference);
+    return entities.find(
+      (e) =>
+        normalizeEntityType(e.entity_type) === normalizedTarget || String(e.id) === targetReference
+    );
+  };
+
   const handleRelClick = (targetTypeName: string): void => {
-    const found = entities.find((e) => e.entity_type === targetTypeName);
+    const found = findRelatedEntity(targetTypeName);
     if (found) onNavigateToEntity(found);
   };
 
   const getTargetConfig = (targetTypeName: string) => {
-    return getEntityConfig(targetTypeName);
+    return getEntityConfig(findRelatedEntity(targetTypeName)?.entity_type ?? targetTypeName);
   };
 
   return (
@@ -180,7 +167,7 @@ export function OntologyDetail({
                   {relType.replace(/_/g, " ")}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {relIds.map((targetName) => {
+                  {(Array.isArray(relIds) ? relIds : []).map((targetName) => {
                     const targetCfg = getTargetConfig(targetName);
                     return (
                       <button

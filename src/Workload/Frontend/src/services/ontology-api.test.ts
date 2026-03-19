@@ -57,7 +57,10 @@ describe("ontology-api", () => {
 
       const result = await fetchEntities();
       expect(result).toEqual(mockEntities);
-      expect(globalThis.fetch).toHaveBeenCalledWith("/api/ontology/entities");
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        "/api/ontology/entities",
+        expect.objectContaining({ headers: expect.any(Object) })
+      );
     });
 
     it("returns cached entities on second call", async () => {
@@ -110,7 +113,10 @@ describe("ontology-api", () => {
 
       const result = await fetchRelationships();
       expect(result).toEqual(mockRelationships);
-      expect(globalThis.fetch).toHaveBeenCalledWith("/api/ontology/relationships");
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        "/api/ontology/relationships",
+        expect.objectContaining({ headers: expect.any(Object) })
+      );
     });
 
     it("caches relationship results", async () => {
@@ -138,7 +144,8 @@ describe("ontology-api", () => {
       const result = await fetchEntityDetail("Balloon", "B-001");
       expect(result).toEqual(entity);
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        "/api/ontology/entities/Balloon/B-001"
+        "/api/ontology/entities/Balloon/B-001",
+        expect.objectContaining({ headers: expect.any(Object) })
       );
     });
 
@@ -166,7 +173,8 @@ describe("ontology-api", () => {
       const result = await searchEntities("Balloon");
       expect(result).toEqual([mockEntities[0]]);
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        "/api/ontology/entities/search?q=Balloon"
+        "/api/ontology/entities/search?q=Balloon",
+        expect.objectContaining({ headers: expect.any(Object) })
       );
     });
 
@@ -184,8 +192,28 @@ describe("ontology-api", () => {
 
       await searchEntities("Jean Dupont");
       expect(globalThis.fetch).toHaveBeenCalledWith(
-        "/api/ontology/entities/search?q=Jean%20Dupont"
+        "/api/ontology/entities/search?q=Jean%20Dupont",
+        expect.objectContaining({ headers: expect.any(Object) })
       );
+    });
+
+    it("normalizes malformed entities from the API", async () => {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          { id: "X-001", properties: null, relationships: { pilot: "Pilot" } },
+        ],
+      });
+
+      const result = await fetchEntities();
+      expect(result).toEqual([
+        {
+          entity_type: "Unknown",
+          id: "X-001",
+          properties: {},
+          relationships: { pilot: ["Pilot"] },
+        },
+      ]);
     });
   });
 

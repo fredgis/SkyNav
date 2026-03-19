@@ -46,7 +46,7 @@ describe("OntologySearch", () => {
     await userEvent.type(searchBox, "B-001");
 
     expect(screen.getByText("B-001")).toBeInTheDocument();
-    expect(screen.queryByText("B-002")).toBeInTheDocument();
+    expect(screen.queryByText("B-002")).not.toBeInTheDocument();
   });
 
   it("filters entities by type", async () => {

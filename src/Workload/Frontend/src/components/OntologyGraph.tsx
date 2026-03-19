@@ -9,6 +9,7 @@ import {
   type SimulationNodeDatum,
   type SimulationLinkDatum,
 } from "d3-force";
+import { getEntityConfig, normalizeEntityType } from "@/lib/ontology-entity-config";
 import type { OntologyEntity, OntologyRelationship } from "@/lib/types";
 import { OntologyRelationshipViz } from "./OntologyRelationshipViz";
 
@@ -27,31 +28,6 @@ interface OntologyGraphProps {
   relationships: OntologyRelationship[];
   selectedEntityId: string | null;
   onSelect: (entity: OntologyEntity) => void;
-}
-
-const KNOWN_ENTITY_CONFIG: Record<
-  string,
-  { icon: string; color: string; label: string }
-> = {
-  Balloon: { icon: "🎈", color: "#0078D4", label: "Balloons" },
-  Pilot: { icon: "👨‍✈️", color: "#10B981", label: "Pilots" },
-  Flight: { icon: "✈️", color: "#F59E0B", label: "Flights" },
-  Site: { icon: "📍", color: "#8B5CF6", label: "Sites" },
-  RestrictedZone: { icon: "🚫", color: "#EF4444", label: "Restricted Zones" },
-  WeatherWindow: { icon: "🌤️", color: "#06B6D4", label: "Weather Windows" },
-  PilotBalloonCertification: { icon: "📜", color: "#F97316", label: "Certifications" },
-};
-
-const FALLBACK_COLORS = ["#6366F1", "#EC4899", "#14B8A6", "#84CC16", "#A855F7", "#F43F5E"];
-
-function getEntityConfig(type: string): { icon: string; color: string; label: string } {
-  if (KNOWN_ENTITY_CONFIG[type]) return KNOWN_ENTITY_CONFIG[type];
-  const hash = Array.from(type).reduce((h, c) => h + c.charCodeAt(0), 0);
-  return {
-    icon: "📦",
-    color: FALLBACK_COLORS[hash % FALLBACK_COLORS.length] ?? "#6366F1",
-    label: type.replace(/([a-z])([A-Z])/g, "$1 $2"),
-  };
 }
 
 const NODE_RADIUS = 28;
@@ -95,6 +71,14 @@ export function OntologyGraph({
   useEffect(() => {
     if (!containerRef.current) return;
 
+    if (typeof ResizeObserver === "undefined") {
+      const width = containerRef.current.clientWidth || 800;
+      const height = containerRef.current.clientHeight || 600;
+      setDimensions({ width, height });
+      setViewBox((prev) => ({ ...prev, w: width, h: height }));
+      return;
+    }
+
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) {
@@ -111,22 +95,22 @@ export function OntologyGraph({
 
   useEffect(() => {
     const graphNodes: GraphNode[] = entities.map((entity) => ({
-      id: `${entity.entity_type}-${entity.id}`,
-      type: entity.entity_type,
+      id: `${normalizeEntityType(entity.entity_type)}-${entity.id}`,
+      type: normalizeEntityType(entity.entity_type),
       entity,
       x: dimensions.width / 2 + (Math.random() - 0.5) * 100,
       y: dimensions.height / 2 + (Math.random() - 0.5) * 100,
     }));
 
     // Map by entity_type name for schema-level relationship linking
-    const nodeByType = new Map(graphNodes.map((n) => [n.entity.entity_type, n]));
+    const nodeByType = new Map(graphNodes.map((n) => [normalizeEntityType(n.entity.entity_type), n]));
 
     const graphLinks: GraphLink[] = [];
 
     // Schema-level linking: each OntologyRelationship connects source_type → target_type
     relationships.forEach((rel) => {
-      const sourceNode = nodeByType.get(rel.source_type);
-      const targetNode = nodeByType.get(rel.target_type);
+      const sourceNode = nodeByType.get(normalizeEntityType(rel.source_type));
+      const targetNode = nodeByType.get(normalizeEntityType(rel.target_type));
       if (sourceNode && targetNode) {
         graphLinks.push({
           source: sourceNode,
@@ -395,7 +379,7 @@ export function OntologyGraph({
 
           {nodes.map((node) => {
             const config = getEntityConfig(node.type);
-            const nodeId = `${node.entity.entity_type}-${node.entity.id}`;
+            const nodeId = `${normalizeEntityType(node.entity.entity_type)}-${node.entity.id}`;
             const isSelected = selectedEntityId === nodeId;
             const isConnected = connectedNodeIds.has(nodeId);
             const isAnimated = animatedNodes.has(node.id);
@@ -468,7 +452,7 @@ export function OntologyGraph({
                     strokeLinejoin: "round",
                   }}
                 >
-                  {node.entity.entity_type}
+                  {normalizeEntityType(node.entity.entity_type)}
                 </text>
                 <title>
                   {node.type} — {node.entity.id} ({Object.keys(node.entity.properties ?? {}).length}{" "}
