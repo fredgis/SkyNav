@@ -64,10 +64,6 @@ export function OntologyGraph({
   const isPanning = useRef(false);
   const panStart = useRef({ x: 0, y: 0 });
 
-  // Node entry animation tracking
-  const [animatedNodes, setAnimatedNodes] = useState<Set<string>>(new Set());
-  const animationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -126,13 +122,6 @@ export function OntologyGraph({
     // Trigger one initial render so the SVG shows the nodes
     setRenderTick((t) => t + 1);
 
-    // Trigger entry animation
-    setAnimatedNodes(new Set());
-    if (animationTimerRef.current) clearTimeout(animationTimerRef.current);
-    animationTimerRef.current = setTimeout(() => {
-      setAnimatedNodes(new Set(graphNodes.map((n) => n.id)));
-    }, 50);
-
     const simulation = forceSimulation(graphNodes)
       .force(
         "link",
@@ -165,7 +154,6 @@ export function OntologyGraph({
         cancelAnimationFrame(frameRequestRef.current);
         frameRequestRef.current = null;
       }
-      if (animationTimerRef.current) clearTimeout(animationTimerRef.current);
     };
   }, [entities, relationships, dimensions]);
 
@@ -382,7 +370,6 @@ export function OntologyGraph({
             const nodeId = `${normalizeEntityType(node.entity.entity_type)}-${node.entity.id}`;
             const isSelected = selectedEntityId === nodeId;
             const isConnected = connectedNodeIds.has(nodeId);
-            const isAnimated = animatedNodes.has(node.id);
             const dimmed = selectedEntityId !== null && !isSelected && !isConnected;
 
             return (
@@ -399,9 +386,8 @@ export function OntologyGraph({
                 }}
                 style={{
                   cursor: "pointer",
-                  opacity: isAnimated ? (dimmed ? 0.35 : 1) : 0,
-                  transform: isAnimated ? "scale(1)" : "scale(0.3)",
-                  transition: "opacity 0.4s ease-out, transform 0.4s ease-out",
+                  opacity: dimmed ? 0.35 : 1,
+                  transition: "opacity 0.2s ease-out",
                 }}
               >
                 {/* Type label above */}
