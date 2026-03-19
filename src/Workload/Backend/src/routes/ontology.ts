@@ -26,12 +26,47 @@ async function getUpstreamToken(req: Request): Promise<string | null> {
   if (forwarded && forwarded.length > 50) return forwarded;
 
   try {
-    const result = await credential.getToken("https://api.fabric.microsoft.com/.default");
+    // Use the Power BI API scope — required for Fabric IQ / Ontology APIs
+    const result = await credential.getToken("https://analysis.windows.net/powerbi/api/.default");
     return result?.token ?? null;
   } catch (err) {
     console.warn("[ontology] Failed to acquire Managed Identity token:", err);
     return null;
   }
+}
+
+/**
+ * Build the upstream Fabric IQ URL.
+ *
+ * SKYNAV_ONTOLOGY_API_URL can be in two formats:
+ *   - Workspace-level:  https://api.fabric.microsoft.com/v1/workspaces/{wsId}
+ *   - Item-level:       https://api.fabric.microsoft.com/v1/workspaces/{wsId}/items/{itemId}
+ *   - Ontology-level:   https://api.fabric.microsoft.com/v1/workspaces/{wsId}/ontologies/{ontologyId}
+ *
+ * The official Fabric API uses:  /v1/workspaces/{wsId}/ontologies/{ontologyId}/{action}
+ *
+ * This function normalizes the base URL so callers can just append /entities etc.
+ */
+function getOntologyBaseUrl(): string {
+  const { apiUrl, name } = getOntologyConfig();
+
+  // If URL already ends with /ontologies/{id}, use it directly
+  if (/\/ontologies\/[^/]+\/?$/.test(apiUrl)) {
+    return apiUrl.replace(/\/+$/, "");
+  }
+
+  // If URL ends with /items/{id}, replace /items/ with /ontologies/
+  const itemsMatch = apiUrl.match(/^(.+)\/items\/([^/]+)\/?$/);
+  if (itemsMatch) {
+    console.warn(
+      `[ontology] SKYNAV_ONTOLOGY_API_URL uses /items/ format — auto-correcting to /ontologies/. ` +
+      `Consider updating the env var to use /ontologies/${itemsMatch[2]} directly.`
+    );
+    return `${itemsMatch[1]}/ontologies/${itemsMatch[2]}`;
+  }
+
+  // Workspace-level URL — append /ontologies/{name}
+  return `${apiUrl.replace(/\/+$/, "")}/ontologies/${name}`;
 }
 
 // --- Input validation helpers ---
@@ -80,10 +115,10 @@ router.get("/entities", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const { apiUrl, name } = getOntologyConfig();
+    const base = getOntologyBaseUrl();
     const url = entityType
-      ? `${apiUrl}/ontologies/${name}/entities?type=${entityType}`
-      : `${apiUrl}/ontologies/${name}/entities`;
+      ? `${base}/entities?type=${entityType}`
+      : `${base}/entities`;
 
     const response = await fetch(url, {
       headers: {
@@ -140,8 +175,8 @@ router.get(
         return;
       }
 
-      const { apiUrl, name } = getOntologyConfig();
-      const url = `${apiUrl}/ontologies/${name}/entities/${entityType}/${entityId}`;
+      const base = getOntologyBaseUrl();
+      const url = `${base}/entities/${entityType}/${entityId}`;
 
       const response = await fetch(url, {
         headers: {
@@ -178,8 +213,8 @@ router.get("/relationships", async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const { apiUrl, name } = getOntologyConfig();
-    const url = `${apiUrl}/ontologies/${name}/relationships`;
+    const base = getOntologyBaseUrl();
+    const url = `${base}/relationships`;
 
     const response = await fetch(url, {
       headers: {
@@ -224,8 +259,8 @@ router.get("/search", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const { apiUrl, name } = getOntologyConfig();
-    const url = `${apiUrl}/ontologies/${name}/search?q=${encodeURIComponent(query)}`;
+    const base = getOntologyBaseUrl();
+    const url = `${base}/search?q=${encodeURIComponent(query)}`;
 
     const response = await fetch(url, {
       headers: {
