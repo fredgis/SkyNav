@@ -327,7 +327,8 @@ The MCP servers remain valuable repository assets and future integration points,
 graph TB
     subgraph Azure[" Azure "]
         SWA["Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
-        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend API + SkyNavAgent + GPT-5.2 Foundry access)"]
+        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend API + SkyNavAgent)"]
+        Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment<br/>(Azure OpenAI-compatible endpoint)"]
     end
 
     subgraph Fabric[" Microsoft Fabric "]
@@ -348,6 +349,7 @@ graph TB
     SWA -->|/api/*| AppSvc
     AppSvc -->|KQL| EH
     AppSvc -->|REST| IQ
+    AppSvc -->|chat completions / tool loop| Foundry
     Act -->|webhook| AppSvc
     NuGet -->|upload| Admin
     AAD -->|auth| SWA
@@ -361,6 +363,7 @@ graph TB
     %% Nodes — bold fills
     style SWA fill:#2ea44f,stroke:#238636,color:#fff
     style AppSvc fill:#e36209,stroke:#c24e00,color:#fff
+    style Foundry fill:#8957e5,stroke:#6e40c9,color:#fff
     style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
     style EH fill:#1565c0,stroke:#0d47a1,color:#fff
     style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
