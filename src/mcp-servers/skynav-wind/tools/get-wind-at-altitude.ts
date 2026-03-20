@@ -46,7 +46,7 @@ export async function getWindAtAltitude(
     profile.push({
       altitude_m: level.altitude_m,
       pressure_hpa: level.pressure_hpa,
-      speed_kmh: Math.round(speed * 3.6 * 10) / 10,
+      speed_kmh: Math.round(speed * 10) / 10,
       direction_deg: Math.round(direction),
     });
   }

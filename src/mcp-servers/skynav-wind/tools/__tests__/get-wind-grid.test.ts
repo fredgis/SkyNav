@@ -51,6 +51,8 @@ describe("get-wind-grid", () => {
     expect(result.vectors[0]).toHaveProperty("v");
     expect(result.vectors[0]).toHaveProperty("speed_kmh");
     expect(result.vectors[0]).toHaveProperty("direction_deg");
+    expect(result.vectors[0]?.speed_kmh).toBe(5.5);
+    expect(result.vectors[0]?.direction_deg).toBe(180);
   });
 
   it("should use correct pressure level for altitude", async () => {

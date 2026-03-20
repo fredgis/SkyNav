@@ -17,8 +17,8 @@ export const getWindGridSchema = z.object({
 export interface WindVector {
   lat: number;
   lon: number;
-  u: number; // East-west component (m/s)
-  v: number; // North-south component (m/s)
+  u: number; // East-west component for particle simulation
+  v: number; // North-south component for particle simulation
   speed_kmh: number;
   direction_deg: number;
 }
@@ -63,8 +63,8 @@ export async function getWindGrid(
       const speed = hourly[windspeedKey]?.[0] ?? 0;
       const direction = hourly[winddirectionKey]?.[0] ?? 0;
 
-      // Convert speed from m/s to km/h
-      const speed_kmh = speed * 3.6;
+      // Open-Meteo already returns windspeed_*hPa in km/h.
+      const speed_kmh = speed;
 
       // Calculate u and v components
       const directionRad = ((direction - 180) * Math.PI) / 180;

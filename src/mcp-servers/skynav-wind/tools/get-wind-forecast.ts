@@ -25,7 +25,7 @@ export async function getWindForecast(
 ): Promise<{ forecast: WindForecastPoint[] }> {
   const pressureLevel = altitudeToPressureLevel(input.altitude_m);
 
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${input.latitude}&longitude=${input.longitude}&hourly=windspeed_${pressureLevel}hPa,winddirection_${pressureLevel}hPa,time&models=gfs_seamless&forecast_days=1`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${input.latitude}&longitude=${input.longitude}&hourly=windspeed_${pressureLevel}hPa,winddirection_${pressureLevel}hPa&models=gfs_seamless&forecast_days=1`;
 
   const response = await fetch(url);
   if (!response.ok) {
@@ -64,7 +64,7 @@ export async function getWindForecast(
 
     forecast.push({
       timestamp: time,
-      speed_kmh: Math.round(speed * 3.6 * 10) / 10,
+      speed_kmh: Math.round(speed * 10) / 10,
       direction_deg: Math.round(direction),
     });
   }
