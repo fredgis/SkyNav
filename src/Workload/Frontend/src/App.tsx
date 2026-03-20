@@ -27,8 +27,10 @@ function App() {
     updateFleetData,
   } = useFleetState();
 
-  // Telemetry polling fallback — feeds into agent state when data arrives
-  const { balloons: polledBalloons, lastUpdate } = useTelemetry();
+  const isMapTabActive = state.activeTab === "map";
+
+  // Poll telemetry only while the map tab is visible.
+  const { balloons: polledBalloons, lastUpdate } = useTelemetry(isMapTabActive);
 
   // Trajectory for selected balloon
   const { trajectory, isLoading: trajectoryLoading, pushTelemetry } = useBalloonTrajectory(state.selectedBalloonId);
@@ -46,12 +48,12 @@ function App() {
 
   // Feed polled telemetry into agent state as a fallback data source
   useEffect(() => {
-    if (polledBalloons.length > 0) {
+    if (isMapTabActive && polledBalloons.length > 0) {
       updateFleetData(polledBalloons);
       // Also accumulate into trajectory local buffer
       pushTelemetry(polledBalloons);
     }
-  }, [polledBalloons, updateFleetData, pushTelemetry]);
+  }, [isMapTabActive, polledBalloons, updateFleetData, pushTelemetry]);
 
   // Use agent state as the source of truth for balloons
   const balloons = state.fleetData ?? [];
@@ -98,7 +100,7 @@ function App() {
       {/* Main Content */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <ErrorBoundary>
-        {state.activeTab === "map" && (
+        {isMapTabActive && (
           <>
             <MapToolbar
               activeFilters={activeFilters}

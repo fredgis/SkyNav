@@ -38,7 +38,7 @@ function telemetryReducer(
 const BASE_DELAY_MS = 5000;  // 5 seconds
 const MAX_DELAY_MS = 60000;  // 1 minute cap
 
-export function useTelemetry() {
+export function useTelemetry(enabled = true) {
   const workloadClient = useWorkloadClient();
   const [state, dispatch] = useReducer(telemetryReducer, {
     balloons: [],
@@ -52,6 +52,26 @@ export function useTelemetry() {
 
   useEffect(() => {
     let cancelled = false;
+
+    const cleanupPendingWork = () => {
+      if (timeoutIdRef.current != null) {
+        clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = null;
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+    };
+
+    if (!enabled) {
+      cleanupPendingWork();
+      retryDelayRef.current = BASE_DELAY_MS;
+      return () => {
+        cancelled = true;
+        cleanupPendingWork();
+      };
+    }
 
     async function fetchTelemetry() {
       // Cancel previous request if still pending
@@ -94,21 +114,16 @@ export function useTelemetry() {
       }
     }
 
-    // Initial fetch
-    fetchTelemetry();
+    // Initial fetch — when polling is re-enabled we fetch immediately,
+    // then continue on the normal 5s cadence.
+    void fetchTelemetry();
 
     // Cleanup
     return () => {
       cancelled = true;
-      if (timeoutIdRef.current != null) {
-        clearTimeout(timeoutIdRef.current);
-        timeoutIdRef.current = null;
-      }
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      cleanupPendingWork();
     };
-  }, [workloadClient]);
+  }, [enabled, workloadClient]);
 
   return state;
 }

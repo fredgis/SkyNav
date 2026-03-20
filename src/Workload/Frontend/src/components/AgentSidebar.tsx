@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getApiBaseUrl } from "@/lib/api-config";
-import { useFleetState } from "@/hooks/useFleetState";
+import { useFleetActions } from "@/hooks/useFleetState";
 import { useWorkloadClient } from "@/context/WorkloadContext";
 import { authHeaders, getFabricToken } from "@/lib/auth-helper";
 import ReactMarkdown from "react-markdown";
@@ -312,14 +312,14 @@ function MapFocusCard({
   );
 }
 
-function AssistantMessage({
+const AssistantMessage = memo(function AssistantMessage({
   content,
   onFocusMap,
 }: {
   content: string;
   onFocusMap: (focus: MapFocusHint) => void;
 }) {
-  const parsedContent = parseAssistantContent(content);
+  const parsedContent = useMemo(() => parseAssistantContent(content), [content]);
 
   return (
     <div style={{ fontSize: 14, lineHeight: 1.65, width: "100%", overflowWrap: "anywhere" }}>
@@ -427,7 +427,7 @@ function AssistantMessage({
       {parsedContent.mapFocus && <MapFocusCard focus={parsedContent.mapFocus} onFocusMap={onFocusMap} />}
     </div>
   );
-}
+});
 
 function stringifyMessageContent(content: unknown): string {
   if (typeof content === "string") return content;
@@ -489,7 +489,7 @@ async function fetchAssistantReply(
 
 export function AgentSidebar() {
   const workloadClient = useWorkloadClient();
-  const { selectBalloon, focusMap } = useFleetState();
+  const { selectBalloon, focusMap } = useFleetActions();
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -518,7 +518,7 @@ export function AgentSidebar() {
     };
   }, [messages, isLoading]);
 
-  function handleFocusMap(focus: MapFocusHint) {
+  const handleFocusMap = useCallback((focus: MapFocusHint) => {
     if (focus.selectedBalloonId) {
       selectBalloon(focus.selectedBalloonId);
       return;
@@ -526,7 +526,7 @@ export function AgentSidebar() {
     if (focus.mapCenter && focus.mapZoom != null) {
       focusMap(focus.mapCenter, focus.mapZoom);
     }
-  }
+  }, [focusMap, selectBalloon]);
 
   function createMessageId() {
     return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"

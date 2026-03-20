@@ -1,4 +1,4 @@
-import { createContext, createElement, useCallback, useContext, useRef, useState, useEffect, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCoAgent } from "@copilotkit/react-core";
 import type { SkyNavAgentState } from "../lib/types";
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, INITIAL_AGENT_STATE } from "../lib/types";
@@ -26,6 +26,19 @@ export interface FleetStateValue {
   updateActiveAlerts: (activeAlerts: SkyNavAgentState["activeAlerts"]) => void;
 }
 
+export type FleetActionsValue = Pick<
+  FleetStateValue,
+  | "selectBalloon"
+  | "clearSelectedBalloon"
+  | "focusMap"
+  | "centerFleet"
+  | "setMapView"
+  | "toggleWeatherLayer"
+  | "setActiveTab"
+  | "updateFleetData"
+  | "updateActiveAlerts"
+>;
+
 export interface MapCommand {
   kind: "balloon" | "focus" | "fleet";
   version: number;
@@ -35,8 +48,16 @@ export interface MapCommand {
 }
 
 const FleetStateContext = createContext<FleetStateValue | null>(null);
+const FleetActionsContext = createContext<FleetActionsValue | null>(null);
 
-function useFleetStateValue(): FleetStateValue {
+interface SetStateOptions {
+  syncAgent?: boolean;
+}
+
+function useFleetStateValue(): {
+  stateValue: FleetStateValue;
+  actionsValue: FleetActionsValue;
+} {
   // AG-UI connection — syncs state TO the agent (not used for rendering)
   const { setState: setAgentState, state: agentState } = useCoAgent<SkyNavAgentState>({
     name: "skynav_agent",
@@ -72,14 +93,17 @@ function useFleetStateValue(): FleetStateValue {
 
   // setState: updates local + syncs to agent (best effort)
   const setState = useCallback(
-    (patch: Partial<SkyNavAgentState>) => {
+    (patch: Partial<SkyNavAgentState>, options?: SetStateOptions) => {
+      const syncAgent = options?.syncAgent ?? true;
       setLocalState((prev) => {
         const next = { ...prev, ...patch };
         // Also sync to AG-UI agent state (so server knows current view)
-        try {
-          setAgentState(next);
-        } catch {
-          /* best effort */
+        if (syncAgent) {
+          try {
+            setAgentState(next);
+          } catch {
+            /* best effort */
+          }
         }
         return next;
       });
@@ -178,14 +202,38 @@ function useFleetStateValue(): FleetStateValue {
   }, [setState]);
 
   const updateFleetData = useCallback((fleetData: SkyNavAgentState["fleetData"]) => {
-    setState({ fleetData });
+    // Fleet telemetry refreshes every 5s and does not need to be mirrored into
+    // Copilot shared state on every poll.
+    setState({ fleetData }, { syncAgent: false });
   }, [setState]);
 
   const updateActiveAlerts = useCallback((activeAlerts: SkyNavAgentState["activeAlerts"]) => {
     setState({ activeAlerts });
   }, [setState]);
 
-  return {
+  const actionsValue = useMemo<FleetActionsValue>(() => ({
+    selectBalloon,
+    clearSelectedBalloon,
+    focusMap,
+    centerFleet,
+    setMapView,
+    toggleWeatherLayer,
+    setActiveTab,
+    updateFleetData,
+    updateActiveAlerts,
+  }), [
+    clearSelectedBalloon,
+    centerFleet,
+    focusMap,
+    selectBalloon,
+    setActiveTab,
+    setMapView,
+    toggleWeatherLayer,
+    updateActiveAlerts,
+    updateFleetData,
+  ]);
+
+  const stateValue = useMemo<FleetStateValue>(() => ({
     state,
     selectedBalloon,
     selectionVersion,
@@ -201,18 +249,52 @@ function useFleetStateValue(): FleetStateValue {
     setActiveTab,
     updateFleetData,
     updateActiveAlerts,
+  }), [
+    clearSelectedBalloon,
+    centerFleet,
+    effectiveMapCenter,
+    effectiveMapZoom,
+    focusMap,
+    mapCommand,
+    selectBalloon,
+    selectedBalloon,
+    selectionVersion,
+    setActiveTab,
+    setMapView,
+    state,
+    toggleWeatherLayer,
+    updateActiveAlerts,
+    updateFleetData,
+  ]);
+
+  return {
+    stateValue,
+    actionsValue,
   };
 }
 
 export function FleetStateProvider({ children }: { children: ReactNode }) {
-  const value = useFleetStateValue();
-  return createElement(FleetStateContext.Provider, { value }, children);
+  const { stateValue, actionsValue } = useFleetStateValue();
+  return createElement(
+    FleetActionsContext.Provider,
+    { value: actionsValue },
+    createElement(FleetStateContext.Provider, { value: stateValue }, children)
+  );
 }
 
 export function useFleetState() {
   const context = useContext(FleetStateContext);
   if (!context) {
     throw new Error("useFleetState must be used within FleetStateProvider");
+  }
+
+  return context;
+}
+
+export function useFleetActions() {
+  const context = useContext(FleetActionsContext);
+  if (!context) {
+    throw new Error("useFleetActions must be used within FleetStateProvider");
   }
 
   return context;
