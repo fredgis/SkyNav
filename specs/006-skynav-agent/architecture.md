@@ -8,7 +8,7 @@ The active conversational path is now:
 
 `AgentSidebar.tsx` → `POST /api/chat` → `SkyNavAgent` → **GPT-5.2 deployed in Microsoft AI Foundry** (accessed through the Azure OpenAI-compatible endpoint configured by `SKYNAV_AZURE_OPENAI_ENDPOINT` / `SKYNAV_AZURE_OPENAI_MODEL`) → backend tools / KQL / geocoding → JSON reply rendered in the sidebar.
 
-`/api/copilotkit` and `CopilotRuntime` are still present for compatibility and future streaming scenarios, but the primary user-facing chat path is the custom headless sidebar. MCP servers still exist in the repository as adjacent capabilities, but they are not the active production execution path for the current chat loop.
+`/api/copilotkit` and `CopilotRuntime` are still present for compatibility and future streaming scenarios, but the primary user-facing chat path is the custom headless sidebar. MCP is still not the primary transport layer of the chat UX, but `skynav-wind` is now invoked additively from the backend for external Open-Meteo weather and wind lookups.
 
 The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them. The ontology viewer does not call undocumented entity endpoints directly; it reads the deployed ontology definition through Fabric's `getDefinition` flow and transforms it into graph-friendly frontend data.
 
@@ -20,6 +20,7 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 | **Unified TTL cache** | `src/shared/ttl-cache.ts` — replaces 3 separate cache implementations, max 200 entries |
 | **Custom SkyNav agent + GPT-5.2 in Microsoft AI Foundry** | `SkyNavAgent` executes domain tools server-side and calls the `gpt-5.2` deployment exposed through the Azure OpenAI-compatible Foundry endpoint |
 | **Headless chat UI** | `AgentSidebar.tsx` posts directly to `/api/chat` — avoids the failing Copilot message accept path while keeping the custom UI |
+| **Additive MCP weather bridge** | `SkyNavAgent` now delegates external weather and wind requests to `skynav-wind` over stdio MCP without replacing the current direct KQL/geocoding tool path |
 | **Selective state bridge** | `useFleetState()` keeps map-command state in `useCoAgent`, but bulk fleet telemetry is no longer mirrored into co-agent state every 5 seconds |
 | **Visibility-aware polling** | Telemetry polling runs only while the map tab is active and resumes with an immediate refresh when the user returns to the map |
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
@@ -124,10 +125,10 @@ graph TB
         CopilotRuntime["CopilotRuntime<br/>(compatibility stream path)"]
     end
 
-    subgraph MCP[" MCP Servers — repository capabilities (not active chat path) "]
+    subgraph MCP[" MCP Servers — wind active, others adjacent "]
         DataMCP["skynav-data-mcp<br/>7 tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 tools"]
-        WindMCP["skynav-wind-mcp<br/>3 tools"]
+        WindMCP["skynav-wind-mcp<br/>4 tools"]
     end
 
     subgraph External[" External Data Sources "]
@@ -176,6 +177,7 @@ graph TB
     OntologyMCP -->|REST| FabricIQ
     WindMCP -->|HTTP| OpenMeteo
     SkyNavAgent -->|KQL tools| Eventhouse
+    SkyNavAgent -->|MCP weather/wind| WindMCP
     SkyNavAgent -->|geocode| Nominatim
     SkyNavAgent -->|LLM calls| Foundry
     Radar -->|tiles| RainViewer
@@ -265,6 +267,8 @@ sequenceDiagram
     participant Agent as 🤖 SkyNavAgent
     participant Foundry as 🧠 GPT-5.2 (Microsoft AI Foundry)
     participant KQL as 📊 KQL Eventhouse
+    participant WindMCP as 🟪 skynav-wind MCP
+    participant Meteo as 🌤️ Open-Meteo
     participant GEO as 📍 Geocoding
 
     User->>FE: Ask fleet / weather / focus question
@@ -273,6 +277,10 @@ sequenceDiagram
     Agent->>Foundry: chat completion + tool calling
     Foundry-->>Agent: tool request
     Agent->>KQL: Query telemetry / alerts / weather
+    Agent->>WindMCP: External weather / wind lookup
+    WindMCP->>Meteo: Open-Meteo HTTP request
+    Meteo-->>WindMCP: weather / wind data
+    WindMCP-->>Agent: structured weather / wind result
     Agent->>GEO: Geocode location if needed
     KQL-->>Agent: structured data
     GEO-->>Agent: lat/lng
@@ -316,8 +324,11 @@ The active production chat loop does **not** dispatch through the repository MCP
 | `get_active_alerts` | Active alerts filtered by balloon or severity | KQL Eventhouse |
 | `get_weather` | Latest weather observations near a point | KQL Eventhouse |
 | `geocode_location` | Convert a place name into map coordinates | Geocoding backend helper |
+| `get_external_weather` | Current external weather at a specific latitude/longitude | `skynav-wind` MCP → Open-Meteo |
+| `get_wind_at_altitude` | Wind profile at multiple altitude levels for a point | `skynav-wind` MCP → Open-Meteo |
+| `get_wind_forecast` | 24-hour wind forecast at a point and altitude | `skynav-wind` MCP → Open-Meteo |
 
-The MCP servers remain valuable repository assets and future integration points, but they are **adjacent capabilities**, not the primary execution path of the current headless sidebar.
+The data and ontology MCP servers remain valuable repository assets and future integration points, but `skynav-wind` is now an **active additive dependency** of the backend chat path for external weather and wind.
 
 ---
 
@@ -327,7 +338,7 @@ The MCP servers remain valuable repository assets and future integration points,
 graph TB
     subgraph Azure[" Azure "]
         SWA["Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
-        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend API + SkyNavAgent)"]
+        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend API + SkyNavAgent + wind MCP bridge)"]
         Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment<br/>(Azure OpenAI-compatible endpoint)"]
     end
 
@@ -338,6 +349,8 @@ graph TB
         Act["Activator<br/>(alert rules)"]
         Admin["Admin Portal<br/>(NuGet upload)"]
     end
+
+    OpenMeteo["Open-Meteo API"]
 
     subgraph EntraID[" Entra ID "]
         AAD["AAD App Registration<br/>SKYNAV_AAD_CLIENT_ID"]
@@ -350,6 +363,7 @@ graph TB
     AppSvc -->|KQL| EH
     AppSvc -->|REST| IQ
     AppSvc -->|chat completions / tool loop| Foundry
+    AppSvc -->|stdio MCP bridge| OpenMeteo
     Act -->|webhook| AppSvc
     NuGet -->|upload| Admin
     AAD -->|auth| SWA
@@ -371,6 +385,7 @@ graph TB
     style Admin fill:#1565c0,stroke:#0d47a1,color:#fff
     style AAD fill:#2ea44f,stroke:#238636,color:#fff
     style NuGet fill:#e36209,stroke:#c24e00,color:#fff
+    style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
 ```
 
 ### Environment Variables
@@ -556,7 +571,7 @@ Le fichier `src/AGENTS.md` est chargé au démarrage et passé à `SkyNavAgent` 
 
 ### Active Chat Tools
 
-Le flux conversationnel actif repose actuellement sur les tools serveur exposés par `SkyNavAgent` :
+Le flux conversationnel actif repose actuellement sur les tools serveur exposés par `SkyNavAgent`, avec un bridge MCP additif pour la météo et le vent externes :
 
 | Tool | Purpose | Data Source |
 |---|---|---|
@@ -564,8 +579,11 @@ Le flux conversationnel actif repose actuellement sur les tools serveur exposés
 | `get_balloon_detail` | Telemetry history and operational metrics for one balloon | KQL Eventhouse |
 | `get_active_alerts` | Active alerts filtered by balloon or severity | KQL Eventhouse |
 | `get_weather` | Latest weather observations near a point | KQL Eventhouse |
+| `get_external_weather` | Current external weather at a point | `skynav-wind` MCP → Open-Meteo |
+| `get_wind_at_altitude` | Wind profile across altitude levels | `skynav-wind` MCP → Open-Meteo |
+| `get_wind_forecast` | 24h external wind evolution | `skynav-wind` MCP → Open-Meteo |
 
-The repository still contains MCP servers under `src/mcp-servers/`, but they are not wired as `remoteActions` in the current production `CopilotRuntime` configuration.
+The repository still contains additional MCP servers under `src/mcp-servers/`. In the current production configuration, `skynav-wind` is now consumed additively by the backend agent, while the other MCP servers are not wired as `remoteActions` in `CopilotRuntime`.
 
 ### LLM Provider
 

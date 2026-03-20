@@ -1,6 +1,6 @@
 # SkyNav MCP Servers
 
-Three TypeScript MCP servers providing fleet telemetry, ontology access, and wind data for the SkyNav hot air balloon fleet management platform.
+Three TypeScript MCP servers providing fleet telemetry, ontology access, and external weather/wind data for the SkyNav hot air balloon fleet management platform.
 
 ## Architecture
 
@@ -14,7 +14,7 @@ src/mcp-servers/
 │   ├── index.ts          # Server entry point
 │   ├── fabric-iq-client.ts  # Fabric IQ REST API client
 │   └── tools/            # Tool implementations
-└── skynav-wind/          # Open-Meteo wind data (3 tools)
+└── skynav-wind/          # Open-Meteo weather + wind data (4 tools)
     ├── index.ts          # Server entry point
     └── tools/            # Tool implementations
 ```
@@ -84,7 +84,7 @@ src/mcp-servers/
 
 **Caching:** 5-minute TTL for entities/relationships, no cache for search
 
-## skynav-wind (3 tools)
+## skynav-wind (4 tools)
 
 **No environment variables required** — uses public Open-Meteo GFS API
 
@@ -96,15 +96,19 @@ src/mcp-servers/
 
 **Tools:**
 
-1. **get_wind_grid** — Gridded wind vectors for map particles
+1. **get_current_weather** — Current external weather at one point
+   - Input: `{ latitude, longitude }`
+   - Returns: Temperature, humidity, pressure, wind speed, wind direction
+
+2. **get_wind_grid** — Gridded wind vectors for map particles
    - Input: `{ bbox: {north, south, east, west}, altitude_m?, resolution? }`
    - Returns: 2D grid of {lat, lon, u, v, speed_kmh, direction_deg}
 
-2. **get_wind_at_altitude** — Wind profile at 4 altitude levels
+3. **get_wind_at_altitude** — Wind profile at 4 altitude levels
    - Input: `{ latitude, longitude }`
    - Returns: Wind at 200m, 500m, 800m, 1200m
 
-3. **get_wind_forecast** — 24-hour wind evolution at one point
+4. **get_wind_forecast** — 24-hour wind evolution at one point
    - Input: `{ latitude, longitude, altitude_m? }`
    - Returns: Hourly speed/direction for next 24 hours
 
@@ -214,7 +218,7 @@ Configure in MCP client (e.g., `.vscode/mcp.json`):
 17 tools across 3 servers:
   ✓ skynav-data: 7 tools (KQL + external APIs)
   ✓ skynav-ontology: 5 tools (Fabric IQ REST API)
-  ✓ skynav-wind: 3 tools (Open-Meteo)
+  ✓ skynav-wind: 4 tools (Open-Meteo weather + wind)
   
 Infrastructure:
   ✓ KqlExecutor (Azure Data Explorer client)

@@ -20,6 +20,11 @@ import type {
 } from "openai/resources/chat/completions";
 import { executeKql } from "../lib/kql-client.js";
 import { geocodeLocation } from "../lib/geocode.js";
+import {
+  getCurrentWeatherFromMcp,
+  getWindAtAltitudeFromMcp,
+  getWindForecastFromMcp,
+} from "../lib/wind-mcp-client.js";
 
 // ── OpenAI Tool Definitions ─────────────────────────────────────────────────
 
@@ -114,6 +119,76 @@ const TOOLS: ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "get_external_weather",
+      description:
+        "Get current weather from Open-Meteo via MCP for a precise latitude/longitude, including temperature, humidity, pressure, wind speed, and wind direction.",
+      parameters: {
+        type: "object",
+        properties: {
+          latitude: {
+            type: "number",
+            description: "Latitude in decimal degrees",
+          },
+          longitude: {
+            type: "number",
+            description: "Longitude in decimal degrees",
+          },
+        },
+        required: ["latitude", "longitude"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_wind_at_altitude",
+      description:
+        "Get an external wind profile from MCP/Open-Meteo at 200m, 500m, 800m, and 1200m for a specific latitude/longitude.",
+      parameters: {
+        type: "object",
+        properties: {
+          latitude: {
+            type: "number",
+            description: "Latitude in decimal degrees",
+          },
+          longitude: {
+            type: "number",
+            description: "Longitude in decimal degrees",
+          },
+        },
+        required: ["latitude", "longitude"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_wind_forecast",
+      description:
+        "Get a 24-hour external wind forecast from MCP/Open-Meteo for a latitude/longitude and optional altitude.",
+      parameters: {
+        type: "object",
+        properties: {
+          latitude: {
+            type: "number",
+            description: "Latitude in decimal degrees",
+          },
+          longitude: {
+            type: "number",
+            description: "Longitude in decimal degrees",
+          },
+          altitude_m: {
+            type: "number",
+            description: "Optional altitude in meters (default: 500m)",
+          },
+        },
+        required: ["latitude", "longitude"],
+      },
+    },
+  },
 ];
 
 // ── Tool Execution ──────────────────────────────────────────────────────────
@@ -122,6 +197,11 @@ async function executeTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<string> {
+  const parseCoordinate = (value: unknown): number | null => {
+    const numberValue = Number(value);
+    return Number.isFinite(numberValue) ? numberValue : null;
+  };
+
   try {
     switch (name) {
       case "get_fleet_status": {
@@ -214,6 +294,47 @@ async function executeTool(
         }
 
         return JSON.stringify(geocoded);
+      }
+
+      case "get_external_weather": {
+        const latitude = parseCoordinate(args.latitude);
+        const longitude = parseCoordinate(args.longitude);
+        if (latitude === null || longitude === null) {
+          return JSON.stringify({ error: "Missing or invalid latitude/longitude" });
+        }
+
+        const weather = await getCurrentWeatherFromMcp({ latitude, longitude });
+        return JSON.stringify(weather);
+      }
+
+      case "get_wind_at_altitude": {
+        const latitude = parseCoordinate(args.latitude);
+        const longitude = parseCoordinate(args.longitude);
+        if (latitude === null || longitude === null) {
+          return JSON.stringify({ error: "Missing or invalid latitude/longitude" });
+        }
+
+        const profile = await getWindAtAltitudeFromMcp({ latitude, longitude });
+        return JSON.stringify(profile);
+      }
+
+      case "get_wind_forecast": {
+        const latitude = parseCoordinate(args.latitude);
+        const longitude = parseCoordinate(args.longitude);
+        const altitude = args.altitude_m === undefined ? undefined : parseCoordinate(args.altitude_m);
+        if (latitude === null || longitude === null) {
+          return JSON.stringify({ error: "Missing or invalid latitude/longitude" });
+        }
+        if (args.altitude_m !== undefined && altitude === null) {
+          return JSON.stringify({ error: "Invalid altitude_m" });
+        }
+
+        const forecast = await getWindForecastFromMcp({
+          latitude,
+          longitude,
+          altitude_m: altitude ?? undefined,
+        });
+        return JSON.stringify(forecast);
       }
 
       default:

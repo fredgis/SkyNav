@@ -9,6 +9,10 @@ const server = new McpServer({
 // No config needed — uses public Open-Meteo pressure-level API
 
 // Import tools
+import {
+  getCurrentWeatherSchema,
+  getCurrentWeather,
+} from "./tools/get-current-weather.js";
 import { getWindGridSchema, getWindGrid } from "./tools/get-wind-grid.js";
 import {
   getWindAtAltitudeSchema,
@@ -20,6 +24,13 @@ import {
 } from "./tools/get-wind-forecast.js";
 
 // Register tools
+server.tool("get_current_weather", getCurrentWeatherSchema.shape, async (input) => {
+  const result = await getCurrentWeather(input);
+  return {
+    content: [{ type: "text", text: JSON.stringify(result) }],
+  };
+});
+
 server.tool("get_wind_grid", getWindGridSchema.shape, async (input) => {
   const result = await getWindGrid(input);
   return {

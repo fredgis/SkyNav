@@ -10,10 +10,10 @@ The scenario is a Loire Valley balloon operator that needs to monitor telemetry,
 - A backend API for chat, telemetry, ontology, health checks, and webhook handling
 - A headless agent sidebar powered by `SkyNavAgent`
 - A `gpt-5.2` deployment hosted in **Microsoft AI Foundry** and consumed through the Azure OpenAI-compatible endpoint
-- KQL-backed fleet and weather queries against Microsoft Fabric Eventhouse
+- KQL-backed fleet queries plus MCP-backed external weather and wind
 - An ontology viewer built from the deployed Fabric ontology definition
 
-`/api/copilotkit` and the repository MCP servers still exist for compatibility and future evolution, but the current primary user-facing chat path is the custom `AgentSidebar.tsx` posting directly to `/api/chat`.
+`/api/copilotkit` remains available for compatibility and future evolution, but the current primary user-facing chat path is the custom `AgentSidebar.tsx` posting directly to `/api/chat`. Within that backend flow, the core fleet tools remain direct, and `skynav-wind` is now bridged additively through MCP for external weather and wind.
 
 ## Architecture at a glance
 
@@ -47,9 +47,12 @@ graph TB
         Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment<br/>(Azure OpenAI-compatible)"]
     end
 
-    subgraph Adjacent[" Adjacent capabilities "]
-        MCP["MCP servers<br/>data / ontology / wind"]
+    subgraph MCP[" MCP servers "]
+        WindMCP["skynav-wind MCP<br/>external weather + wind"]
+        OtherMCP["data / ontology MCPs<br/>(adjacent capabilities)"]
     end
+
+    OpenMeteo["Open-Meteo API"]
 
     Portal -->|iframe| SWA
     SWA --> MapTab & OntologyTab & AgentSidebar
@@ -62,17 +65,19 @@ graph TB
     CopilotRuntime --> SkyNavAgent
     SkyNavAgent -->|chat completions + tool loop| Foundry
     SkyNavAgent -->|KQL tools| Eventhouse
+    SkyNavAgent -->|MCP weather / wind| WindMCP
+    WindMCP -->|HTTP| OpenMeteo
     TelemetryApi -->|KQL queries| Eventhouse
     OntologyApi -->|POST getDefinition + LRO| Ontology
     Activator -->|webhook| WebhookApi
 
-    MCP -.->|adjacent, not primary chat path| SkyNavAgent
+    OtherMCP -.->|available, not primary chat path| SkyNavAgent
 
     style Fabric fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
     style Azure fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
     style Frontend fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
     style Backend fill:transparent,stroke:#e36209,stroke-dasharray:4,color:#555
-    style Adjacent fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+    style MCP fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
 
     style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
     style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
@@ -92,7 +97,9 @@ graph TB
     style CopilotRuntime fill:#8957e5,stroke:#6e40c9,color:#fff
 
     style Foundry fill:#8957e5,stroke:#6e40c9,color:#fff
-    style MCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OtherMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
 ```
 
 Blue = Fabric/data, green = frontend, orange = backend, purple = AI/adjacent capabilities, red = automation.
@@ -103,7 +110,7 @@ Blue = Fabric/data, green = frontend, orange = backend, purple = AI/adjacent cap
 
 The active chat loop is:
 
-`AgentSidebar.tsx` -> `POST /api/chat` -> `SkyNavAgent` -> `gpt-5.2` in Microsoft AI Foundry -> backend tools -> response rendered in the sidebar
+`AgentSidebar.tsx` -> `POST /api/chat` -> `SkyNavAgent` -> `gpt-5.2` in Microsoft AI Foundry -> direct backend tools + MCP-backed external weather/wind -> response rendered in the sidebar
 
 The backend tool loop currently focuses on:
 
@@ -112,6 +119,9 @@ The backend tool loop currently focuses on:
 - `get_active_alerts`
 - `get_weather`
 - `geocode_location`
+- `get_external_weather`
+- `get_wind_at_altitude`
+- `get_wind_forecast`
 
 ### 2. Ontology viewer
 
@@ -148,7 +158,7 @@ The map is backed by KQL telemetry and trajectory queries. The current frontend 
 |---|---|
 | `src/Workload/Frontend` | React workload UI: map, ontology, agent sidebar, Fabric bootstrap |
 | `src/Workload/Backend` | Express API: chat, telemetry, ontology proxy, auth, health, webhooks |
-| `src/mcp-servers` | MCP servers kept in the repo as adjacent capabilities and future integration points |
+| `src/mcp-servers` | MCP servers kept in the repo, with `skynav-wind` now actively bridged by the backend for external weather and wind |
 | `specs/006-skynav-agent` | Workload specification, architecture, deployment documentation, contracts |
 | `docs` | Supporting documentation and integration notes |
 
@@ -180,4 +190,5 @@ The current Fabric workload implementation is developed on branch `006-SkyNav-Ag
 
 - The KQL Eventhouse and Fabric ontology are existing Fabric workspace resources consumed by the workload
 - The current headless sidebar is the main production chat UX; CopilotKit runtime remains available for compatibility and future streaming scenarios
+- `skynav-wind` is now used additively from the backend for external Open-Meteo weather and wind lookups
 - The root README is intentionally concise; use the workload architecture document for the full technical breakdown
