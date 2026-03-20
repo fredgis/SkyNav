@@ -19,26 +19,83 @@ The scenario is a Loire Valley balloon operator that needs to monitor telemetry,
 
 ```mermaid
 graph TB
-    subgraph Fabric["Microsoft Fabric"]
+    subgraph Fabric[" Microsoft Fabric "]
         Portal["Fabric Portal"]
-        Eventhouse["KQL Eventhouse"]
-        Ontology["Fabric IQ Ontology"]
+        Eventhouse[("KQL Eventhouse<br/>telemetry + weather + alerts")]
+        Ontology["Fabric IQ Ontology<br/>(getDefinition)"]
         Activator["Fabric Activator"]
     end
 
-    subgraph Azure["Azure"]
-        SWA["Static Web App<br/>Frontend"]
-        API["App Service<br/>Backend + SkyNavAgent"]
-        Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment"]
+    subgraph Azure[" Azure "]
+        SWA["Static Web App<br/>Workload frontend"]
+
+        subgraph Frontend[" Frontend "]
+            MapTab["Map tab<br/>Leaflet + telemetry"]
+            OntologyTab["Ontology tab<br/>entity graph"]
+            AgentSidebar["AgentSidebar<br/>headless chat UX"]
+        end
+
+        subgraph Backend[" App Service backend "]
+            ChatApi["/api/chat"]
+            TelemetryApi["/api/telemetry"]
+            OntologyApi["/api/ontology"]
+            WebhookApi["/api/webhook/activator"]
+            SkyNavAgent["SkyNavAgent"]
+            CopilotRuntime["/api/copilotkit<br/>(compatibility path)"]
+        end
+
+        Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment<br/>(Azure OpenAI-compatible)"]
+    end
+
+    subgraph Adjacent[" Adjacent capabilities "]
+        MCP["MCP servers<br/>data / ontology / wind"]
     end
 
     Portal -->|iframe| SWA
-    SWA -->|/api/chat, /api/telemetry, /api/ontology| API
-    API -->|KQL queries| Eventhouse
-    API -->|getDefinition flow| Ontology
-    API -->|chat completions + tool loop| Foundry
-    Activator -->|webhook| API
+    SWA --> MapTab & OntologyTab & AgentSidebar
+
+    AgentSidebar -->|POST /api/chat| ChatApi
+    MapTab -->|poll every 5s when active| TelemetryApi
+    OntologyTab -->|load graph data| OntologyApi
+
+    ChatApi --> SkyNavAgent
+    CopilotRuntime --> SkyNavAgent
+    SkyNavAgent -->|chat completions + tool loop| Foundry
+    SkyNavAgent -->|KQL tools| Eventhouse
+    TelemetryApi -->|KQL queries| Eventhouse
+    OntologyApi -->|POST getDefinition + LRO| Ontology
+    Activator -->|webhook| WebhookApi
+
+    MCP -.->|adjacent, not primary chat path| SkyNavAgent
+
+    style Fabric fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style Azure fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+    style Frontend fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style Backend fill:transparent,stroke:#e36209,stroke-dasharray:4,color:#555
+    style Adjacent fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+
+    style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Ontology fill:#8957e5,stroke:#6e40c9,color:#fff
+    style Activator fill:#d73a49,stroke:#b31d28,color:#fff
+
+    style SWA fill:#2ea44f,stroke:#238636,color:#fff
+    style MapTab fill:#2ea44f,stroke:#238636,color:#fff
+    style OntologyTab fill:#2ea44f,stroke:#238636,color:#fff
+    style AgentSidebar fill:#2ea44f,stroke:#238636,color:#fff
+
+    style ChatApi fill:#e36209,stroke:#c24e00,color:#fff
+    style TelemetryApi fill:#e36209,stroke:#c24e00,color:#fff
+    style OntologyApi fill:#e36209,stroke:#c24e00,color:#fff
+    style WebhookApi fill:#d73a49,stroke:#b31d28,color:#fff
+    style SkyNavAgent fill:#8957e5,stroke:#6e40c9,color:#fff
+    style CopilotRuntime fill:#8957e5,stroke:#6e40c9,color:#fff
+
+    style Foundry fill:#8957e5,stroke:#6e40c9,color:#fff
+    style MCP fill:#8957e5,stroke:#6e40c9,color:#fff
 ```
+
+Blue = Fabric/data, green = frontend, orange = backend, purple = AI/adjacent capabilities, red = automation.
 
 ## Current runtime flows
 
