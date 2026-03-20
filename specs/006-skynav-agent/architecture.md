@@ -2,11 +2,15 @@
 
 ## Overview
 
-SkyNav Agent is a Microsoft Fabric workload that embeds an interactive balloon fleet map, a conversational AI agent, and an ontology viewer inside the Fabric portal. The frontend runs in a Fabric iframe at `skynav.fredgis.com`. The backend hosts a CopilotKit `CopilotRuntime` backed by Azure OpenAI and a custom `SkyNavAgent` for domain-specific tool execution. The current chat experience uses a custom headless sidebar built on `@copilotkit/react-core`; the packaged `@copilotkit/react-ui` layer is no longer used.
+SkyNav Agent is a Microsoft Fabric workload that embeds three experiences inside the Fabric portal: a real-time balloon fleet map, a conversational agent sidebar, and an ontology viewer. The frontend runs in a Fabric iframe at `skynav.fredgis.com`.
 
-The conversational runtime currently relies on direct backend tools (`get_fleet_status`, `get_balloon_detail`, `get_active_alerts`, `get_weather`) implemented in `SkyNavAgent`. MCP servers still exist in the repository as adjacent capabilities, but they are not the active execution path for the production chat flow.
+The active conversational path is now:
 
-The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them.
+`AgentSidebar.tsx` → `POST /api/chat` → `SkyNavAgent` → **GPT-5.2 deployed in Microsoft AI Foundry** (accessed through the Azure OpenAI-compatible endpoint configured by `SKYNAV_AZURE_OPENAI_ENDPOINT` / `SKYNAV_AZURE_OPENAI_MODEL`) → backend tools / KQL / geocoding → JSON reply rendered in the sidebar.
+
+`/api/copilotkit` and `CopilotRuntime` are still present for compatibility and future streaming scenarios, but the primary user-facing chat path is the custom headless sidebar. MCP servers still exist in the repository as adjacent capabilities, but they are not the active production execution path for the current chat loop.
+
+The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provided by the Fabric workspace. This workload only reads from them. The ontology viewer does not call undocumented entity endpoints directly; it reads the deployed ontology definition through Fabric's `getDefinition` flow and transforms it into graph-friendly frontend data.
 
 ### Key Design Decisions (post code-review)
 
@@ -14,13 +18,14 @@ The KQL Eventhouse and Fabric IQ ontology are **pre-existing resources** provide
 |----------|-----------|
 | **Single source of truth** for types | `src/shared/types.ts` — imported by Frontend, Backend, and MCP servers |
 | **Unified TTL cache** | `src/shared/ttl-cache.ts` — replaces 3 separate cache implementations, max 200 entries |
-| **Copilot runtime + custom agent** | `@copilotkit/runtime` + `OpenAIAdapter` + `SkyNavAgent` — lightweight runtime wrapper with domain tools executed server-side |
+| **Custom SkyNav agent + GPT-5.2 in Microsoft AI Foundry** | `SkyNavAgent` executes domain tools server-side and calls the `gpt-5.2` deployment exposed through the Azure OpenAI-compatible Foundry endpoint |
 | **Headless chat UI** | `AgentSidebar.tsx` posts directly to `/api/chat` — avoids the failing Copilot message accept path while keeping the custom UI |
-| **State bridge** | `App.tsx` consumes `useFleetState()` → agent STATE_DELTA reaches the map |
+| **Selective state bridge** | `useFleetState()` keeps map-command state in `useCoAgent`, but bulk fleet telemetry is no longer mirrored into co-agent state every 5 seconds |
+| **Visibility-aware polling** | Telemetry polling runs only while the map tab is active and resumes with an immediate refresh when the user returns to the map |
 | **KQL sanitization** | `kql-sanitizer.ts` validates balloon_id regex + escapes strings before KQL interpolation |
 | **Selective route auth** | `fabricAuthMiddleware` (jose JWKS) on telemetry/ontology, `webhookAuthMiddleware` on webhook, Copilot runtime currently exposed behind rate limiting only |
 | **CORS restricted** | Production: only `skynav.fredgis.com` + `*.fabric.microsoft.com` |
-| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, Azure OpenAI via `DefaultAzureCredential` + `getBearerTokenProvider`, Fabric IQ Ontology via MI fallback — zero API keys |
+| **No client secrets** | JWT validated via JWKS public keys (jose), KQL via Managed Identity, GPT-5.2 in Microsoft AI Foundry via `DefaultAzureCredential` + `getBearerTokenProvider`, Fabric IQ Ontology via MI fallback — zero API keys |
 | **Rate limiting** | `express-rate-limit` — 3 tiers: `/api/chat` (40/min), `/api/copilotkit` (180/min), `/api/webhook` (30/min). All per-IP, 60s sliding window. See [Rate Limiting](#rate-limiting) section below |
 | **Responsive trajectory rendering** | `BalloonTrajectory.tsx` samples long histories, draws a single route line, and renders only departure/arrival balloon markers |
 | **Deep health check** | `/health` checks KQL reachability, Fabric IQ, MCP config, env vars — returns structured JSON |
@@ -115,10 +120,11 @@ graph TB
         FabricAuth["fabric-auth.ts<br/>(jose JWKS)"]
         WebhookAuth["webhook-auth.ts<br/>(HMAC)"]
         SessionRegistry["session-registry.ts<br/>(SSE broadcast)"]
-        CopilotRuntime["CopilotRuntime<br/>(OpenAIAdapter + SkyNavAgent)"]
+        SkyNavAgent["SkyNavAgent<br/>(tool loop + orchestration)"]
+        CopilotRuntime["CopilotRuntime<br/>(compatibility stream path)"]
     end
 
-    subgraph MCP[" MCP Servers — stdio (adjacent capabilities) "]
+    subgraph MCP[" MCP Servers — repository capabilities (not active chat path) "]
         DataMCP["skynav-data-mcp<br/>7 tools"]
         OntologyMCP["skynav-ontology-mcp<br/>5 tools"]
         WindMCP["skynav-wind-mcp<br/>3 tools"]
@@ -127,6 +133,7 @@ graph TB
     subgraph External[" External Data Sources "]
         Eventhouse[("KQL Eventhouse<br/>balloon_telemetry")]
         FabricIQ[("Fabric IQ API<br/>6 entity ontology")]
+        Foundry["GPT-5.2<br/>(Microsoft AI Foundry)"]
         OpenMeteo["Open-Meteo API"]
         RainViewer["RainViewer API"]
         Nominatim["Nominatim"]
@@ -153,7 +160,9 @@ graph TB
     Sidebar --> GenerativeUI & FleetState & ChatSuggestions
 
     Sidebar -->|JSON chat| ChatRoute
+    ChatRoute --> SkyNavAgent
     CopilotKit --> CopilotRuntime
+    CopilotRuntime --> SkyNavAgent
 
     FabricAuth --> Telemetry & OntologyProxy
     WebhookAuth --> Webhook
@@ -166,10 +175,12 @@ graph TB
     DataMCP -->|HTTP| NOTAM
     OntologyMCP -->|REST| FabricIQ
     WindMCP -->|HTTP| OpenMeteo
-    MeteoMCP -->|HTTP| OpenMeteo & Nominatim & SunriseSunset
+    SkyNavAgent -->|KQL tools| Eventhouse
+    SkyNavAgent -->|geocode| Nominatim
+    SkyNavAgent -->|LLM calls| Foundry
     Radar -->|tiles| RainViewer
 
-    OntologyProxy -->|REST| FabricIQ
+    OntologyProxy -->|REST getDefinition| FabricIQ
     Telemetry -->|KQL| Eventhouse
 
     Rules -->|POST webhook| Webhook
@@ -213,6 +224,7 @@ graph TB
     style FleetState fill:#2ea44f,stroke:#238636,color:#fff
     style ChatSuggestions fill:#2ea44f,stroke:#238636,color:#fff
     style Express fill:#e36209,stroke:#c24e00,color:#fff
+    style ChatRoute fill:#e36209,stroke:#c24e00,color:#fff
     style CopilotKit fill:#e36209,stroke:#c24e00,color:#fff
     style Telemetry fill:#e36209,stroke:#c24e00,color:#fff
     style Webhook fill:#d73a49,stroke:#b31d28,color:#fff
@@ -221,17 +233,17 @@ graph TB
     style FabricAuth fill:#e36209,stroke:#c24e00,color:#fff
     style WebhookAuth fill:#d73a49,stroke:#b31d28,color:#fff
     style SessionRegistry fill:#e36209,stroke:#c24e00,color:#fff
+    style SkyNavAgent fill:#8957e5,stroke:#6e40c9,color:#fff
     style CopilotRuntime fill:#8957e5,stroke:#6e40c9,color:#fff
     style DataMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style OntologyMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
-    style MeteoMCP fill:#8957e5,stroke:#6e40c9,color:#fff
     style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
     style FabricIQ fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Foundry fill:#8957e5,stroke:#6e40c9,color:#fff
     style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
     style RainViewer fill:#6e5494,stroke:#553c7b,color:#fff
     style Nominatim fill:#6e5494,stroke:#553c7b,color:#fff
-    style SunriseSunset fill:#6e5494,stroke:#553c7b,color:#fff
     style NOTAM fill:#6e5494,stroke:#553c7b,color:#fff
     style Rules fill:#d73a49,stroke:#b31d28,color:#fff
     style SharedTypes fill:#0d9488,stroke:#0f766e,color:#fff
@@ -240,193 +252,72 @@ graph TB
 
 ---
 
-## Data Flow
+## Current Runtime Flows
+
+### 1. User-facing chat path (current production flow)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(46,164,79) User Interface
-        participant User
-        participant React as React Frontend
-    end
-    box rgb(227,98,9) Backend
-        participant Backend as Express Backend
-    end
-    box rgb(137,87,229) AI Layer
-        participant Runtime as CopilotRuntime
-        participant MCP as MCP Servers
-    end
-    box rgb(21,101,192) Data Sources
-        participant KQL as Eventhouse (KQL)
-        participant IQ as Fabric IQ
-        participant Wind as Open-Meteo
-    end
+    participant User as 👤 User
+    participant FE as 🌐 AgentSidebar
+    participant BE as ⚙️ /api/chat
+    participant Agent as 🤖 SkyNavAgent
+    participant Foundry as 🧠 GPT-5.2 (Microsoft AI Foundry)
+    participant KQL as 📊 KQL Eventhouse
+    participant GEO as 📍 Geocoding
 
-    Note over User,Wind: 🎈 Scenario 1 — Flight Planning
-
-    User->>React: "6 passengers from Chenonceau tomorrow"
-    React->>Backend: POST /api/copilotkit (SSE)
-    Backend->>Runtime: run(message)
-    
-    Runtime->>MCP: 📍 geocode_location("Chenonceau")
-    MCP-->>Runtime: {lat: 47.33, lon: 1.07}
-    
-    Runtime->>MCP: 🌅 get_sunrise_sunset(47.33, 1.07)
-    MCP-->>Runtime: {dawn: "06:45", dusk: "19:12"}
-    
-    Runtime->>MCP: 💨 get_wind_at_altitude(47.33, 1.07)
-    MCP->>Wind: pressure-level API
-    Wind-->>MCP: wind profiles
-    MCP-->>Runtime: [{200m: 6km/h NE}, {500m: 12km/h NE}]
-    
-    Runtime->>MCP: 🌤️ get_forecast(47.33, 1.07)
-    MCP-->>Runtime: {temp: 14°C, clouds: 15%, precip: 0mm}
-    
-    Runtime->>MCP: 🔍 search_ontology("capacity >= 6")
-    MCP->>IQ: GET /ontologies/SkyNav_Fleet_Ontology/entities
-    IQ-->>MCP: matching balloons + pilots
-    MCP-->>Runtime: [{B-003: "L'Étoile de Loire", 8 seats}]
-    
-    Runtime->>MCP: ✈️ get_notams(bbox, altitude)
-    MCP-->>Runtime: {notams: []}
-    
-    Runtime->>MCP: 📋 plan_flight(params)
-    MCP->>KQL: composite query
-    KQL-->>MCP: flight plan data
-    MCP-->>Runtime: {score: 82/100, balloon: B-003, pilot: Marie}
-    
-    Runtime-->>Backend: CopilotKit events (STATE_DELTA + text)
-    Backend-->>React: SSE stream
-    React->>React: Map centers on Chenonceau, FlightPlanCard renders
-    React-->>User: "Score 82/100 ✅ Takeoff 07:30 with L'Étoile de Loire"
+    User->>FE: Ask fleet / weather / focus question
+    FE->>BE: POST /api/chat {messages}
+    BE->>Agent: skynavAgent.respond(history)
+    Agent->>Foundry: chat completion + tool calling
+    Foundry-->>Agent: tool request
+    Agent->>KQL: Query telemetry / alerts / weather
+    Agent->>GEO: Geocode location if needed
+    KQL-->>Agent: structured data
+    GEO-->>Agent: lat/lng
+    Agent->>Foundry: tool results
+    Foundry-->>Agent: final answer
+    Agent-->>BE: plain assistant reply
+    BE-->>FE: JSON { reply }
+    FE->>FE: Render markdown + optional map focus
 ```
+
+### 2. Ontology viewer path (current production flow)
 
 ```mermaid
 sequenceDiagram
     autonumber
-    box rgb(215,58,73) Alert Source
-        participant Activator as Fabric Activator
-    end
-    box rgb(227,98,9) Backend
-        participant Backend as Express Backend
-    end
-    box rgb(137,87,229) AI Layer
-        participant Runtime as CopilotRuntime
-        participant MCP as MCP Servers
-    end
-    box rgb(46,164,79) User Interface
-        participant React as React Frontend
-    end
+    participant FE as 🌐 OntologyViewer
+    participant BE as ⚙️ /api/ontology
+    participant MI as 🪪 Managed Identity
+    participant IQ as 🏢 Fabric Ontology API
 
-    Note over Activator,React: ⚠️ Scenario 3 — Activator-Triggered Rerouting
-
-    Activator->>Backend: POST /api/webhook/activator<br/>{balloon_id: "B-003", wind: 28km/h}
-    Backend->>Runtime: dispatch alert to session
-    
-    Runtime->>MCP: 🎈 get_balloon_detail("B-003")
-    MCP-->>Runtime: {alt: 520m, lat: 47.2, lon: 1.1}
-    
-    Runtime->>MCP: 💨 get_wind_at_altitude(47.2, 1.1)
-    MCP-->>Runtime: [{300m: 12km/h E}, {500m: 22km/h NE}]
-    
-    Runtime->>MCP: 🛬 recommend_landing_site(47.2, 1.1, 300, 12)
-    MCP-->>Runtime: [{Montlouis, 8km, 15min, PRIMARY}]
-    
-    Runtime->>MCP: 🚫 check_restricted_zones(route, 300m)
-    MCP-->>Runtime: {status: "CLEAR" ✅}
-    
-    Runtime-->>React: STATE_DELTA (selectedBalloon, mapCenter)
-    Runtime-->>React: AlertCard + projected descent path
-    React->>React: Balloon B-003 flashes red 🔴, descent path shown
-    React-->>React: "Accept Recommendation" button
+    FE->>BE: GET /api/ontology/entities
+    BE->>MI: acquire token for analysis.windows.net/powerbi/api
+    MI-->>BE: Bearer token
+    BE->>IQ: POST /ontologies/{id}/getDefinition
+    IQ-->>BE: 202 Accepted + operation id
+    BE->>IQ: Poll operation result
+    IQ-->>BE: ontology definition parts
+    BE->>BE: decode base64 + transform entity/relationship graph
+    BE-->>FE: entities + relationships JSON
+    FE->>FE: render d3-force ontology graph
 ```
 
----
+### Current active server-side tools
 
-## MCP Tool Inventory
+The active production chat loop does **not** dispatch through the repository MCP servers. The user-facing path currently uses the tools implemented directly inside `SkyNavAgent`:
 
-```mermaid
-graph LR
-    subgraph skynav_data[" skynav-data-mcp — 7 tools "]
-        D1["get_fleet_status"]
-        D2["get_balloon_detail"]
-        D3["get_flight_history"]
-        D4["get_active_alerts"]
-        D5["recommend_landing_site"]
-        D6["plan_flight"]
-        D7["get_notams"]
-    end
+| Tool | Purpose | Data Source |
+|---|---|---|
+| `get_fleet_status` | Latest fleet positions and operational metrics | KQL Eventhouse |
+| `get_balloon_detail` | Telemetry history and operational metrics for one balloon | KQL Eventhouse |
+| `get_active_alerts` | Active alerts filtered by balloon or severity | KQL Eventhouse |
+| `get_weather` | Latest weather observations near a point | KQL Eventhouse |
+| `geocode_location` | Convert a place name into map coordinates | Geocoding backend helper |
 
-    subgraph skynav_ontology[" skynav-ontology-mcp — 5 tools "]
-        O1["get_entities"]
-        O2["get_entity_detail"]
-        O3["get_relationships"]
-        O4["search_ontology"]
-        O5["check_restricted_zones"]
-    end
-
-    subgraph skynav_wind[" skynav-wind-mcp — 3 tools "]
-        W1["get_wind_grid"]
-        W2["get_wind_at_altitude"]
-        W3["get_wind_forecast"]
-    end
-
-    subgraph open_meteo[" open-meteo-mcp — planned (not implemented) "]
-        M1["get_weather"]
-        M2["get_forecast"]
-        M3["get_air_quality"]
-        M4["geocode_location"]
-        M5["get_sunrise_sunset"]
-    end
-
-    KQL[("KQL Eventhouse")]
-    IQ[("Fabric IQ")]
-    OM["Open-Meteo API"]
-    NOM["Nominatim"]
-    NT["SIA/ICAO"]
-
-    D1 & D2 & D3 & D4 & D5 & D6 --> KQL
-    D7 --> NT
-    O1 & O2 & O3 & O4 & O5 --> IQ
-    W1 & W2 & W3 --> OM
-    M1 & M2 & M3 --> OM
-    M4 --> NOM
-
-    %% Subgraphs — transparent
-    style skynav_data fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
-    style skynav_ontology fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
-    style skynav_wind fill:transparent,stroke:#2ea44f,stroke-width:2px,color:#2ea44f
-    style open_meteo fill:transparent,stroke:#e36209,stroke-width:2px,stroke-dasharray:5,color:#e36209
-
-    %% Tool nodes
-    style D1 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D2 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D3 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D4 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D5 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D6 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style D7 fill:#1565c0,stroke:#0d47a1,color:#fff
-    style O1 fill:#8957e5,stroke:#6e40c9,color:#fff
-    style O2 fill:#8957e5,stroke:#6e40c9,color:#fff
-    style O3 fill:#8957e5,stroke:#6e40c9,color:#fff
-    style O4 fill:#8957e5,stroke:#6e40c9,color:#fff
-    style O5 fill:#8957e5,stroke:#6e40c9,color:#fff
-    style W1 fill:#2ea44f,stroke:#238636,color:#fff
-    style W2 fill:#2ea44f,stroke:#238636,color:#fff
-    style W3 fill:#2ea44f,stroke:#238636,color:#fff
-    style M1 fill:#e36209,stroke:#c24e00,color:#fff
-    style M2 fill:#e36209,stroke:#c24e00,color:#fff
-    style M3 fill:#e36209,stroke:#c24e00,color:#fff
-    style M4 fill:#e36209,stroke:#c24e00,color:#fff
-    style M5 fill:#e36209,stroke:#c24e00,color:#fff
-
-    %% External nodes
-    style KQL fill:#1565c0,stroke:#0d47a1,color:#fff
-    style IQ fill:#8957e5,stroke:#6e40c9,color:#fff
-    style OM fill:#6e5494,stroke:#553c7b,color:#fff
-    style NOM fill:#6e5494,stroke:#553c7b,color:#fff
-    style NT fill:#6e5494,stroke:#553c7b,color:#fff
-```
+The MCP servers remain valuable repository assets and future integration points, but they are **adjacent capabilities**, not the primary execution path of the current headless sidebar.
 
 ---
 
@@ -436,7 +327,7 @@ graph LR
 graph TB
     subgraph Azure[" Azure "]
         SWA["Azure Static Web App<br/>skynav.fredgis.com<br/>(Frontend dist/)"]
-        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend + 3 MCP servers)"]
+        AppSvc["Azure App Service<br/>skynav-backend.azurewebsites.net<br/>(Backend API + SkyNavAgent + GPT-5.2 Foundry access)"]
     end
 
     subgraph Fabric[" Microsoft Fabric "]
@@ -489,6 +380,8 @@ graph TB
 | `SKYNAV_ONTOLOGY_NAME` | Fabric workspace | skynav-ontology-mcp, Backend /api/ontology |
 | `SKYNAV_AAD_CLIENT_ID` | Entra ID | Frontend auth, Backend JWKS audience validation |
 | `SKYNAV_AAD_TENANT_ID` | Entra ID | Backend JWKS endpoint + issuer validation |
+| `SKYNAV_AZURE_OPENAI_ENDPOINT` | Microsoft AI Foundry / Azure OpenAI | Backend `AzureOpenAI` client target endpoint |
+| `SKYNAV_AZURE_OPENAI_MODEL` | Microsoft AI Foundry | Backend deployment name (default: `gpt-5.2`) |
 | `SKYNAV_WEBHOOK_SECRET` | Infra (secret) | Backend webhook-auth.ts (HMAC validation) |
 | `SKYNAV_DOMAIN` | DNS | Fabric Manifest, Static Web App |
 | `PORT` | Infra | Backend Express (default: 5002) |
@@ -627,7 +520,7 @@ stateDiagram-v2
     class UIToAgent uiFlow
 ```
 
-The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent and the React frontend. When the agent updates selection-related state, a `STATE_DELTA` event updates `selectedBalloonId` and `mapCenter` so the map pans automatically. When the user clicks a balloon on the map, the state update flows back to the agent context.
+The `useCoAgent<SkyNavAgentState>` hook synchronizes command-oriented state between the AI agent and the React frontend. When the agent updates selection-related state, a `STATE_DELTA` event updates `selectedBalloonId` and `mapCenter` so the map pans automatically. When the user clicks a balloon on the map, the state update flows back to the agent context. Since the P0/P1 freeze mitigation, the full `fleetData` payload is no longer mirrored into co-agent state on every 5-second telemetry poll.
 
 ---
 
@@ -635,14 +528,14 @@ The `useCoAgent<SkyNavAgentState>` hook synchronizes state between the AI agent 
 
 ### Architecture Chain
 
-The agent uses **CopilotKit CopilotRuntime** as the transport/runtime layer, but the domain behavior now lives in a custom `SkyNavAgent`. The frontend uses a custom headless `AgentSidebar` that calls `/api/chat` directly instead of the packaged CopilotKit UI.
+The agent uses **CopilotKit CopilotRuntime** as an available transport/runtime layer, but the primary domain behavior now lives in a custom `SkyNavAgent`. The frontend uses a custom headless `AgentSidebar` that calls `/api/chat` directly instead of the packaged CopilotKit UI.
 
 ```
 User message (AgentSidebar)
     → POST /api/chat
         → chatRouter
             → skynavAgent.respond(history)
-                → OpenAIAdapter / AzureOpenAI (gpt-5.2 via Managed Identity)
+                → AzureOpenAI-compatible Microsoft AI Foundry deployment (`gpt-5.2` via Managed Identity)
                 → SkyNavAgent executeTool() → KQL / backend data sources → LLM continues
             → JSON response → AgentSidebar renders assistant reply
 ```
@@ -669,11 +562,11 @@ Le flux conversationnel actif repose actuellement sur les tools serveur exposés
 | `get_active_alerts` | Active alerts filtered by balloon or severity | KQL Eventhouse |
 | `get_weather` | Latest weather observations near a point | KQL Eventhouse |
 
-The repository still contains MCP servers under `src/mcp-servers/`, but they are not wired as `remoteActions` in the current `CopilotRuntime` configuration.
+The repository still contains MCP servers under `src/mcp-servers/`, but they are not wired as `remoteActions` in the current production `CopilotRuntime` configuration.
 
 ### LLM Provider
 
-Le modèle est hébergé sur **Azure OpenAI / Microsoft Foundry** (`gpt-5.2` par défaut). L'authentification est **keyless** :
+Le modèle conversationnel principal est **GPT-5.2 déployé dans Microsoft AI Foundry** et consommé via l'API compatible Azure OpenAI. L'authentification est **keyless** :
 
 1. `DefaultAzureCredential` (`@azure/identity`) détecte automatiquement le mode d'auth
 2. `getBearerTokenProvider` acquiert un Bearer token pour le scope `https://cognitiveservices.azure.com/.default`
@@ -686,7 +579,7 @@ Configuration : `SKYNAV_AZURE_OPENAI_ENDPOINT` (resource endpoint, normalized to
 
 ### Authentication & Token Flow
 
-Le workload utilise **3 flux d'authentification distincts** selon la ressource cible. Comprendre ces flux est essentiel car les tokens ne sont pas interchangeables — chaque API attend une **audience** spécifique.
+Le workload utilise **4 flux d'authentification distincts** selon la ressource cible. Comprendre ces flux est essentiel car les tokens ne sont pas interchangeables — chaque API attend une **audience** spécifique.
 
 #### Vue d'ensemble
 
@@ -699,7 +592,7 @@ sequenceDiagram
     participant MI as 🪪 Managed Identity
     participant KQL as 📊 KQL Eventhouse
     participant IQ as 🏢 Fabric IQ (Ontology)
-    participant AOAI as 🤖 Azure OpenAI
+    participant AOAI as 🤖 GPT-5.2 (Microsoft AI Foundry)
 
     Note over User,SDK: Flux 1 — Token utilisateur (audience: app Entra ID)
     User->>FE: Browse workload dans Fabric
@@ -708,11 +601,11 @@ sequenceDiagram
     FE->>BE: GET /api/ontology/entities<br/>Authorization: Bearer <user-token>
     BE->>BE: fabricAuthMiddleware<br/>Valide JWT (jose JWKS)
 
-    Note over BE,MI: Flux 2 — Managed Identity (audience: Fabric API)
-    BE->>MI: DefaultAzureCredential.getToken()<br/>scope: https://api.fabric.microsoft.com/.default
-    MI-->>BE: JWT (aud: https://api.fabric.microsoft.com)
-    BE->>IQ: GET /ontologies/skynav/entities<br/>Authorization: Bearer <MI-token>
-    IQ-->>BE: 200 OK — entities JSON
+    Note over BE,MI: Flux 2 — Managed Identity (audience: Power BI / Fabric backend API)
+    BE->>MI: DefaultAzureCredential.getToken()<br/>scope: https://analysis.windows.net/powerbi/api/.default
+    MI-->>BE: JWT (aud: https://analysis.windows.net/powerbi/api)
+    BE->>IQ: POST /ontologies/{id}/getDefinition<br/>Authorization: Bearer <MI-token>
+    IQ-->>BE: 202 Accepted + LRO result payload
 
     Note over BE,MI: Flux 3 — Managed Identity (audience: Cognitive Services)
     BE->>MI: getBearerTokenProvider()<br/>scope: https://cognitiveservices.azure.com/.default
@@ -732,11 +625,11 @@ sequenceDiagram
 | Propriété | Token utilisateur (workloadClient) | Token Managed Identity |
 |-----------|-----------------------------------|----------------------|
 | **Acquis par** | `workloadClient.auth.acquireAccessToken({})` | `DefaultAzureCredential.getToken(scope)` |
-| **Audience (aud)** | `api://d2e194bd-58d8-4fca-b700-439305c3b79e` (app Entra ID) | `https://api.fabric.microsoft.com` |
-| **Usage** | Valider l'identité de l'utilisateur côté backend | Appeler les APIs Fabric (IQ, REST) |
-| **Scope** | Implicite (défini par l'app registration) | Explicite (`https://api.fabric.microsoft.com/.default`) |
+| **Audience (aud)** | `api://d2e194bd-58d8-4fca-b700-439305c3b79e` (app Entra ID) | `https://analysis.windows.net/powerbi/api` |
+| **Usage** | Valider l'identité de l'utilisateur côté backend | Appeler les APIs Fabric utilisées par l'ontologie |
+| **Scope** | Implicite (défini par l'app registration) | Explicite (`https://analysis.windows.net/powerbi/api/.default`) |
 
-Le SDK Fabric Workload (`@ms-fabric/workload-client`) émet un token **scopé pour l'application Entra ID**, pas pour l'API Fabric. C'est par design : le workload backend est censé valider l'identité de l'utilisateur avec ce token, puis utiliser ses propres credentials (Managed Identity) pour appeler les APIs Fabric en backend.
+Le SDK Fabric Workload (`@ms-fabric/workload-client`) émet un token **scopé pour l'application Entra ID**, pas pour l'API backend Power BI/Fabric. C'est par design : le workload backend valide d'abord l'identité de l'utilisateur avec ce token, puis utilise ses propres credentials (Managed Identity) pour appeler l'ontologie Fabric en backend.
 
 > ⚠️ **Alternative OBO (On-Behalf-Of)** : Il serait théoriquement possible d'échanger le token utilisateur contre un token Fabric via le flux OBO, mais cela nécessiterait un client secret dans l'app registration, la permission déléguée `user_impersonation` sur l'API Fabric, et un flux plus complexe. La solution Managed Identity est plus simple et plus sécurisée (pas de secret à gérer).
 
@@ -746,7 +639,7 @@ Le SDK Fabric Workload (`@ms-fabric/workload-client`) émet un token **scopé po
 |----------------|-------------|---------------------|
 | **KQL Eventhouse** | `Viewer` sur la database | `.add database <db> viewers ('aadapp=<MI_ID>;<TENANT_ID>')` dans KQL Query Editor |
 | **Fabric Workspace** (IQ Ontology) | `Member` ou `Contributor` | Fabric Portal → Workspace Settings → Manage access → Ajouter MI Principal ID |
-| **Azure OpenAI** | `Cognitive Services User` | `az role assignment create --role "Cognitive Services User" --assignee-object-id <MI_ID>` |
+| **Microsoft AI Foundry / Azure OpenAI** | `Cognitive Services User` | `az role assignment create --role "Cognitive Services User" --assignee-object-id <MI_ID>` |
 
 #### Mode développement (`NODE_ENV=development`)
 
@@ -762,7 +655,7 @@ Le Frontend conserve `@copilotkit/react-core` pour l'état co-agent et les actio
 
 | Hook | Usage |
 |---|---|
-| `useCoAgent<SkyNavAgentState>` | Synchronise l'état agent ↔ UI (sélection balloon, map pan/zoom, alertes, couches météo) |
+| `useCoAgent<SkyNavAgentState>` | Synchronise uniquement l'état de commande agent ↔ UI (sélection balloon, map pan/zoom, alertes, couches météo) — la flotte temps réel complète n'est plus resynchronisée à chaque poll |
 | `useCopilotAction` | 4 actions generative UI : `render_balloon_info`, `render_flight_plan`, `render_alert`, `render_scoring_table` |
 | `useCopilotChatSuggestions` | Suggestions contextuelles selon l'état fleet (alertes actives, balloon sélectionné) |
 | `useCopilotChat` | Conservé pour les intégrations Copilot existantes hors du flux principal de saisie utilisateur |
@@ -774,7 +667,7 @@ The user-facing sidebar now bypasses the failing Copilot message submission path
 - `AgentSidebar.tsx` manages local message history and loading state
 - it posts `{ messages }` to `/api/chat`
 - `chat.ts` validates the payload with Zod and delegates to `skynavAgent.respond()`
-- `SkyNavAgent` reuses the same Azure OpenAI + tool-calling loop as the streaming runtime, but returns a plain assistant string
+- `SkyNavAgent` reuses the same GPT-5.2 / Microsoft AI Foundry tool-calling loop as the streaming runtime, but returns a plain assistant string
 
 ### Trajectory Rendering
 
