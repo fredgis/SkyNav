@@ -307,7 +307,10 @@ export function FleetMap({
 
         {/* Trajectory trail for selected balloon */}
         {trajectory && trajectory.length > 1 && (
-          <BalloonTrajectory trajectory={trajectory} />
+          <BalloonTrajectory
+            trajectory={trajectory}
+            hideLatestMarkerBalloonId={selectedBalloonId}
+          />
         )}
 
         <MapController

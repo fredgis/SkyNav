@@ -6,11 +6,34 @@ import { getBalloonIcon } from "./BalloonIcon";
 
 interface BalloonTrajectoryProps {
   trajectory: BalloonTelemetry[];
+  hideLatestMarkerBalloonId?: string | null;
 }
 
 const MAX_RENDERED_POINTS = 300;
 
-export function BalloonTrajectory({ trajectory }: BalloonTrajectoryProps) {
+export function getTrajectoryEndpointMarkers(
+  trajectoryPoints: BalloonTelemetry[],
+  hideLatestMarkerBalloonId: string | null = null,
+) {
+  if (trajectoryPoints.length === 0) {
+    return [];
+  }
+
+  const startPoint = trajectoryPoints[0]!;
+  const endPoint = trajectoryPoints[trajectoryPoints.length - 1]!;
+  const markers = [{ point: startPoint, index: 0 }];
+
+  if (trajectoryPoints.length > 1 && endPoint.balloon_id !== hideLatestMarkerBalloonId) {
+    markers.push({ point: endPoint, index: 1 });
+  }
+
+  return markers;
+}
+
+export function BalloonTrajectory({
+  trajectory,
+  hideLatestMarkerBalloonId = null,
+}: BalloonTrajectoryProps) {
   if (trajectory.length < 2) return null;
 
   const trajectoryPoints = trajectory.filter(
@@ -42,8 +65,13 @@ export function BalloonTrajectory({ trajectory }: BalloonTrajectoryProps) {
 
   const renderedPositions = renderedPoints.map((point) => [point.latitude, point.longitude] as [number, number]);
 
+  const endpointMarkers = useMemo(
+    () => getTrajectoryEndpointMarkers(trajectoryPoints, hideLatestMarkerBalloonId),
+    [hideLatestMarkerBalloonId, trajectoryPoints],
+  );
+
   const markerIcons = useMemo(() => {
-    return [startPoint, endPoint].map((point, index) => {
+    return endpointMarkers.map(({ point, index }) => {
       const isLatest = index === 1;
       const size = isLatest ? 28 : 22;
       const rawSvg = getBalloonIcon(point.flight_phase, false, point.heading_deg);
@@ -54,7 +82,7 @@ export function BalloonTrajectory({ trajectory }: BalloonTrajectoryProps) {
         iconAnchor: [size / 2, size],
       });
     });
-  }, [endPoint, startPoint]);
+  }, [endpointMarkers]);
 
   return (
     <>
@@ -69,11 +97,11 @@ export function BalloonTrajectory({ trajectory }: BalloonTrajectoryProps) {
         }}
       />
 
-      {[startPoint, endPoint].map((point, index) => (
+      {endpointMarkers.map(({ point, index }, markerIndex) => (
         <Marker
-          key={`traj-endpoint-marker-${index}`}
+          key={`traj-endpoint-marker-${point.balloon_id}-${point.timestamp}-${index}`}
           position={[point.latitude, point.longitude]}
-          icon={markerIcons[index]!}
+          icon={markerIcons[markerIndex]!}
           interactive={false}
           zIndexOffset={index === 1 ? 1400 : 1200}
         >
