@@ -11,10 +11,13 @@ from simulator.models import (
     FlightPhase,
     FlightState,
     LAUNCH_SITES,
+    LOIRE_LAT_MIN,
+    LOIRE_LAT_MAX,
+    LOIRE_LON_MIN,
+    LOIRE_LON_MAX,
     TelemetryPayload,
     WindLayer,
 )
-from simulator.trajectory import get_waypoints, interpolate_position
 from simulator.wind import get_wind_at_altitude
 
 # Phase transition parameters
@@ -138,13 +141,13 @@ def tick_balloon(
     drift_lat = (km_per_tick / 111.32) * math.cos(wind_rad)
     drift_lon = (km_per_tick / 76.0) * math.sin(wind_rad)  # adjusted for Loire Valley latitude
 
-    # Calculate progress along trajectory based on time and phase
-    total_flight_time = WARMUP_DURATION_S + (cruise_altitude / ASCENT_RATE_MPS) + cruise_dur + (cruise_altitude / DESCENT_RATE_MPS)
-    cumulative_time = _tick_counter[balloon_id] * dt
-    progress = min(1.0, cumulative_time / total_flight_time)
+    # Incremental position update (accumulate drift from current position)
+    new_lat = state.latitude + drift_lat
+    new_lon = state.longitude + drift_lon
 
-    # Get launch site for waypoints (default Amboise if unknown)
-    launch_site_name = "Amboise"  # Will be overridden when config is available
+    # Clamp to Loire Valley operational bounds
+    new_lat = max(LOIRE_LAT_MIN, min(LOIRE_LAT_MAX, new_lat))
+    new_lon = max(LOIRE_LON_MIN, min(LOIRE_LON_MAX, new_lon))
 
     # Speed: approximated from wind
     speed = wind_speed * 0.8 if phase not in (FlightPhase.PREFLIGHT, FlightPhase.LANDED) else 0.0
@@ -153,8 +156,8 @@ def tick_balloon(
     return FlightState(
         balloon_id=balloon_id,
         phase=phase,
-        latitude=max(47.0, min(47.5, state.latitude + drift_lat)),
-        longitude=max(0.5, min(1.5, state.longitude + drift_lon)),
+        latitude=new_lat,
+        longitude=new_lon,
         altitude_m=round(altitude, 1),
         heading_deg=round(heading % 360, 1),
         speed_kmh=round(speed, 1),
