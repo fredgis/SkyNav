@@ -21,9 +21,9 @@ On top of the raw data, SkyNav adds a business ontology and a connected graph li
 
 ### 🎬 Demo videos
 
-https://github.com/fredgis/SkyNav/raw/main/medias/SkyNav.mp4
+https://github.com/user-attachments/assets/a995cf49-d0d0-446b-a613-54c0da99d13d
 
-https://github.com/fredgis/SkyNav/raw/main/medias/SkyNavFullTelemetry.mp4
+https://github.com/user-attachments/assets/f3cd4199-d14c-45a8-ab26-e6bd897a890c
 
 [Open SkyNav demo video](./medias/SkyNav.mp4) · [Open full telemetry demo video](./medias/SkyNavFullTelemetry.mp4)
 
