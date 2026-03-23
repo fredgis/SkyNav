@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ItemManifestConfiguration SchemaVersion="2.0.0">
+  <Item TypeName="Org.SkyNavAgent.SkyNavDashboard" Category="Data">
+    <Workload WorkloadName="Org.SkyNavAgent" />
+  </Item>
+</ItemManifestConfiguration>

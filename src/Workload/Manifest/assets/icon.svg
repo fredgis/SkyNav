@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Balloon envelope -->
+  <ellipse cx="32" cy="22" rx="18" ry="20" fill="#e94560"/>
+  <ellipse cx="32" cy="22" rx="18" ry="20" fill="url(#grad)" opacity="0.6"/>
+  <defs>
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5a623"/>
+      <stop offset="50%" stop-color="#e94560"/>
+      <stop offset="100%" stop-color="#0f3460"/>
+    </linearGradient>
+  </defs>
+  <!-- Balloon stripes -->
+  <path d="M20 10 Q32 2 44 10" fill="none" stroke="#f5a623" stroke-width="2.5"/>
+  <path d="M16 18 Q32 10 48 18" fill="none" stroke="#16c79a" stroke-width="2"/>
+  <path d="M16 26 Q32 18 48 26" fill="none" stroke="#51c4d3" stroke-width="2"/>
+  <!-- Ropes -->
+  <line x1="22" y1="40" x2="26" y2="50" stroke="#8B7355" stroke-width="1.2"/>
+  <line x1="42" y1="40" x2="38" y2="50" stroke="#8B7355" stroke-width="1.2"/>
+  <line x1="32" y1="42" x2="32" y2="50" stroke="#8B7355" stroke-width="1.2"/>
+  <!-- Basket -->
+  <rect x="25" y="50" width="14" height="9" rx="2" fill="#8B6914" stroke="#6B4F12" stroke-width="1"/>
+  <line x1="25" y1="54" x2="39" y2="54" stroke="#6B4F12" stroke-width="0.8"/>
+  <!-- Basket weave -->
+  <line x1="29" y1="50" x2="29" y2="59" stroke="#6B4F12" stroke-width="0.5"/>
+  <line x1="32" y1="50" x2="32" y2="59" stroke="#6B4F12" stroke-width="0.5"/>
+  <line x1="35" y1="50" x2="35" y2="59" stroke="#6B4F12" stroke-width="0.5"/>
+</svg>
