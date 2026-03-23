@@ -61,11 +61,15 @@
    },
    "slideMedia": [
      { "mediaType": 1, "source": "https://www.youtube.com/embed/H94ntp93SGY" },
-     { "mediaType": 0, "source": "assets/slide-1.png" },
      { "mediaType": 0, "source": "assets/slide-2.png" },
      { "mediaType": 0, "source": "assets/slide-3.png" },
      { "mediaType": 0, "source": "assets/slide-4.png" },
-     { "mediaType": 0, "source": "assets/slide-5.png" }
+     { "mediaType": 0, "source": "assets/slide-5.png" },
+     { "mediaType": 0, "source": "assets/slide-6.png" },
+     { "mediaType": 0, "source": "assets/slide-8.png" },
+     { "mediaType": 0, "source": "assets/slide-9.png" },
+     { "mediaType": 0, "source": "assets/slide-10.png" },
+     { "mediaType": 0, "source": "assets/slide-11.png" }     
    ],
    "supportLink": {
      "documentation": { "url": "https://github.com/fredgis/SkyNav" },
