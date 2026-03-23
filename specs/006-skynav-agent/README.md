@@ -205,13 +205,27 @@ The Managed Identity of the App Service also needs access to the Fabric workspac
    (Get-Content $manifest -Raw) -replace '<AppId>[^<]+</AppId>', '<AppId>YOUR-APP-CLIENT-ID</AppId>' |
      Set-Content $manifest -NoNewline
    ```
-   Then rebuild and re-upload the NuGet package:
+   Then rebuild and re-upload the NuGet package. For a manual manifest rebuild, prepare a staging folder that contains:
+   ```text
+   BE\
+     WorkloadManifest.xml
+     SkyNavDashboardItem.xml
+   FE\
+     Product.json
+     SkyNavDashboardItem.json
+   FE\assets\
+     icon.png
+     slide-1.png
+     slide-2.png
+     ...
+   ```
+   Then run:
    ```powershell
-   cd build
+   cd build\manifest-upload
    nuget pack Org.SkyNavAgent.nuspec -OutputDirectory .
    # Upload Org.SkyNavAgent.1.0.0.nupkg to Fabric Admin Portal → Workload Publishing
    ```
-   > 💡 The deploy script (`deploy-skynav.ps1`) does this automatically in Phase 2 + Phase 8.
+   > 💡 The deploy script (`deploy-skynav.ps1`) does this automatically in Phase 2 + Phase 8. If you package manually, `nuget pack` only includes what is already present in `BE\` and `FE\` — it does not copy files from `src\Workload\Manifest\...` for you.
 
 ### Step 4: Configure Custom Domain
 
@@ -451,17 +465,37 @@ The NuGet package contains the workload manifest, item definitions, and assets. 
 # Option A: Use the automated deployment script
 .\build\scripts\deploy-skynav.ps1
 
-# Option B: Manual build
-cd build
+# Option B: Manual manifest packaging
+# 1. Create a staging folder, for example:
+#    build\manifest-upload\
+#       BE\
+#       FE\
+#       FE\assets\
+#
+# 2. Copy files:
+#    src\Workload\Manifest\WorkloadManifest.xml           -> BE\
+#    src\Workload\Manifest\items\*.xml                    -> BE\
+#    src\Workload\Manifest\Product.json                   -> FE\
+#    src\Workload\Manifest\items\*.json                   -> FE\
+#    src\Workload\Manifest\assets\*.png|*.jpg|*.jpeg     -> FE\assets\
+#
+# 3. Ensure the .nuspec references:
+#    <file src="BE\**\*" target="BE" />
+#    <file src="FE\**\*" target="FE" />
+#
+# 4. Pack from the staging folder:
+cd build\manifest-upload
 nuget pack Org.SkyNavAgent.nuspec -OutputDirectory .
 # Output: Org.SkyNavAgent.1.0.0.nupkg
 
-# Upload to Fabric Admin Portal
-# Go to admin.fabric.microsoft.com → Workload Publishing → Upload
-# File: Org.SkyNavAgent.1.0.0.nupkg
+# 5. Upload to Fabric Admin Portal
+#    admin.fabric.microsoft.com → Workload Publishing → Upload
+#    File: Org.SkyNavAgent.1.0.0.nupkg
 ```
 
 > 💡 **Version**: Increment the `<version>` in the `.nuspec` before each upload (e.g., `1.0.0` → `1.0.1`).
+>
+> 💡 **Important**: For manual packaging, the working package structure is `FE\assets\...` (lowercase `assets`) to match references like `assets/icon.png` and `assets/slide-1.png` in `Product.json`.
 
 ### Step 9: Enable Workload in Fabric
 
@@ -979,16 +1013,31 @@ BE/
 FE/
   Product.json                  ← "version": "1.100" (NOT semver)
   SkyNavDashboardItem.json      ← "version": "1.100"
-  Assets/
+  assets/
     icon.png                    ← Only .jpeg/.jpg/.png (NO .svg)
+    slide-1.png
+    slide-2.png
+    slide-3.png
+    slide-4.png
+    slide-5.png
 ```
 
 Verify after `nuget pack`:
 ```powershell
 Expand-Archive Org.SkyNavAgent.1.0.0.nupkg -DestinationPath check -Force
 Get-ChildItem check -Recurse -Name | Where-Object { $_ -notmatch '_rels|package|\[|Content_Types|\.nuspec' }
+Get-ChildItem check\FE\assets | Select-Object Name, Length
+Get-Content check\FE\Product.json | Select-String 'slideMedia|source'
 Remove-Item check -Recurse -Force
 ```
+
+Additional validation rules that caused real upload issues during packaging:
+
+- Each file in `FE\assets\` must be **<= 1572864 bytes (1.5 MB)**.
+- Only `.png`, `.jpg`, `.jpeg` are allowed in `FE\assets\` — remove `.svg`.
+- If `productDetail.slideMedia` contains a video, Fabric expects an **embed URL** such as:
+  - `https://www.youtube.com/embed/<video-id>`
+  - not `https://youtu.be/<video-id>`
 
 ---
 
