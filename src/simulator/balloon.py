@@ -50,6 +50,27 @@ def tick_balloon(
     _tick_counter[balloon_id] += 1
     tick = _tick_counter[balloon_id]
 
+    global_elapsed = state.global_elapsed_s + dt
+
+    # Before launch delay: stay grounded, don't advance phase
+    if state.phase == FlightPhase.PREFLIGHT and global_elapsed < state.launch_delay_s:
+        return FlightState(
+            balloon_id=balloon_id,
+            phase=FlightPhase.PREFLIGHT,
+            latitude=state.latitude,
+            longitude=state.longitude,
+            altitude_m=0.0,
+            heading_deg=0.0,
+            speed_kmh=0.0,
+            propane_level_pct=state.propane_level_pct,
+            vertical_speed_mps=0.0,
+            elapsed_s=0.0,
+            waypoint_index=state.waypoint_index,
+            launch_delay_s=state.launch_delay_s,
+            cruise_duration_s=state.cruise_duration_s,
+            global_elapsed_s=round(global_elapsed, 1),
+        )
+
     phase = state.phase
     altitude = state.altitude_m
     propane = state.propane_level_pct
@@ -61,6 +82,8 @@ def tick_balloon(
     wind = get_wind_at_altitude(altitude, wind_layers, tick=tick)
     wind_speed = wind["speed_kmh"]
     wind_dir = wind["direction_deg"]
+
+    cruise_dur = state.cruise_duration_s
 
     # Phase transitions
     if phase == FlightPhase.PREFLIGHT:
@@ -83,7 +106,7 @@ def tick_balloon(
         propane -= PROPANE_BURN_CRUISING * dt * propane_burn_multiplier
         vertical_speed = 0.0
 
-        if elapsed >= CRUISE_DURATION_S or propane < PROPANE_CRITICAL_PCT:
+        if elapsed >= cruise_dur or propane < PROPANE_CRITICAL_PCT:
             phase = FlightPhase.DESCENDING
             elapsed = 0.0
 
@@ -106,14 +129,17 @@ def tick_balloon(
     altitude = max(0.0, altitude)
 
     # Compute horizontal movement from wind
+    # Hot air balloons drift passively with the wind (no propulsion)
+    # Typical flight: 5-15 km/h for 1-2 hours = 10-30 km total distance
     wind_rad = math.radians(wind_dir)
-    # Wind drift applied to GPS (scale: wind_speed_kmh / 3600 * dt = km, convert to degrees)
-    drift_scale = wind_speed / 3600.0 * dt / 111.32  # rough km to degrees
-    drift_lat = drift_scale * math.cos(wind_rad) * 0.1  # attenuated for realism
-    drift_lon = drift_scale * math.sin(wind_rad) * 0.1
+    # Convert wind speed to displacement: km/h → km/tick → degrees
+    # 1 degree latitude ≈ 111 km, 1 degree longitude ≈ 111 km × cos(lat) ≈ 76 km at Loire Valley (~47°N)
+    km_per_tick = wind_speed / 3600.0 * dt  # km traveled this tick
+    drift_lat = (km_per_tick / 111.32) * math.cos(wind_rad)
+    drift_lon = (km_per_tick / 76.0) * math.sin(wind_rad)  # adjusted for Loire Valley latitude
 
     # Calculate progress along trajectory based on time and phase
-    total_flight_time = WARMUP_DURATION_S + (cruise_altitude / ASCENT_RATE_MPS) + CRUISE_DURATION_S + (cruise_altitude / DESCENT_RATE_MPS)
+    total_flight_time = WARMUP_DURATION_S + (cruise_altitude / ASCENT_RATE_MPS) + cruise_dur + (cruise_altitude / DESCENT_RATE_MPS)
     cumulative_time = _tick_counter[balloon_id] * dt
     progress = min(1.0, cumulative_time / total_flight_time)
 
@@ -136,6 +162,9 @@ def tick_balloon(
         vertical_speed_mps=round(vertical_speed, 2),
         elapsed_s=round(elapsed, 1),
         waypoint_index=waypoint_index,
+        launch_delay_s=state.launch_delay_s,
+        cruise_duration_s=state.cruise_duration_s,
+        global_elapsed_s=round(global_elapsed, 1),
     )
 
 
@@ -168,7 +197,12 @@ def generate_telemetry(
     )
 
 
-def init_flight_state(config: BalloonConfig) -> FlightState:
+def init_flight_state(
+    config: BalloonConfig,
+    *,
+    launch_delay_s: float = 0.0,
+    cruise_duration_s: float = CRUISE_DURATION_S,
+) -> FlightState:
     """Create initial FlightState from a BalloonConfig."""
     site = LAUNCH_SITES[config.launch_site]
     # Reset tick counter for this balloon
@@ -185,4 +219,6 @@ def init_flight_state(config: BalloonConfig) -> FlightState:
         vertical_speed_mps=0.0,
         elapsed_s=0.0,
         waypoint_index=0,
+        launch_delay_s=launch_delay_s,
+        cruise_duration_s=cruise_duration_s,
     )

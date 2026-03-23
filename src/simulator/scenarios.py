@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 from simulator.models import ScenarioConfig, WindLayer
 
 # ---------------------------------------------------------------------------
@@ -80,3 +82,37 @@ def get_scenario_config(name: str) -> ScenarioConfig:
     if name not in _SCENARIOS:
         raise ValueError(f"Unknown scenario: {name}. Available: {list(_SCENARIOS.keys())}")
     return _SCENARIOS[name]
+
+
+def randomize_wind_layers(
+    base_layers: list[WindLayer],
+    seed: int,
+    *,
+    speed_jitter: float = 0.25,
+    direction_jitter_deg: float = 20.0,
+    gust_jitter: float = 0.15,
+) -> list[WindLayer]:
+    """Create per-balloon wind variation from a base scenario.
+
+    Each balloon gets its own wind profile with ±speed_jitter (fraction),
+    ±direction_jitter_deg, and ±gust_jitter applied to every layer.
+    """
+    rng = random.Random(seed)
+    result: list[WindLayer] = []
+    for layer in base_layers:
+        speed_factor = 1.0 + rng.uniform(-speed_jitter, speed_jitter)
+        dir_offset = rng.uniform(-direction_jitter_deg, direction_jitter_deg)
+        gust_offset = rng.uniform(-gust_jitter, gust_jitter)
+
+        new_speed = max(0.0, layer.base_speed_kmh * speed_factor)
+        new_dir = (layer.base_direction_deg + dir_offset) % 360
+        new_gust = max(0.0, min(1.0, layer.gust_intensity + gust_offset))
+
+        result.append(WindLayer(
+            altitude_min_m=layer.altitude_min_m,
+            altitude_max_m=layer.altitude_max_m,
+            base_speed_kmh=round(new_speed, 1),
+            base_direction_deg=round(new_dir, 1),
+            gust_intensity=round(new_gust, 2),
+        ))
+    return result
