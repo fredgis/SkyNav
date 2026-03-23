@@ -15,6 +15,7 @@ The output is a complete ReflexEntities.json ready for deployment via API.
 import json
 import uuid
 import base64
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,7 +27,13 @@ EVENTSTREAM_ID = "09b37061-4934-4072-b3d3-fafa0fed3bb2"
 
 # Webhook configuration
 WEBHOOK_URL = "https://skynav-agent-backend.azurewebsites.net/api/webhook"
-WEBHOOK_SECRET = "089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7"
+WEBHOOK_SECRET = os.environ.get("SKYNAV_WEBHOOK_SECRET")
+
+if not WEBHOOK_SECRET:
+    raise ValueError(
+        "SKYNAV_WEBHOOK_SECRET environment variable is required. "
+        "Set it before running this script."
+    )
 
 # Platform metadata (base64 encoded)
 PLATFORM_PAYLOAD = "ewogICIkc2NoZW1hIjogImh0dHBzOi8vZGV2ZWxvcGVyLm1pY3Jvc29mdC5jb20vanNvbi1zY2hlbWFzL2ZhYnJpYy9naXRJbnRlZ3JhdGlvbi9wbGF0Zm9ybVByb3BlcnRpZXMvMi4wLjAvc2NoZW1hLmpzb24iLAogICJtZXRhZGF0YSI6IHsKICAgICJ0eXBlIjogIlJlZmxleCIsCiAgICAiZGlzcGxheU5hbWUiOiAic2t5bmF2LWFjdGl2YXRvciIsCiAgICAiZGVzY3JpcHRpb24iOiAiU2t5TmF2IGZsZWV0IHNhZmV0eSBhbGVydCBydWxlcyAoNSBydWxlczogcmFwaWQgZGVzY2VudCwgc3Ryb25nIHdpbmQsIHJlc3RyaWN0ZWQgem9uZSwgbG93IHByb3BhbmUsIGxvdyBiYXR0ZXJ5KSIKICB9LAogICJjb25maWciOiB7CiAgICAidmVyc2lvbiI6ICIyLjAiLAogICAgImxvZ2ljYWxJZCI6ICIwMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDAiCiAgfQp9"
