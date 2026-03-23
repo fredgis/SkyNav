@@ -6,12 +6,13 @@ How to decide who handles what.
 
 | Work Type | Route To | Examples |
 |-----------|----------|----------|
-| Python, Pydantic, simulation | Nimbus | Models, generators, balloon engine, trajectory, wind |
-| Event Hubs, serialization | Sirocco | EventHubPublisher, batch creation, connection handling |
-| Architecture, decisions | Tempest | Review PRs, validate design, trade-offs |
-| Code review | Tempest | Review PRs, check quality, suggest improvements |
-| Testing | Cirrus | Write tests, find edge cases, verify fixes |
-| Scope & priorities | Tempest | What to build next, trade-offs, decisions |
+| TypeScript MCP tools | Stratos | Implement server.tool(), Zod schemas, response formatting |
+| External API integration | Cumulus | OpenMeteo, NOAA, NOTAM, Nominatim, OSM Overpass, HTTP client |
+| Architecture & MCP patterns | Zephyr | Design decisions, code review, protocol compliance |
+| Testing & MSW mocks | Vortex | Vitest tests, MSW handlers, edge cases, TDD red phase |
+| Code review | Zephyr | Review PRs, check quality, suggest improvements |
+| Testing | Vortex | Write tests, find edge cases, verify fixes |
+| Scope & priorities | Zephyr | What to build next, trade-offs, decisions |
 | Async issue work (bugs, tests, small features) | @copilot 🤖 | Well-defined tasks matching capability profile |
 | Session logging | Scribe | Automatic — never needs routing |
 
@@ -52,31 +53,3 @@ When triaging, the Lead should ask:
 6. **Anticipate downstream work.** If a feature is being built, spawn the tester to write test cases from requirements simultaneously.
 7. **Issue-labeled work** — when a `squad:{member}` label is applied to an issue, route to that member. The Lead handles all `squad` (base label) triage.
 8. **@copilot routing** — when evaluating issues, check @copilot's capability profile in `team.md`. Route 🟢 good-fit tasks to `squad:copilot`. Flag 🟡 needs-review tasks for PR review. Keep 🔴 not-suitable tasks with squad members.
-
-## Work Type → Agent
-
-| Work Type | Primary | Secondary |
-|-----------|---------|----------|
-| Architecture, decisions, review | Tempest | — |
-| Python, Pydantic, generators | Nimbus | — |
-| Event Hubs, serialization | Sirocco | — |
-| pytest, Hypothesis, quality | Cirrus | — |
-
-### RTI Squad Routing
-
-| Work Type | Primary | Secondary |
-|-----------|---------|----------|
-| KQL tables, Eventhouse, Eventstream, JSON mappings, az CLI | Stratus | — |
-| Activator/Reflex rules, Teams webhooks, Power BI streaming | Foudre | — |
-| KQL query tests, latency benchmarks, e2e validation | Grêle | — |
-| Azure infrastructure provisioning | Stratus | — |
-| Alert payload contracts, adaptive cards | Foudre | — |
-| Data pipeline integrity | Grêle | Stratus |
-
-### RTI Squad Rules
-
-1. **No PR merges.** All PRs are reviewed by Fred (fredgis). Do NOT merge any PR.
-2. **Stratus owns spec 002** (Eventhouse/KQL infrastructure). **Foudre owns spec 003** (Activator rules).
-3. **Grêle validates both specs** — KQL query correctness and Activator rule behavior.
-4. **Spec contracts are authoritative** — always reference `specs/*/contracts/` before implementing.
-
