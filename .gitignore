@@ -36,3 +36,10 @@ coverage.xml
 .specify/
 .hypothesis/
 .pytest_cache/
+
+# Azure temporary files
+az-*.txt
+az-*.json
+
+# MCP Server (should be in SkyNav-iot repo)
+src/mcp-server/
