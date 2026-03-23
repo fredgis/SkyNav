@@ -1,4 +1,21 @@
-balloon_id,registration,balloon_name,envelope_type,envelope_volume_m3,max_payload_kg,max_passengers
-B-001,F-HBRS,Le Roi Soleil,Cameron A-210,5950,340,6
-B-002,F-HBEL,Belle Etoile,Ultramagic N-355,10050,560,8
-B-003,F-HLMJ,Loire Majestueuse,Kubicek BB30Z,8500,450,4
+balloon_id,balloon_name,model,manufacturer,envelope_volume_m3,max_altitude_m,registration,status,home_site_id
+B-001,Le Roi Soleil,A-210,Cameron,5950,3000,F-HBRS,active,S-001
+B-002,Belle Etoile,N-355,Ultramagic,10050,3500,F-HBEL,active,S-002
+B-003,Loire Majestueuse,BB30Z,Kubicek,8500,3200,F-HLMJ,active,S-003
+B-004,Chateau Volant,A-180,Cameron,4250,2800,F-HCVO,active,S-001
+B-005,Vent d'Ouest,S-130,Ultramagic,3700,2600,F-HVDO,active,S-002
+B-006,Ciel de Loire,BB22,Kubicek,2200,2500,F-HCDL,active,S-003
+B-007,Aurore Doree,LBL 260A,Lindstrand,7400,3400,F-HADR,active,S-001
+B-008,Nuage d'Argent,A-180,Cameron,4250,2800,F-HNAR,active,S-002
+B-009,Flamme Royale,S-130,Ultramagic,3700,2600,F-HFRO,active,S-003
+B-010,Eclat du Matin,BB22,Kubicek,2200,2500,F-HEDM,active,S-001
+B-011,Brise Legere,LBL 260A,Lindstrand,7400,3400,F-HBLG,active,S-002
+B-012,Horizon Bleu,A-180,Cameron,4250,2800,F-HHBL,active,S-003
+B-013,Reve du Ciel,S-130,Ultramagic,3700,2600,F-HRDC,active,S-001
+B-014,Perle du Val,BB22,Kubicek,2200,2500,F-HPDV,active,S-002
+B-015,Etoile Filante,LBL 260A,Lindstrand,7400,3400,F-HEFL,active,S-003
+B-016,Soleil Levant,A-180,Cameron,4250,2800,F-HSLV,active,S-001
+B-017,Plume d'Or,S-130,Ultramagic,3700,2600,F-HPOR,active,S-002
+B-018,Mistral Doux,BB22,Kubicek,2200,2500,F-HMDO,active,S-003
+B-019,Azur Celeste,LBL 260A,Lindstrand,7400,3400,F-HACL,active,S-001
+B-020,Rayon de Lune,A-180,Cameron,4250,2800,F-HRDL,active,S-002

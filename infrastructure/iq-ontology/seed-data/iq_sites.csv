@@ -1,4 +1,7 @@
-site_id,name,latitude,longitude,elevation_m,facilities,site_type
-S-001,Amboise,47.4133,0.9822,60,"Parking, fuel depot, crew shelter",both
-S-002,Chenonceau,47.3249,1.0703,55,"Parking, first aid kit",both
-S-003,Chaumont-sur-Loire,47.4791,1.1818,70,"Parking, trailer access, wind sock",landing
+site_id,site_name,latitude,longitude,elevation_m,site_type,runway_heading_deg,max_wind_knots,status
+S-001,Amboise,47.4133,0.9822,60,both,270,15,active
+S-002,Chenonceau,47.3249,1.0703,55,both,180,12,active
+S-003,Chaumont-sur-Loire,47.4791,1.1818,70,both,220,18,active
+S-004,Villandry,47.3398,0.5142,45,landing,260,14,active
+S-005,Blois,47.5860,1.3310,75,landing,200,16,active
+S-006,Tours-Est,47.3900,0.7500,50,landing,290,12,active

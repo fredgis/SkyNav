@@ -1,3 +1,4 @@
-zone_id,name,zone_type,centroid_lat,centroid_lon,altitude_floor_m,altitude_ceiling_m,controlling_authority,is_active
-RZ-001,Tours Airport CTR,airport,47.44,0.73,0,1500,Tours TWR / SNA Centre-Est,true
-RZ-002,Military Training Area Alpha,military,47.385,1.15,300,3000,CDAOA / Armée de l'Air,true
+zone_id,zone_name,zone_type,center_latitude,center_longitude,radius_km,floor_ft,ceiling_ft,authority,active_from,active_to
+RZ-001,Tours Airport CTR,CTR,47.44,0.73,8.0,0,5000,Tours TWR / SNA Centre-Est,2020-01-01T00:00:00Z,
+RZ-002,Military Training Area Alpha,R,47.385,1.15,5.0,1000,10000,CDAOA / Armee de l'Air,2020-01-01T00:00:00Z,
+RZ-003,Blois Nuclear Plant,P,47.52,1.35,3.0,0,6500,Prefecture du Loir-et-Cher,2020-01-01T00:00:00Z,
