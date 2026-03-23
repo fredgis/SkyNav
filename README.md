@@ -8,6 +8,27 @@ The platform is demonstrated end to end. An IoT telemetry simulator generates re
 
 On top of the raw data, SkyNav adds a business ontology and a connected graph linking balloons, pilots, flights, sites, restricted zones, and weather windows. This semantic layer gives structure and meaning to the telemetry and becomes especially important when users interact with SkyNav Agent, a conversational assistant powered by `gpt-5.2` in Microsoft AI Foundry and connected to Fabric data plus MCP-backed weather and wind tools.
 
+## Visual preview
+
+<p align="center">
+  <img src="medias/workload.png" width="49%" alt="SkyNav workload overview" />
+  <img src="medias/capt1.png" width="49%" alt="SkyNav live map view" />
+</p>
+<p align="center">
+  <img src="medias/capt2.png" width="49%" alt="SkyNav ontology and graph view" />
+  <img src="medias/capt3.png" width="49%" alt="SkyNav agent and operations view" />
+</p>
+<p align="center">
+  <video src="medias/SkyNav.mp4" controls preload="metadata" width="49%">
+    <a href="medias/SkyNav.mp4">Open SkyNav demo video</a>
+  </video>
+  <video src="medias/SkyNavFullTelemetry.mp4" controls preload="metadata" width="49%">
+    <a href="medias/SkyNavFullTelemetry.mp4">Open full telemetry demo video</a>
+  </video>
+</p>
+
+[Open SkyNav demo video](medias/SkyNav.mp4) · [Open full telemetry demo video](medias/SkyNavFullTelemetry.mp4)
+
 ## What is currently implemented
 
 - An IoT telemetry simulator that drives the end-to-end demo scenario
