@@ -1,14 +1,20 @@
 # 🎈 SkyNav
 
-SkyNav is a Microsoft Fabric workload for hot air balloon fleet operations. It brings together a real-time fleet map, an ontology viewer, and a conversational operations agent inside a single Fabric experience.
+SkyNav Fleet Manager is a Microsoft Fabric workload designed to help operators monitor and manage a fleet of hot air balloons in real time. It brings together live telemetry, operational intelligence, semantic modeling, and conversational AI inside a single Fabric experience.
 
-The scenario is a Loire Valley balloon operator that needs to monitor telemetry, understand operational relationships between balloons, pilots and flights, and ask natural-language questions about the fleet.
+The scenario is a Loire Valley balloon operator that needs to monitor telemetry, understand operational relationships between balloons, pilots, flights, and sites, and ask natural-language questions about the fleet.
+
+The platform is demonstrated end to end. An IoT telemetry simulator generates realistic balloon data such as position, altitude, speed, flight phase, wind conditions, temperature, and propane level. That telemetry is streamed through Eventstream, can trigger operational alerts in Activator, and is stored in Eventhouse, which becomes the analytical backbone for the live dashboard and the agent.
+
+On top of the raw data, SkyNav adds a business ontology and a connected graph linking balloons, pilots, flights, sites, restricted zones, and weather windows. This semantic layer gives structure and meaning to the telemetry and becomes especially important when users interact with SkyNav Agent, a conversational assistant powered by `gpt-5.2` in Microsoft AI Foundry and connected to Fabric data plus MCP-backed weather and wind tools.
 
 ## What is currently implemented
 
+- An IoT telemetry simulator that drives the end-to-end demo scenario
+- An Eventstream -> Activator -> Eventhouse pipeline with operational alerting, including low-propane scenarios
 - A Fabric workload frontend built with React, Fluent UI, and Leaflet
 - A backend API for chat, telemetry, ontology, health checks, and webhook handling
-- A headless agent sidebar powered by `SkyNavAgent`
+- A conversational sidebar powered by `SkyNavAgent`
 - A `gpt-5.2` deployment hosted in **Microsoft AI Foundry** and consumed through the Azure OpenAI-compatible endpoint
 - KQL-backed fleet queries plus MCP-backed external weather and wind
 - An ontology viewer built from the deployed Fabric ontology definition
@@ -156,6 +162,7 @@ The map is backed by KQL telemetry and trajectory queries. The current frontend 
 
 | Path | Purpose |
 |---|---|
+| `specs/001-*` to `specs/005-*` | Feature specs, quickstarts, and per-feature installation or deployment guides for the simulator, data platform, alerts, ontology, and MCP layer |
 | `src/Workload/Frontend` | React workload UI: map, ontology, agent sidebar, Fabric bootstrap |
 | `src/Workload/Backend` | Express API: chat, telemetry, ontology proxy, auth, health, webhooks |
 | `src/mcp-servers` | MCP servers kept in the repo, with `skynav-wind` now actively bridged by the backend for external weather and wind |
@@ -164,7 +171,7 @@ The map is backed by KQL telemetry and trajectory queries. The current frontend 
 
 ## Deployment and authentication
 
-The current Fabric workload implementation is developed on branch `006-SkyNav-Agent`.
+The Fabric workload was initially developed on branch `006-SkyNav-Agent` and is now documented here on `main` together with the supporting platform features.
 
 - Frontend hosting: **Azure Static Web App**
 - Backend hosting: **Azure App Service**
@@ -180,6 +187,10 @@ The current Fabric workload implementation is developed on branch `006-SkyNav-Ag
 | [**Global project plan**](plan.md) | Broader project plan across simulator, data platform, and workload |
 | [**Toolchain plan**](toolchain-plan.md) | How Agent Forge, Spec-Kit, and Squad are used across the project |
 | [**Feature squads plan**](feature-squads-plan.md) | Breakdown of the work into feature squads and contracts-based parallelism |
+| [**Feature 001 deployment guide**](specs/001-iot-telemetry-simulator/README.md) | Install and run the IoT telemetry simulator locally or with Azure Event Hubs |
+| [**Feature 002 deployment guide**](specs/002-eventhouse-kql/README.md) | Provision Event Hub, Eventhouse schema, Eventstream, and KQL validation flow |
+| [**Feature 003 deployment guide**](specs/003-activator-rules/README.md) | Configure Activator rules, schema extensions, alert destinations, and validation |
+| [**Feature 004 deployment guide**](specs/004-iq-ontology/README.md) | Seed reference data, deploy the Fabric ontology, and validate the graph bindings |
 | [**Workload deployment guide**](specs/006-skynav-agent/README.md) | Manual deployment flow for Azure resources, Entra ID, workload packaging, frontend and backend |
 | [**Workload architecture**](specs/006-skynav-agent/architecture.md) | Detailed runtime architecture, data flows, security model, and deployment diagrams |
 | [**Workload specification**](specs/006-skynav-agent/spec.md) | Functional and technical specification for the Fabric workload |
