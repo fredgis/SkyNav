@@ -1,0 +1,18 @@
+{
+  "rule_id": "rule-rapid-descent",
+  "rule_name": "Rapid Descent Critical Alert",
+  "severity": "critical",
+  "condition_type": "sustained",
+  "condition_expression": "vertical_speed_ms < -3.0",
+  "sustained_duration_s": 15,
+  "iq_entity": "Balloon",
+  "iq_enrichment_query": "enrich-balloon.kql",
+  "action_destination": "teams_adaptive_card",
+  "action_template": "rapid-descent-card.json",
+  "suppression_window_min": 10,
+  "enabled": true,
+  "kql_condition_file": "rapid-descent.kql",
+  "source_table": "balloon_telemetry",
+  "object_id_field": "balloon_id",
+  "requirements": ["FR-019", "FR-020", "FR-021", "FR-022", "SC-006"]
+}

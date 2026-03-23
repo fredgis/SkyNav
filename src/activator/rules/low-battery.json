@@ -1,0 +1,19 @@
+{
+  "rule_id": "rule-low-battery",
+  "rule_name": "Low Battery Maintenance Notification",
+  "severity": "info",
+  "condition_type": "threshold",
+  "condition_expression": "battery_pct < 15 AND battery_pct IS NOT NULL",
+  "sustained_duration_s": null,
+  "iq_entity": "Flight",
+  "iq_enrichment_query": "enrich-flight.kql",
+  "action_destination": "email_and_teams",
+  "action_template": "low-battery-card.json",
+  "email_recipient_env_var": "SKYNAV_MAINTENANCE_EMAIL",
+  "suppression_window_min": 10,
+  "enabled": true,
+  "kql_condition_file": "low-battery.kql",
+  "source_table": "balloon_telemetry",
+  "object_id_field": "balloon_id",
+  "requirements": ["FR-026", "FR-027", "FR-028", "FR-029", "FR-030", "FR-031", "SC-007"]
+}

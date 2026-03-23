@@ -1,0 +1,37 @@
+// ============================================================================
+// IQ Enrichment: Balloon details for Rapid Descent alert
+// ============================================================================
+// Joins triggered alert with iq_balloons to resolve registration,
+// envelope_type, volume, and payload capacity.
+// Graceful degradation: left outer join — if IQ unavailable,
+// enrichment_status = "unavailable" and enrichment fields are null.
+// ============================================================================
+
+// Input: rapid_descent_trigger (output from rapid-descent.kql)
+rapid_descent_trigger
+| left outer join kind=leftouter (
+    iq_balloons
+    | project balloon_id, registration, envelope_type, envelope_volume_m3, max_payload_kg, max_passengers
+) on balloon_id
+| extend enrichment_status = iff(isempty(registration), "unavailable", "enriched")
+| project
+    balloon_id,
+    alert_type,
+    severity,
+    vertical_speed_ms,
+    min_vertical_speed,
+    altitude_m,
+    latitude,
+    longitude,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    sustained_duration_s,
+    trigger_timestamp,
+    // IQ enrichment fields
+    enrichment_status,
+    registration,
+    envelope_type,
+    envelope_volume_m3,
+    max_payload_kg,
+    max_passengers

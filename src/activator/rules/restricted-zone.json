@@ -1,0 +1,18 @@
+{
+  "rule_id": "rule-restricted-zone",
+  "rule_name": "Restricted Zone Approach Warning",
+  "severity": "warning",
+  "condition_type": "proximity",
+  "condition_expression": "geo_distance_2points < 2000m",
+  "sustained_duration_s": null,
+  "iq_entity": "RestrictedZone",
+  "iq_enrichment_query": "enrich-zones.kql",
+  "action_destination": "webhook",
+  "webhook_payload_contract": "activator-webhook.contract.md",
+  "suppression_window_min": 10,
+  "enabled": true,
+  "kql_condition_file": "restricted-zone.kql",
+  "source_table": "balloon_telemetry",
+  "object_id_field": "balloon_id",
+  "requirements": ["FR-014", "FR-015", "FR-016", "FR-017", "FR-018", "SC-005"]
+}

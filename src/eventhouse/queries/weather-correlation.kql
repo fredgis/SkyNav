@@ -1,0 +1,51 @@
+// ============================================================================
+// Q5: Weather Correlation — Telemetry × Weather Observations
+// ============================================================================
+// Contract: Q5 from contracts/kql-api.contract.md
+// Join: 10-minute time bin + 15 km geographic proximity
+// Null handling: Balloons without nearby weather → null weather fields (leftouter)
+//
+// Input parameters:
+//   datetime_start — Start of correlation window
+//   datetime_end   — End of correlation window
+//
+// Output columns (13):
+//   balloon_id, timestamp, latitude, longitude, altitude_m,
+//   temperature_c, speed_kmh, flight_phase,
+//   weather_temp, weather_humidity, weather_pressure,
+//   weather_wind, distance_km
+// ============================================================================
+
+// Parameters — replace with actual values
+let datetime_start = ago(1h);
+let datetime_end = now();
+let TimeBinSize = 10m;
+let ProximityKm = 15;
+balloon_telemetry
+| where timestamp between (datetime_start .. datetime_end)
+| extend time_bin = bin(timestamp, TimeBinSize)
+| join kind=leftouter (
+    weather_observations
+    | extend time_bin = bin(timestamp, TimeBinSize)
+) on time_bin
+| extend distance_km = geo_distance_2points(
+    latitude, longitude,
+    latitude1, longitude1
+) / 1000.0
+| where isnull(distance_km) or distance_km < ProximityKm
+| summarize arg_min(distance_km, *) by balloon_id, time_bin
+| project
+    balloon_id,
+    timestamp,
+    latitude,
+    longitude,
+    altitude_m,
+    temperature_c,
+    speed_kmh,
+    flight_phase,
+    weather_temp = ambient_temperature_c,
+    weather_humidity = humidity_pct,
+    weather_pressure = atmospheric_pressure_mb,
+    weather_wind = wind_speed_kmh1,
+    distance_km
+| order by balloon_id, timestamp

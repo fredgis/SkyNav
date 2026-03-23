@@ -26,7 +26,6 @@ Python 3.11+: Follow standard conventions
 ## Recent Changes
 - 005-mcp-server: Added TypeScript 5.x, Node.js 20+ + `@modelcontextprotocol/sdk`, `zod`, `node-fetch` (or native `fetch`)
 
-- 001-iot-telemetry-simulator: Added Python 3.11+ + Pydantic v2, pydantic-settings, azure-eventhub (async), PyYAML
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

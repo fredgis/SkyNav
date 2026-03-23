@@ -1,0 +1,65 @@
+// ============================================================================
+// Q3: Anomaly Detection — Altitude and Temperature
+// ============================================================================
+// Contract: Q3 from contracts/kql-api.contract.md
+// Performance SLA: < 5 seconds for 4-hour window, 10 balloons
+//
+// Uses series_decompose_anomalies() with linear decomposition on both
+// altitude and temperature time series. Requires minimum 10 data points
+// per balloon for reliable results.
+//
+// Parameters:
+//   Decomposition points: 2 (short-term trend sensitivity)
+//   Baseline points: 10 (smoothing window)
+//   Type: "linear" (captures altitude trends during flight phases)
+//   Step: 5 minutes
+//   Window: 4 hours
+//
+// Severity:
+//   critical — abs(score) > 2.5
+//   warning  — abs(score) ≤ 2.5
+//
+// Output columns (9):
+//   balloon_id, timestamp, actual_altitude, expected_altitude,
+//   altitude_anomaly_score, actual_temperature, expected_temperature,
+//   temperature_anomaly_score, severity
+// ============================================================================
+
+balloon_telemetry
+| where timestamp > ago(4h)
+| make-series
+    altitude_series = avg(altitude_m),
+    temperature_series = avg(temperature_c)
+  on timestamp from ago(4h) to now() step 5m
+  by balloon_id
+| extend
+    (alt_baseline, alt_seasonal, alt_residual, alt_score, alt_anomaly) =
+        series_decompose_anomalies(altitude_series, 2, 10, "linear"),
+    (temp_baseline, temp_seasonal, temp_residual, temp_score, temp_anomaly) =
+        series_decompose_anomalies(temperature_series, 2, 10, "linear")
+| mv-expand
+    timestamp to typeof(datetime),
+    altitude_series to typeof(real),
+    temperature_series to typeof(real),
+    alt_baseline to typeof(real),
+    alt_score to typeof(real),
+    alt_anomaly to typeof(int),
+    temp_baseline to typeof(real),
+    temp_score to typeof(real),
+    temp_anomaly to typeof(int)
+| where alt_anomaly == 1 or temp_anomaly == 1
+| project
+    balloon_id,
+    timestamp,
+    actual_altitude = altitude_series,
+    expected_altitude = alt_baseline,
+    altitude_anomaly_score = alt_score,
+    actual_temperature = temperature_series,
+    expected_temperature = temp_baseline,
+    temperature_anomaly_score = temp_score,
+    severity = case(
+        alt_anomaly == 1 and abs(alt_score) > 2.5, "critical",
+        temp_anomaly == 1 and abs(temp_score) > 2.5, "critical",
+        "warning"
+    )
+| order by timestamp desc

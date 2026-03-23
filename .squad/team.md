@@ -19,6 +19,22 @@
 | Scribe | Scribe | .squad/agents/scribe/charter.md | 📋 Active |
 | Ralph | Work Monitor | — | 🔄 Monitor |
 
+### RTI Squad (Real-Time Intelligence)
+
+| Name | Role | Charter | Status |
+|------|------|---------|--------|
+| Stratus | Data Engineer + DevOps | `.squad/agents/stratus/charter.md` | ✅ Active |
+| Foudre | Activator Specialist | `.squad/agents/foudre/charter.md` | ✅ Active |
+| Grêle | QA Engineer | `.squad/agents/grele/charter.md` | ✅ Active |
+| Scribe | Session Logger | `.squad/agents/scribe/charter.md` | 📋 Silent |
+| Ralph | Work Monitor | `.squad/agents/ralph/charter.md` | 🔄 Monitor |
+
+### Human Members
+
+| Name | Role | Badge | Notes |
+|------|------|-------|-------|
+| Fred (fredgis) | PR Reviewer | 👤 Human | Reviews all PRs. No auto-merge. |
+
 ## Project Context
 
 - **Project:** SkyNav — Hot air balloon fleet management platform

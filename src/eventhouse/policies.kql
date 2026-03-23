@@ -1,0 +1,38 @@
+// ============================================================================
+// SkyNav Eventhouse — Retention and Caching Policies
+// ============================================================================
+// Run in Fabric Eventhouse Query Editor (skynav-db database)
+// Execution order: 3 of 5 (after mappings.kql)
+//
+// Retention: soft-delete period with recoverability enabled
+// Caching: hot cache window for fast in-memory queries
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Retention Policies
+// ---------------------------------------------------------------------------
+
+// balloon_telemetry: 90-day retention (primary telemetry data)
+.alter-merge table balloon_telemetry policy retention softdelete = 90d recoverability = enabled
+
+// weather_observations: 60-day retention (regional weather data)
+.alter-merge table weather_observations policy retention softdelete = 60d recoverability = enabled
+
+// flight_alerts: 30-day retention (safety alerts consumed promptly)
+.alter-merge table flight_alerts policy retention softdelete = 30d recoverability = enabled
+
+// telemetry_dead_letter: 7-day retention (operational — review and discard)
+.alter-merge table telemetry_dead_letter policy retention softdelete = 7d recoverability = enabled
+
+// ---------------------------------------------------------------------------
+// Caching Policies (7-day hot cache for fast queries)
+// ---------------------------------------------------------------------------
+
+// All tables use 7-day hot cache to keep recent data in memory
+.alter table balloon_telemetry policy caching hot = 7d
+
+.alter table weather_observations policy caching hot = 7d
+
+.alter table flight_alerts policy caching hot = 7d
+
+.alter table telemetry_dead_letter policy caching hot = 7d
