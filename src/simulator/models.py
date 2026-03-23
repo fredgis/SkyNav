@@ -181,7 +181,9 @@ class FlightState(BaseModel):
     vertical_speed_mps: float = Field(default=0.0, description="Vertical speed (positive=ascending)")
     elapsed_s: float = Field(ge=0, default=0.0, description="Time since phase start")
     waypoint_index: int = Field(ge=0, default=0, description="Current trajectory waypoint index")
-    battery_pct: float | None = Field(default=None, ge=0.0, le=100.0, description="Battery level (None if unequipped)")
+    launch_delay_s: float = Field(ge=0, default=0.0, description="Seconds to wait before starting preflight warmup")
+    cruise_duration_s: float = Field(gt=0, default=600.0, description="Duration of cruise phase in seconds")
+    global_elapsed_s: float = Field(ge=0, default=0.0, description="Total elapsed time since simulation start")
 
 
 # ---------------------------------------------------------------------------

@@ -8,7 +8,7 @@ import signal
 import sys
 
 from simulator.balloon import generate_telemetry, init_flight_state, tick_balloon
-from simulator.config import create_publisher, load_config
+from simulator.config import compute_flight_profiles, create_publisher, load_config
 from simulator.models import FlightPhase
 
 logging.basicConfig(
@@ -33,14 +33,33 @@ async def run_simulation() -> None:
     for b in config.balloons:
         logger.info("  %s (%s) — %s, pilot: %s", b.balloon_id, b.name, b.launch_site, b.pilot_name)
 
-    # Initialize flight states
-    states = {b.balloon_id: init_flight_state(b) for b in config.balloons}
-    balloon_configs = {b.balloon_id: b for b in config.balloons}
-
-    # Wind layers from default scenario
-    from simulator.scenarios import get_scenario_config
+    # Initialize flight states with staggered profiles
+    from simulator.scenarios import get_scenario_config, randomize_wind_layers
     scenario = get_scenario_config(config.scenario)
-    wind_layers = scenario.wind_layers
+
+    profiles = compute_flight_profiles(len(config.balloons))
+    states: dict[str, object] = {}
+    balloon_configs = {b.balloon_id: b for b in config.balloons}
+    per_balloon_wind: dict[str, list] = {}
+    per_balloon_burn: dict[str, float] = {}
+
+    for i, b in enumerate(config.balloons):
+        profile = profiles[i]
+        states[b.balloon_id] = init_flight_state(
+            b,
+            launch_delay_s=profile["launch_delay_s"],
+            cruise_duration_s=profile["cruise_duration_s"],
+        )
+        per_balloon_wind[b.balloon_id] = randomize_wind_layers(
+            scenario.wind_layers, seed=hash(b.balloon_id),
+        )
+        per_balloon_burn[b.balloon_id] = profile["propane_burn_multiplier"]
+        logger.info(
+            "  %s (%s) — %s, pilot: %s | delay=%.0fs, cruise=%.0fs, burn=%.2f",
+            b.balloon_id, b.name, b.launch_site, b.pilot_name,
+            profile["launch_delay_s"], profile["cruise_duration_s"],
+            profile["propane_burn_multiplier"],
+        )
 
     # Shutdown handler
     shutdown = asyncio.Event()
@@ -68,14 +87,14 @@ async def run_simulation() -> None:
                     all_landed = False
                     states[bid] = tick_balloon(
                         state,
-                        wind_layers,
+                        per_balloon_wind[bid],
                         dt=config.emit_interval_s,
-                        propane_burn_multiplier=scenario.propane_burn_multiplier,
+                        propane_burn_multiplier=per_balloon_burn[bid],
                         cruise_altitude=sum(scenario.cruise_altitude_range) / 2,
                     )
 
                 payload = generate_telemetry(
-                    states[bid], balloon_configs[bid], wind_layers
+                    states[bid], balloon_configs[bid], per_balloon_wind[bid]
                 )
                 payloads.append(payload)
 

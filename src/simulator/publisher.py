@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from abc import ABC, abstractmethod
@@ -33,3 +34,16 @@ class ConsolePublisher(Publisher):
 
     async def close(self) -> None:
         pass
+
+
+class MultiPublisher(Publisher):
+    """Fans out telemetry to multiple publishers in parallel."""
+
+    def __init__(self, publishers: list[Publisher]) -> None:
+        self._publishers = publishers
+
+    async def publish(self, records: list[TelemetryPayload]) -> None:
+        await asyncio.gather(*(p.publish(records) for p in self._publishers))
+
+    async def close(self) -> None:
+        await asyncio.gather(*(p.close() for p in self._publishers))
