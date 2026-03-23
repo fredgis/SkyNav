@@ -1,6 +1,6 @@
 # 🎈 SkyNav
 
-SkyNav Fleet Manager is a Microsoft Fabric workload designed to help operators monitor and manage a fleet of hot air balloons in real time. It brings together live telemetry, operational intelligence, semantic modeling, and conversational AI inside a single Fabric experience.
+SkyNav Fleet Manager is a Microsoft Fabric workload designed to help operators monitor and manage a fleet of hot air balloons in real time. It brings together live telemetry, operational intelligence, semantic modeling, and conversational AI inside a single Fabric experience, and it is built with the [Microsoft Fabric Extensibility Toolkit](https://learn.microsoft.com/en-us/fabric/extensibility-toolkit/extensibility-toolkit-overview).
 
 The scenario is a Loire Valley balloon operator that needs to monitor telemetry, understand operational relationships between balloons, pilots, flights, and sites, and ask natural-language questions about the fleet.
 
@@ -18,16 +18,14 @@ On top of the raw data, SkyNav adds a business ontology and a connected graph li
   <img src="medias/capt2.png" width="49%" alt="SkyNav ontology and graph view" />
   <img src="medias/capt3.png" width="49%" alt="SkyNav agent and operations view" />
 </p>
-<p align="center">
-  <video src="medias/SkyNav.mp4" controls preload="metadata" width="49%">
-    <a href="medias/SkyNav.mp4">Open SkyNav demo video</a>
-  </video>
-  <video src="medias/SkyNavFullTelemetry.mp4" controls preload="metadata" width="49%">
-    <a href="medias/SkyNavFullTelemetry.mp4">Open full telemetry demo video</a>
-  </video>
-</p>
 
-[Open SkyNav demo video](medias/SkyNav.mp4) · [Open full telemetry demo video](medias/SkyNavFullTelemetry.mp4)
+### 🎬 Demo videos
+
+https://github.com/fredgis/SkyNav/raw/main/medias/SkyNav.mp4
+
+https://github.com/fredgis/SkyNav/raw/main/medias/SkyNavFullTelemetry.mp4
+
+[Open SkyNav demo video](./medias/SkyNav.mp4) · [Open full telemetry demo video](./medias/SkyNavFullTelemetry.mp4)
 
 ## What is currently implemented
 
