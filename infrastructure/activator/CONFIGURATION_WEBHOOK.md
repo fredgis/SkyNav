@@ -6,7 +6,7 @@ Ce guide explique comment configurer Fabric Activator pour envoyer des alertes v
 
 **Configuration webhook :**
 - URL : `https://skynav-agent-backend.azurewebsites.net/api/webhook`
-- Header : `X-Webhook-Secret: 089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7`
+- Header : `X-Webhook-Secret: $SKYNAV_WEBHOOK_SECRET` (generate with: `openssl rand -hex 32`)
 - Format : JSON POST
 
 ## Prérequis
@@ -84,7 +84,7 @@ Propane Level (%) becomes less than 20
 - **Method** : POST
 - **Headers** :
   ```
-  X-Webhook-Secret: 089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7
+  X-Webhook-Secret: $SKYNAV_WEBHOOK_SECRET
   Content-Type: application/json
   ```
 - **Body** :
@@ -232,7 +232,7 @@ Le backend recevra des requêtes POST avec :
 
 **Headers :**
 ```
-X-Webhook-Secret: 089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7
+X-Webhook-Secret: $SKYNAV_WEBHOOK_SECRET
 Content-Type: application/json
 ```
 
@@ -284,7 +284,7 @@ Content-Type: application/json
 1. **Tester le webhook manuellement** :
    ```bash
    curl -X POST https://skynav-agent-backend.azurewebsites.net/api/webhook \
-     -H "X-Webhook-Secret: 089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7" \
+     -H "X-Webhook-Secret: $SKYNAV_WEBHOOK_SECRET" \
      -H "Content-Type: application/json" \
      -d '{"alert_type":"test","balloon_id":"TEST-001","value":15.0}'
    ```

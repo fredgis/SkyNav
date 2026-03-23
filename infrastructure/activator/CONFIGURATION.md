@@ -7,7 +7,7 @@ This guide helps you configure the `skynav-activator` in Microsoft Fabric to mon
 **Workspace**: SkyNav  
 **Activator ID**: `3c599753-b6ea-42eb-b240-bcd38ec53f9e`  
 **Webhook URL**: `https://skynav-agent-backend.azurewebsites.net/api/webhook`  
-**Webhook Secret**: `089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7`
+**Webhook Secret**: `$SKYNAV_WEBHOOK_SECRET` (generate with: `openssl rand -hex 32`)
 
 ## Prerequisites
 
@@ -83,7 +83,7 @@ For each rule, add a **Webhook** or **Custom action**:
 2. If Webhook is available:
    - URL: `https://skynav-agent-backend.azurewebsites.net/api/webhook`
    - Method: `POST`
-   - Headers: `X-Webhook-Secret: 089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7`
+   - Headers: `X-Webhook-Secret: $SKYNAV_WEBHOOK_SECRET` (use your secret from environment variable)
 
 3. If only Teams/Email available, create a **Data Pipeline** as intermediary (see below)
 
@@ -101,7 +101,7 @@ If Activator doesn't support direct webhooks, create a Pipeline:
      ```json
      {
        "Content-Type": "application/json",
-       "X-Webhook-Secret": "089be8c9e30f65f1ec6ba6e45d42a05710cf60335a4aa266601a6444fd7934a7"
+       "X-Webhook-Secret": "$SKYNAV_WEBHOOK_SECRET"
      }
      ```
    - Body: Use parameters passed from Activator
