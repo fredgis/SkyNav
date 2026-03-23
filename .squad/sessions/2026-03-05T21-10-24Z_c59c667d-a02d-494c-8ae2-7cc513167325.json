@@ -1,0 +1,17 @@
+{
+  "id": "c59c667d-a02d-494c-8ae2-7cc513167325",
+  "createdAt": "2026-03-05T21:09:57.486Z",
+  "lastActiveAt": "2026-03-05T21:10:57.627Z",
+  "messages": [
+    {
+      "role": "system",
+      "content": "⚠ No Squad team found. Run /init to create your team first.",
+      "timestamp": "2026-03-05T21:10:24.215Z"
+    },
+    {
+      "role": "system",
+      "content": "⚠ No Squad team found. Run /init to create your team first.",
+      "timestamp": "2026-03-05T21:10:50.893Z"
+    }
+  ]
+}

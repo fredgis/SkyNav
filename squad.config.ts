@@ -28,17 +28,17 @@ const config: SquadConfig = {
     rules: [
       {
         workType: 'feature-dev',
-        agents: ['@nimbus', '@sirocco'],
+        agents: ['@stratos', '@cumulus'],
         confidence: 'high'
       },
       {
         workType: 'bug-fix',
-        agents: ['@nimbus', '@sirocco'],
+        agents: ['@stratos', '@cumulus'],
         confidence: 'high'
       },
       {
         workType: 'testing',
-        agents: ['@cirrus'],
+        agents: ['@vortex'],
         confidence: 'high'
       },
       {
@@ -48,7 +48,7 @@ const config: SquadConfig = {
       },
       {
         workType: 'architecture',
-        agents: ['@tempest'],
+        agents: ['@zephyr'],
         confidence: 'high'
       }
     ],
