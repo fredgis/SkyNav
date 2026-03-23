@@ -2,20 +2,32 @@
 .squad/orchestration-log/
 .squad/log/
 
+# Dependencies
+node_modules/
+package-lock.json
+
 # Python
 __pycache__/
 *.pyc
 *.pyo
 *.egg-info/
 dist/
-build/
+build/*
+!build/scripts/
+!build/*.nuspec
 .venv/
 venv/
 *.egg
 
+# Node / TypeScript
+node_modules/
+coverage/
+
 # Environment
 .env
 .env.*
+!.env.template
+!.env.example
 
 # IDE
 .vscode/
@@ -35,3 +47,12 @@ coverage.xml
 .specify/
 .hypothesis/
 .pytest_cache/
+
+# Azure temporary files
+az-*.txt
+az-*.json
+
+# MCP Server (should be in SkyNav-iot repo)
+src/mcp-server/
+_deploy_staging/
+*.zip

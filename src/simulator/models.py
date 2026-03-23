@@ -124,6 +124,12 @@ class TelemetryPayload(BaseModel):
     passenger_count: int = Field(ge=0, description="Current passenger count")
     flight_phase: str = Field(description="Current flight lifecycle state")
     pilot_name: str = Field(min_length=1, description="Assigned pilot display name")
+    battery_pct: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=100.0,
+        description="Onboard battery percentage (0-100). None if sensor not equipped.",
+    )
 
     @model_validator(mode="after")
     def _validate_flight_phase_enum(self) -> "TelemetryPayload":

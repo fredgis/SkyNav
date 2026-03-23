@@ -1,0 +1,14 @@
+// ============================================================================
+// SkyNav Eventhouse — Schema Extension: battery_pct
+// ============================================================================
+// Run in Fabric Eventhouse Query Editor (skynav-db database)
+// Feature: 003-activator-rules (Phase 2: Schema Extension)
+//
+// Adds battery_pct (real) column to balloon_telemetry table.
+// Existing rows will show null for battery_pct (backward compatible).
+// Required by: US6 — Low Battery Maintenance Notification Rule
+//
+// Prerequisites: tables.kql must have been run (spec 002)
+// ============================================================================
+
+.alter-merge table balloon_telemetry (battery_pct: real)

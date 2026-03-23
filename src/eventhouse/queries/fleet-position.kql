@@ -1,0 +1,32 @@
+// ============================================================================
+// Q1: Fleet Position Tracking — Latest Position per Balloon
+// ============================================================================
+// Contract: Q1 from contracts/kql-api.contract.md
+// Performance SLA: < 2 seconds for ≤ 20 balloons
+//
+// Returns one row per active balloon with the most recent telemetry.
+// Uses arg_max(timestamp, *) for single-pass latest-row-per-group.
+// 24-hour lookback bounds the scan for performance.
+//
+// Output columns (11):
+//   balloon_id, timestamp, latitude, longitude, altitude_m,
+//   speed_kmh, heading_deg, flight_phase, pilot_name,
+//   propane_level_pct, temperature_c
+// ============================================================================
+
+balloon_telemetry
+| where timestamp > ago(24h)
+| summarize arg_max(timestamp, *) by balloon_id
+| project
+    balloon_id,
+    timestamp,
+    latitude,
+    longitude,
+    altitude_m,
+    speed_kmh,
+    heading_deg,
+    flight_phase,
+    pilot_name,
+    propane_level_pct,
+    temperature_c
+| order by balloon_id asc

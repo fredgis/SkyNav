@@ -131,6 +131,11 @@ def tick_balloon(
     propane = max(0.0, min(100.0, propane))
     altitude = max(0.0, altitude)
 
+    # Battery drain: 0.1–0.3% per tick for equipped balloons
+    battery = state.battery_pct
+    if battery is not None:
+        battery = max(0.0, battery - random.uniform(0.1, 0.3))
+
     # Compute horizontal movement from wind
     # Hot air balloons drift passively with the wind (no propulsion)
     # Typical flight: 5-15 km/h for 1-2 hours = 10-30 km total distance
@@ -197,6 +202,7 @@ def generate_telemetry(
         passenger_count=min(config.max_passengers, random.randint(2, config.max_passengers)),
         flight_phase=state.phase.value,
         pilot_name=config.pilot_name,
+        battery_pct=state.battery_pct,
     )
 
 

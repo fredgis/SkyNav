@@ -1,11 +1,16 @@
-# Scribe — History
+# Project Context
+
+- **Project:** SkyNav
+- **Created:** 2026-03-05
 
 ## Core Context
 
-- **Project:** Python IoT telemetry simulator generating realistic hot air balloon flight data and streaming it to Azure Event Hubs
-- **Role:** Session Logger
-- **Joined:** 2026-03-05T13:04:30.598Z
+Agent Scribe initialized and ready for work.
+
+## Recent Updates
+
+📌 Team initialized on 2026-03-05
 
 ## Learnings
 
-<!-- Append learnings below -->
+Initial setup complete.

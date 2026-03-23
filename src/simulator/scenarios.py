@@ -1,4 +1,4 @@
-"""Flight scenario presets — normal, strong_wind, emergency."""
+"""Flight scenario presets — normal, strong_wind, emergency, plus Activator test scenarios."""
 
 from __future__ import annotations
 

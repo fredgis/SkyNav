@@ -1,0 +1,45 @@
+// ============================================================================
+// IQ Enrichment: Restricted Zone details
+// ============================================================================
+// Already inline in restricted-zone.kql (the rule query joins with
+// iq_restricted_zones directly). This file documents the enrichment
+// pattern for reference and testing.
+//
+// Fields resolved: zone_id, zone_name, zone_type, altitude_floor_m,
+// altitude_ceiling_m, controlling_authority, active_start, active_end
+// ============================================================================
+
+// Input: restricted_zone_trigger (output from restricted-zone.kql)
+// Note: The restricted-zone.kql query already performs the IQ join inline
+// because the proximity check requires the zone centroid coordinates.
+// This enrichment query adds boundary GeoJSON for map visualization.
+
+restricted_zone_trigger
+| left outer join kind=leftouter (
+    iq_restricted_zones
+    | project zone_id, boundary_geojson, active_start, active_end
+) on zone_id
+| extend enrichment_status = iff(isempty(zone_name), "unavailable", "enriched")
+| project
+    balloon_id,
+    alert_type,
+    severity,
+    zone_id,
+    zone_name,
+    zone_type,
+    altitude_floor_m,
+    altitude_ceiling_m,
+    controlling_authority,
+    distance_km,
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    trigger_timestamp,
+    // IQ enrichment fields
+    enrichment_status,
+    boundary_geojson,
+    active_start,
+    active_end

@@ -1,0 +1,83 @@
+{
+  "name": "Product",
+  "version": "1.100",
+  "displayName": "SkyNav Agent",
+  "fullDisplayName": "SkyNav Fleet Manager",
+  "description": "Hot air balloon fleet management workload with interactive map, real-time telemetry, and conversational AI agent.",
+  "favicon": "assets/icon.png",
+  "icon": {
+    "name": "assets/icon.png"
+  },
+  "homePage": {
+    "learningMaterials": [
+      {
+        "title": "Get Started with SkyNav",
+        "introduction": "Learn how to monitor your balloon fleet",
+        "description": "Interactive map with real-time telemetry from KQL Eventhouse, weather overlays, and AI agent.",
+        "image": "assets/get-started.png",
+        "link": "https://github.com/fredgis/SkyNav"
+      }
+    ],
+    "newSection": {
+      "customActions": []
+    },
+    "recommendedItemTypes": [
+      "SkyNavDashboard"
+    ]
+  },
+  "createExperience": {
+    "description": "Create a SkyNav Dashboard to monitor your balloon fleet.",
+    "cards": [
+      {
+        "title": "SkyNav Dashboard",
+        "description": "Fleet management dashboard with interactive map, weather overlays, and AI agent.",
+        "icon": {
+          "name": "assets/icon.png"
+        },
+        "icon_small": {
+          "name": "assets/icon.png"
+        },
+        "availableIn": [
+          "home",
+          "create-hub",
+          "workspace-plus-new",
+          "workspace-plus-new-teams"
+        ],
+        "itemType": "SkyNavDashboard",
+        "createItemDialogConfig": {
+          "onCreationFailure": { "action": "item.onCreationFailure" },
+          "onCreationSuccess": { "action": "item.onCreationSuccess" }
+        }
+      }
+    ]
+  },
+"productDetail": {
+   "publisher": "SkyNav",
+   "slogan": "Real-time balloon fleet management",
+   "description": "Fleet management dashboard with interactive map, weather overlays, and AI agent. SkyNav orchestrates a premium hot air balloon fleet across the Loire Valley, delivering unforgettable flights above the iconic Châteaux of the Loire with real-time visibility, weather awareness, and intelligent operational support.",
+   "image": {
+     "mediaType": 0,
+     "source": "assets/hero.png"
+   },
+   "slideMedia": [
+     { "mediaType": 1, "source": "https://www.youtube.com/embed/e-IJ9qMfwkQ?si=Vbh9bPOzHYSmPSPF" },
+     { "mediaType": 0, "source": "assets/slide-2.png" },
+     { "mediaType": 0, "source": "assets/slide-3.png" },
+     { "mediaType": 0, "source": "assets/slide-4.png" },
+     { "mediaType": 0, "source": "assets/slide-5.png" },
+     { "mediaType": 0, "source": "assets/slide-6.png" },
+     { "mediaType": 0, "source": "assets/slide-8.png" },
+     { "mediaType": 0, "source": "assets/slide-9.png" },
+     { "mediaType": 0, "source": "assets/slide-10.png" },
+     { "mediaType": 0, "source": "assets/slide-11.png" }     
+   ],
+   "supportLink": {
+     "documentation": { "url": "https://github.com/fredgis/SkyNav" },
+     "certification": { "url": "https://github.com/fredgis/SkyNav" },
+     "help": { "url": "https://github.com/fredgis/SkyNav/issues" },
+     "privacy": { "url": "https://github.com/fredgis/SkyNav" },
+     "terms": { "url": "https://github.com/fredgis/SkyNav" },
+     "license": { "url": "https://github.com/fredgis/SkyNav/blob/main/LICENSE" }
+    } 
+  } 
+}

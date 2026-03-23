@@ -6,12 +6,13 @@ How to decide who handles what.
 
 | Work Type | Route To | Examples |
 |-----------|----------|----------|
-| Python, Pydantic, simulation | Nimbus | Models, generators, balloon engine, trajectory, wind |
-| Event Hubs, serialization | Sirocco | EventHubPublisher, batch creation, connection handling |
-| Architecture, decisions | Tempest | Review PRs, validate design, trade-offs |
-| Code review | Tempest | Review PRs, check quality, suggest improvements |
-| Testing | Cirrus | Write tests, find edge cases, verify fixes |
-| Scope & priorities | Tempest | What to build next, trade-offs, decisions |
+| TypeScript MCP tools | Stratos | Implement server.tool(), Zod schemas, response formatting |
+| External API integration | Cumulus | OpenMeteo, NOAA, NOTAM, Nominatim, OSM Overpass, HTTP client |
+| Architecture & MCP patterns | Zephyr | Design decisions, code review, protocol compliance |
+| Testing & MSW mocks | Vortex | Vitest tests, MSW handlers, edge cases, TDD red phase |
+| Code review | Zephyr | Review PRs, check quality, suggest improvements |
+| Testing | Vortex | Write tests, find edge cases, verify fixes |
+| Scope & priorities | Zephyr | What to build next, trade-offs, decisions |
 | Async issue work (bugs, tests, small features) | @copilot 🤖 | Well-defined tasks matching capability profile |
 | Session logging | Scribe | Automatic — never needs routing |
 
@@ -58,6 +59,26 @@ When triaging, the Lead should ask:
 | Work Type | Primary | Secondary |
 |-----------|---------|----------|
 | Architecture, decisions, review | Tempest | — |
+| KQL tables, seed data, enrichment queries | Mistral | Sirocco |
+| Fabric IQ ontology YAML, entity design | Zephyr | — |
+| PowerShell provisioning, Pester tests, Fabric REST API | Chinook | — |
+| Review of spec 004 deliverables | Fred (👤 Human) | Tempest |
+| Validation queries, referential integrity | Mistral | Chinook |
+
+## Spec 004 Routing
+
+| Signal | Route To |
+|--------|----------|
+| KQL `.create-merge` table scripts | Mistral |
+| Seed data `.ingest inline` scripts | Mistral |
+| Enrichment queries (enrich-*) | Mistral |
+| Validation queries (validate_*) | Mistral |
+| Ontology YAML entity definitions | Zephyr |
+| `FabricHelpers.psm1`, provisioning scripts | Chinook |
+| Pester tests | Chinook |
+| Directory structure, `.env.template` | Chinook |
+| Review gate (all spec 004 work) | Fred (👤 Human) |
+| Architecture/design decisions | Tempest |
 | Python, Pydantic, generators | Nimbus | — |
 | Event Hubs, serialization | Sirocco | — |
 | pytest, Hypothesis, quality | Cirrus | — |

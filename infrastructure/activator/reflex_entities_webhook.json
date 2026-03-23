@@ -1,0 +1,219 @@
+[
+  {
+    "uniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1",
+    "payload": {
+      "name": "SkyNav Fleet Alerts",
+      "type": "kqlQueries"
+    },
+    "type": "container-v1"
+  },
+  {
+    "uniqueIdentifier": "7870b511-575a-5fa9-8b06-6982676e0765",
+    "payload": {
+      "name": "Balloon Telemetry Stream",
+      "metadata": {
+        "eventstreamArtifactId": "09b37061-4934-4072-b3d3-fafa0fed3bb2"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      }
+    },
+    "type": "eventstreamSource-v1"
+  },
+  {
+    "uniqueIdentifier": "7c1ab062-cf55-5b16-a3ba-17a14eff58b0",
+    "payload": {
+      "name": "Telemetry Events",
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Event",
+        "instance": "{\"templateId\":\"SourceEvent\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"SourceEventStep\",\"id\":\"7080b700-e1bd-550d-b22a-f58193efe556\",\"rows\":[{\"name\":\"SourceSelector\",\"kind\":\"SourceReference\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7870b511-575a-5fa9-8b06-6982676e0765\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e",
+    "payload": {
+      "name": "Balloon",
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Object"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "2216cba9-0969-54b8-a626-ac8864502d0e",
+    "payload": {
+      "name": "balloon_id",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Attribute",
+        "instance": "{\"templateId\":\"IdentityPartAttribute\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"IdPartStep\",\"id\":\"4374c4f2-85a7-5f74-b92a-f84c52972d2a\",\"rows\":[{\"name\":\"EventSelector\",\"kind\":\"Event\",\"arguments\":[{\"kind\":\"EventReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7c1ab062-cf55-5b16-a3ba-17a14eff58b0\"}],\"name\":\"event\"}]},{\"name\":\"EventFieldSelector\",\"kind\":\"EventField\",\"arguments\":[{\"name\":\"fieldName\",\"type\":\"string\",\"value\":\"balloon_id\"}]},{\"name\":\"TypeAssertion\",\"kind\":\"TypeAssertion\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Text\"},{\"name\":\"format\",\"type\":\"string\",\"value\":\"\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "afa47736-068b-5c68-a289-8302380e6b96",
+    "payload": {
+      "name": "Propane Level (%)",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Attribute",
+        "instance": "{\"templateId\":\"BasicEventAttribute\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"EventSelectStep\",\"id\":\"c9ee5c06-3f42-5ddc-af7a-e72d3390bcff\",\"rows\":[{\"name\":\"EventSelector\",\"kind\":\"Event\",\"arguments\":[{\"kind\":\"EventReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7c1ab062-cf55-5b16-a3ba-17a14eff58b0\"}],\"name\":\"event\"}]},{\"name\":\"EventFieldSelector\",\"kind\":\"EventField\",\"arguments\":[{\"name\":\"fieldName\",\"type\":\"string\",\"value\":\"propane_level_pct\"}]}]},{\"name\":\"EventComputeStep\",\"id\":\"54079f33-c905-53af-8a30-b2bf076feae2\",\"rows\":[{\"name\":\"TypeAssertion\",\"kind\":\"TypeAssertion\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Number\"},{\"name\":\"format\",\"type\":\"string\",\"value\":\"\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "470891cd-a1ff-5f92-9c77-aab5eff8cfc7",
+    "payload": {
+      "name": "Vertical Speed (m/s)",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Attribute",
+        "instance": "{\"templateId\":\"BasicEventAttribute\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"EventSelectStep\",\"id\":\"f1d7dfca-13ba-59ce-8f2a-10a2943f1e10\",\"rows\":[{\"name\":\"EventSelector\",\"kind\":\"Event\",\"arguments\":[{\"kind\":\"EventReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7c1ab062-cf55-5b16-a3ba-17a14eff58b0\"}],\"name\":\"event\"}]},{\"name\":\"EventFieldSelector\",\"kind\":\"EventField\",\"arguments\":[{\"name\":\"fieldName\",\"type\":\"string\",\"value\":\"vertical_speed_mps\"}]}]},{\"name\":\"EventComputeStep\",\"id\":\"5d0c3501-6377-5f9d-b17e-d6a9c13f5d59\",\"rows\":[{\"name\":\"TypeAssertion\",\"kind\":\"TypeAssertion\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Number\"},{\"name\":\"format\",\"type\":\"string\",\"value\":\"\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "03a05618-f841-56d8-8dbd-7e403d2846c7",
+    "payload": {
+      "name": "Wind Speed (km/h)",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Attribute",
+        "instance": "{\"templateId\":\"BasicEventAttribute\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"EventSelectStep\",\"id\":\"5a4de1a9-403f-5342-8aab-bcd3392da4dc\",\"rows\":[{\"name\":\"EventSelector\",\"kind\":\"Event\",\"arguments\":[{\"kind\":\"EventReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7c1ab062-cf55-5b16-a3ba-17a14eff58b0\"}],\"name\":\"event\"}]},{\"name\":\"EventFieldSelector\",\"kind\":\"EventField\",\"arguments\":[{\"name\":\"fieldName\",\"type\":\"string\",\"value\":\"wind_speed_kmh\"}]}]},{\"name\":\"EventComputeStep\",\"id\":\"927c56e1-0d50-5693-bfcc-106b1d16b936\",\"rows\":[{\"name\":\"TypeAssertion\",\"kind\":\"TypeAssertion\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Number\"},{\"name\":\"format\",\"type\":\"string\",\"value\":\"\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "e7e95662-4acd-5b63-adc2-762c39c3c9fd",
+    "payload": {
+      "name": "Battery (%)",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Attribute",
+        "instance": "{\"templateId\":\"BasicEventAttribute\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"EventSelectStep\",\"id\":\"cd2e4801-e0c1-5dbe-aee8-cab179b8038f\",\"rows\":[{\"name\":\"EventSelector\",\"kind\":\"Event\",\"arguments\":[{\"kind\":\"EventReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"7c1ab062-cf55-5b16-a3ba-17a14eff58b0\"}],\"name\":\"event\"}]},{\"name\":\"EventFieldSelector\",\"kind\":\"EventField\",\"arguments\":[{\"name\":\"fieldName\",\"type\":\"string\",\"value\":\"battery_pct\"}]}]},{\"name\":\"EventComputeStep\",\"id\":\"fa9fc564-7589-5362-89d6-d3f45aea891f\",\"rows\":[{\"name\":\"TypeAssertion\",\"kind\":\"TypeAssertion\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Number\"},{\"name\":\"format\",\"type\":\"string\",\"value\":\"\"}]}]}]}"
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "b3e7c3bb-efb8-5300-98d1-0cfcb50212a2",
+    "payload": {
+      "name": "Low Propane Alert",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Rule",
+        "instance": "{\"templateId\":\"AttributeTrigger\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"ScalarSelectStep\",\"id\":\"f97ab085-36fe-5ba2-85c4-163ab97366de\",\"rows\":[{\"name\":\"AttributeSelector\",\"kind\":\"Attribute\",\"arguments\":[{\"kind\":\"AttributeReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"afa47736-068b-5c68-a289-8302380e6b96\"}],\"name\":\"attribute\"}]},{\"name\":\"NumberSummary\",\"kind\":\"NumberSummary\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Last\"},{\"kind\":\"TimeDrivenWindowSpec\",\"type\":\"complex\",\"arguments\":[{\"name\":\"width\",\"type\":\"timeSpan\",\"value\":60000.0},{\"name\":\"hop\",\"type\":\"timeSpan\",\"value\":10000.0}],\"name\":\"window\"}]}]},{\"name\":\"ScalarDetectStep\",\"id\":\"8872506a-75e6-52bb-be27-3cb86649e051\",\"rows\":[{\"name\":\"NumberBecomes\",\"kind\":\"NumberBecomes\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"BecomesLessThan\"},{\"name\":\"value\",\"type\":\"number\",\"value\":20.0}]},{\"name\":\"OccurrenceOption\",\"kind\":\"EachTime\",\"arguments\":[]}]},{\"name\":\"ActStep\",\"id\":\"fb4d0ac6-9e11-577a-8f3f-1130166a1bcf\",\"rows\":[{\"name\":\"WebhookBinding\",\"kind\":\"CustomWebhook\",\"arguments\":[{\"name\":\"url\",\"type\":\"string\",\"value\":\"https://skynav-agent-backend.azurewebsites.net/api/webhook\"},{\"name\":\"method\",\"type\":\"string\",\"value\":\"POST\"},{\"name\":\"headers\",\"type\":\"array\",\"values\":[{\"type\":\"string\",\"value\":\"X-Webhook-Secret:$SKYNAV_WEBHOOK_SECRET\"},{\"type\":\"string\",\"value\":\"Content-Type:application/json\"}]},{\"name\":\"body\",\"type\":\"string\",\"value\":\"{\\\"alert_type\\\":\\\"low_propane\\\",\\\"alert_name\\\":\\\"Low Propane Alert\\\",\\\"message\\\":\\\"Balloon propane level has dropped below 20%. Immediate landing recommended.\\\",\\\"threshold\\\":20.0,\\\"operator\\\":\\\"BecomesLessThan\\\",\\\"timestamp\\\":\\\"{{$timestamp}}\\\",\\\"balloon_id\\\":\\\"{{balloon_id}}\\\",\\\"value\\\":\\\"{{$value}}\\\"}\"}]}]}]}",
+        "settings": {
+          "shouldRun": true,
+          "shouldApplyRuleOnUpdate": false
+        }
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "c04708c2-894e-53c9-a715-103f1fa11cfa",
+    "payload": {
+      "name": "Rapid Descent Alert",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Rule",
+        "instance": "{\"templateId\":\"AttributeTrigger\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"ScalarSelectStep\",\"id\":\"7e23bdd7-05cc-5244-bf2b-d5f6739d9a44\",\"rows\":[{\"name\":\"AttributeSelector\",\"kind\":\"Attribute\",\"arguments\":[{\"kind\":\"AttributeReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"470891cd-a1ff-5f92-9c77-aab5eff8cfc7\"}],\"name\":\"attribute\"}]},{\"name\":\"NumberSummary\",\"kind\":\"NumberSummary\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Last\"},{\"kind\":\"TimeDrivenWindowSpec\",\"type\":\"complex\",\"arguments\":[{\"name\":\"width\",\"type\":\"timeSpan\",\"value\":60000.0},{\"name\":\"hop\",\"type\":\"timeSpan\",\"value\":10000.0}],\"name\":\"window\"}]}]},{\"name\":\"ScalarDetectStep\",\"id\":\"38a800fe-bb0f-56ed-b9aa-7e3f52e78345\",\"rows\":[{\"name\":\"NumberBecomes\",\"kind\":\"NumberBecomes\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"BecomesLessThan\"},{\"name\":\"value\",\"type\":\"number\",\"value\":-3.0}]},{\"name\":\"OccurrenceOption\",\"kind\":\"EachTime\",\"arguments\":[]}]},{\"name\":\"ActStep\",\"id\":\"83a32d93-4a16-5bc3-9f56-d213155f8009\",\"rows\":[{\"name\":\"WebhookBinding\",\"kind\":\"CustomWebhook\",\"arguments\":[{\"name\":\"url\",\"type\":\"string\",\"value\":\"https://skynav-agent-backend.azurewebsites.net/api/webhook\"},{\"name\":\"method\",\"type\":\"string\",\"value\":\"POST\"},{\"name\":\"headers\",\"type\":\"array\",\"values\":[{\"type\":\"string\",\"value\":\"X-Webhook-Secret:$SKYNAV_WEBHOOK_SECRET\"},{\"type\":\"string\",\"value\":\"Content-Type:application/json\"}]},{\"name\":\"body\",\"type\":\"string\",\"value\":\"{\\\"alert_type\\\":\\\"rapid_descent\\\",\\\"alert_name\\\":\\\"Rapid Descent Alert\\\",\\\"message\\\":\\\"Balloon is descending rapidly (> 3 m/s). Check for emergency situation.\\\",\\\"threshold\\\":-3.0,\\\"operator\\\":\\\"BecomesLessThan\\\",\\\"timestamp\\\":\\\"{{$timestamp}}\\\",\\\"balloon_id\\\":\\\"{{balloon_id}}\\\",\\\"value\\\":\\\"{{$value}}\\\"}\"}]}]}]}",
+        "settings": {
+          "shouldRun": true,
+          "shouldApplyRuleOnUpdate": false
+        }
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "6fb911b4-834e-5e7e-b8d9-43ccb9616430",
+    "payload": {
+      "name": "Strong Wind Alert",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Rule",
+        "instance": "{\"templateId\":\"AttributeTrigger\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"ScalarSelectStep\",\"id\":\"e7f74957-b6a0-503a-a5fd-978cce2f9e1f\",\"rows\":[{\"name\":\"AttributeSelector\",\"kind\":\"Attribute\",\"arguments\":[{\"kind\":\"AttributeReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"03a05618-f841-56d8-8dbd-7e403d2846c7\"}],\"name\":\"attribute\"}]},{\"name\":\"NumberSummary\",\"kind\":\"NumberSummary\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Last\"},{\"kind\":\"TimeDrivenWindowSpec\",\"type\":\"complex\",\"arguments\":[{\"name\":\"width\",\"type\":\"timeSpan\",\"value\":60000.0},{\"name\":\"hop\",\"type\":\"timeSpan\",\"value\":10000.0}],\"name\":\"window\"}]}]},{\"name\":\"ScalarDetectStep\",\"id\":\"f759c1db-0e50-5b18-af36-ad17a1aba3d2\",\"rows\":[{\"name\":\"NumberBecomes\",\"kind\":\"NumberBecomes\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"BecomesGreaterThan\"},{\"name\":\"value\",\"type\":\"number\",\"value\":25.0}]},{\"name\":\"OccurrenceOption\",\"kind\":\"EachTime\",\"arguments\":[]}]},{\"name\":\"ActStep\",\"id\":\"26497649-4751-5bf4-87f9-e888720c0d30\",\"rows\":[{\"name\":\"WebhookBinding\",\"kind\":\"CustomWebhook\",\"arguments\":[{\"name\":\"url\",\"type\":\"string\",\"value\":\"https://skynav-agent-backend.azurewebsites.net/api/webhook\"},{\"name\":\"method\",\"type\":\"string\",\"value\":\"POST\"},{\"name\":\"headers\",\"type\":\"array\",\"values\":[{\"type\":\"string\",\"value\":\"X-Webhook-Secret:$SKYNAV_WEBHOOK_SECRET\"},{\"type\":\"string\",\"value\":\"Content-Type:application/json\"}]},{\"name\":\"body\",\"type\":\"string\",\"value\":\"{\\\"alert_type\\\":\\\"strong_wind\\\",\\\"alert_name\\\":\\\"Strong Wind Alert\\\",\\\"message\\\":\\\"Wind speed exceeds 25 km/h. Consider landing or altitude change.\\\",\\\"threshold\\\":25.0,\\\"operator\\\":\\\"BecomesGreaterThan\\\",\\\"timestamp\\\":\\\"{{$timestamp}}\\\",\\\"balloon_id\\\":\\\"{{balloon_id}}\\\",\\\"value\\\":\\\"{{$value}}\\\"}\"}]}]}]}",
+        "settings": {
+          "shouldRun": true,
+          "shouldApplyRuleOnUpdate": false
+        }
+      }
+    },
+    "type": "timeSeriesView-v1"
+  },
+  {
+    "uniqueIdentifier": "124dfbd2-517e-5d34-81b9-8a3b9015343e",
+    "payload": {
+      "name": "Low Battery Alert",
+      "parentObject": {
+        "targetUniqueIdentifier": "54899917-f52b-5cf2-9589-61b48238127e"
+      },
+      "parentContainer": {
+        "targetUniqueIdentifier": "8d55276e-09f5-529b-a82e-78c6eb51e0f1"
+      },
+      "definition": {
+        "type": "Rule",
+        "instance": "{\"templateId\":\"AttributeTrigger\",\"templateVersion\":\"1.1\",\"steps\":[{\"name\":\"ScalarSelectStep\",\"id\":\"ec743df7-4c25-56d3-b905-177f9f75e234\",\"rows\":[{\"name\":\"AttributeSelector\",\"kind\":\"Attribute\",\"arguments\":[{\"kind\":\"AttributeReference\",\"type\":\"complex\",\"arguments\":[{\"name\":\"entityId\",\"type\":\"string\",\"value\":\"e7e95662-4acd-5b63-adc2-762c39c3c9fd\"}],\"name\":\"attribute\"}]},{\"name\":\"NumberSummary\",\"kind\":\"NumberSummary\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"Last\"},{\"kind\":\"TimeDrivenWindowSpec\",\"type\":\"complex\",\"arguments\":[{\"name\":\"width\",\"type\":\"timeSpan\",\"value\":60000.0},{\"name\":\"hop\",\"type\":\"timeSpan\",\"value\":10000.0}],\"name\":\"window\"}]}]},{\"name\":\"ScalarDetectStep\",\"id\":\"13a5caa6-a148-5717-af50-23de5cba6f94\",\"rows\":[{\"name\":\"NumberBecomes\",\"kind\":\"NumberBecomes\",\"arguments\":[{\"name\":\"op\",\"type\":\"string\",\"value\":\"BecomesLessThan\"},{\"name\":\"value\",\"type\":\"number\",\"value\":15.0}]},{\"name\":\"OccurrenceOption\",\"kind\":\"EachTime\",\"arguments\":[]}]},{\"name\":\"ActStep\",\"id\":\"eddfe287-7ddb-5635-9e34-a7ec253cc273\",\"rows\":[{\"name\":\"WebhookBinding\",\"kind\":\"CustomWebhook\",\"arguments\":[{\"name\":\"url\",\"type\":\"string\",\"value\":\"https://skynav-agent-backend.azurewebsites.net/api/webhook\"},{\"name\":\"method\",\"type\":\"string\",\"value\":\"POST\"},{\"name\":\"headers\",\"type\":\"array\",\"values\":[{\"type\":\"string\",\"value\":\"X-Webhook-Secret:$SKYNAV_WEBHOOK_SECRET\"},{\"type\":\"string\",\"value\":\"Content-Type:application/json\"}]},{\"name\":\"body\",\"type\":\"string\",\"value\":\"{\\\"alert_type\\\":\\\"low_battery\\\",\\\"alert_name\\\":\\\"Low Battery Alert\\\",\\\"message\\\":\\\"Balloon battery level is critically low (< 15%). Telemetry may be lost soon.\\\",\\\"threshold\\\":15.0,\\\"operator\\\":\\\"BecomesLessThan\\\",\\\"timestamp\\\":\\\"{{$timestamp}}\\\",\\\"balloon_id\\\":\\\"{{balloon_id}}\\\",\\\"value\\\":\\\"{{$value}}\\\"}\"}]}]}]}",
+        "settings": {
+          "shouldRun": true,
+          "shouldApplyRuleOnUpdate": false
+        }
+      }
+    },
+    "type": "timeSeriesView-v1"
+  }
+]

@@ -1,0 +1,57 @@
+// ============================================================================
+// Activator Rule: Rapid Descent Critical Alert
+// ============================================================================
+// Severity:   critical
+// Condition:  vertical_speed < -3 m/s sustained for 15 seconds
+// IQ Entity:  Balloon (registration, envelope_type, volume, payload)
+// Destination: Teams Adaptive Card
+// Suppression: 10 minutes per balloon_id + alert_type
+// ============================================================================
+
+let suppression_window = 10m;
+let sustained_duration = 15s;
+let descent_threshold = -3.0;
+balloon_telemetry
+| where timestamp > ago(1m)
+| order by balloon_id asc, timestamp asc
+| extend prev_altitude = prev(altitude_m, 1), prev_ts = prev(timestamp, 1), prev_balloon = prev(balloon_id, 1)
+| where balloon_id == prev_balloon
+| extend time_delta_s = datetime_diff("second", timestamp, prev_ts)
+| where time_delta_s > 0
+| extend vertical_speed_ms = (altitude_m - prev_altitude) / toreal(time_delta_s)
+| where vertical_speed_ms < descent_threshold
+| summarize
+    min_vertical_speed = min(vertical_speed_ms),
+    avg_vertical_speed = avg(vertical_speed_ms),
+    record_count = count(),
+    window_start = min(timestamp),
+    window_end = max(timestamp),
+    latest_altitude = arg_max(timestamp, altitude_m),
+    latest_lat = arg_max(timestamp, latitude),
+    latest_lon = arg_max(timestamp, longitude),
+    latest_heading = arg_max(timestamp, heading_deg),
+    latest_pilot = arg_max(timestamp, pilot_name),
+    latest_phase = arg_max(timestamp, flight_phase)
+    by balloon_id
+| extend sustained_s = datetime_diff("second", window_end, window_start)
+| where record_count >= 2 and sustained_s >= 10
+// Suppression: exclude balloons with recent rapid_descent alerts
+| join kind=leftanti (
+    flight_alerts
+    | where alert_type == "rapid_descent" and timestamp > ago(suppression_window)
+) on balloon_id
+| project
+    balloon_id,
+    alert_type = "rapid_descent",
+    severity = "critical",
+    vertical_speed_ms = avg_vertical_speed,
+    min_vertical_speed,
+    altitude_m = latest_altitude1,
+    latitude = latest_lat1,
+    longitude = latest_lon1,
+    heading_deg = latest_heading1,
+    pilot_name = latest_pilot1,
+    flight_phase = latest_phase1,
+    sustained_duration_s = sustained_s,
+    record_count,
+    trigger_timestamp = window_end

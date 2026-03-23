@@ -1,0 +1,46 @@
+// ============================================================================
+// SkyNav Eventhouse — Schema Verification Queries
+// ============================================================================
+// Run after deploying tables.kql, mappings.kql, and policies.kql
+// Each query validates one aspect of the deployment.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// 1. Verify all 4 tables exist
+// ---------------------------------------------------------------------------
+.show tables
+
+// ---------------------------------------------------------------------------
+// 2. Verify balloon_telemetry schema (14 columns)
+// ---------------------------------------------------------------------------
+.show table balloon_telemetry schema as json
+
+// ---------------------------------------------------------------------------
+// 3. Verify TelemetryMapping (14 JSON field mappings)
+// ---------------------------------------------------------------------------
+.show table balloon_telemetry ingestion json mapping
+
+// ---------------------------------------------------------------------------
+// 4. Verify balloon_telemetry retention policy (90d)
+// ---------------------------------------------------------------------------
+.show table balloon_telemetry policy retention
+
+// ---------------------------------------------------------------------------
+// 5. Verify balloon_telemetry caching policy (7d hot)
+// ---------------------------------------------------------------------------
+.show table balloon_telemetry policy caching
+
+// ---------------------------------------------------------------------------
+// 6. Verify weather_observations schema (9 columns)
+// ---------------------------------------------------------------------------
+.show table weather_observations schema as json
+
+// ---------------------------------------------------------------------------
+// 7. Verify flight_alerts schema (7 columns)
+// ---------------------------------------------------------------------------
+.show table flight_alerts schema as json
+
+// ---------------------------------------------------------------------------
+// 8. Verify telemetry_dead_letter schema (3 columns)
+// ---------------------------------------------------------------------------
+.show table telemetry_dead_letter schema as json

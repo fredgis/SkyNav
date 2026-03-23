@@ -1,0 +1,42 @@
+// ============================================================================
+// IQ Enrichment: Pilot details for Strong Wind alert
+// ============================================================================
+// Joins triggered alert with iq_pilot_balloon_certification (junction)
+// and iq_pilots to resolve pilot name, certification level, and contact info.
+// Graceful degradation: left outer join — enrichment_status = "unavailable"
+// if IQ tables are missing or pilot not found.
+// ============================================================================
+
+// Input: strong_wind_trigger (output from strong-wind.kql)
+strong_wind_trigger
+| left outer join kind=leftouter (
+    iq_pilot_balloon_certification
+    | project balloon_id, pilot_id, certification_level
+) on balloon_id
+| left outer join kind=leftouter (
+    iq_pilots
+    | project pilot_id, pilot_name_iq = name, contact_phone, contact_email
+) on pilot_id
+| extend enrichment_status = iff(isempty(pilot_name_iq), "unavailable", "enriched")
+| project
+    balloon_id,
+    alert_type,
+    severity,
+    wind_speed_kmh,
+    min_wind,
+    max_wind,
+    wind_direction_deg,
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    sustained_duration_s,
+    trigger_timestamp,
+    // IQ enrichment fields
+    enrichment_status,
+    pilot_name_iq,
+    certification_level,
+    contact_phone,
+    contact_email

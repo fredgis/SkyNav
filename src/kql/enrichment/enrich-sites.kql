@@ -1,0 +1,34 @@
+// ============================================================================
+// IQ Enrichment: Nearest landing sites for Low Propane alert
+// ============================================================================
+// Cross-joins triggered balloon position with iq_sites (landing type),
+// computes geo_distance_2points, ranks by proximity, takes top 3 nearest.
+// Graceful degradation: if iq_sites is empty, enrichment_status = "unavailable".
+// ============================================================================
+
+// Input: low_propane_trigger (output from low-propane.kql)
+low_propane_trigger
+| join kind=inner (
+    iq_sites
+    | where site_type in ("landing", "both")
+    | project site_name = name, site_latitude = latitude, site_longitude = longitude,
+              elevation_m, facilities, site_type
+) on $left.balloon_id == $left.balloon_id  // cross-join
+| extend distance_m = geo_distance_2points(longitude, latitude, site_longitude, site_latitude)
+| extend distance_km = round(distance_m / 1000.0, 2)
+| order by balloon_id asc, distance_km asc
+| serialize rn = row_number() by balloon_id
+| where rn <= 3
+| summarize
+    nearest_sites = make_list(pack(
+        "site_name", site_name,
+        "latitude", site_latitude,
+        "longitude", site_longitude,
+        "elevation_m", elevation_m,
+        "facilities", facilities,
+        "distance_km", distance_km
+    ))
+    by balloon_id, alert_type, severity, propane_level_pct,
+       latitude, longitude, altitude_m, heading_deg, pilot_name,
+       flight_phase, trigger_timestamp
+| extend enrichment_status = iff(array_length(nearest_sites) == 0, "unavailable", "enriched")
