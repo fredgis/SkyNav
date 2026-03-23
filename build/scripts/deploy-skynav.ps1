@@ -138,6 +138,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+$AllowedManifestAssetExtensions = @(".png", ".jpg", ".jpeg")
+$MaxManifestAssetBytes = 1572864
 
 # ═══════════════════════════════════════════════════════════════
 # HELPERS
@@ -161,6 +163,119 @@ function Assert-ExitCode {
     if ($LASTEXITCODE -ne 0) {
         Write-Err "$Context (exit code $LASTEXITCODE)"
         exit 1
+    }
+}
+
+function Get-ManifestJsonStrings {
+    param($Value)
+
+    if ($null -eq $Value) {
+        return @()
+    }
+
+    if ($Value -is [string]) {
+        return @($Value)
+    }
+
+    $results = @()
+
+    if ($Value -is [System.Collections.IEnumerable] -and -not ($Value -is [string])) {
+        foreach ($item in $Value) {
+            $results += Get-ManifestJsonStrings -Value $item
+        }
+        return $results
+    }
+
+    if ($Value.PSObject -and $Value.PSObject.Properties.Count -gt 0) {
+        foreach ($prop in $Value.PSObject.Properties) {
+            $results += Get-ManifestJsonStrings -Value $prop.Value
+        }
+    }
+
+    return $results
+}
+
+function Test-ValidManifestVideoUrl {
+    param([string]$Url)
+
+    if ([string]::IsNullOrWhiteSpace($Url)) {
+        return $false
+    }
+
+    return (
+        $Url -match '^https://(www\.)?youtube\.com/embed/[^/?#]+' -or
+        $Url -match '^https://player\.vimeo\.com/video/\d+'
+    )
+}
+
+function Assert-ManifestPackagingInputs {
+    param(
+        [string]$ManifestRoot,
+        [string]$ItemsRoot
+    )
+
+    $assetsSourceDir = Join-Path $ManifestRoot "assets"
+    if (-not (Test-Path $assetsSourceDir)) {
+        Write-Warn "Dossier assets/ absent — le NuGet n'aura pas d'icône"
+        return
+    }
+
+    $jsonFiles = @((Join-Path $ManifestRoot "Product.json"))
+    if (Test-Path $ItemsRoot) {
+        $jsonFiles += Get-ChildItem $ItemsRoot -Recurse -Filter "*.json" | Select-Object -ExpandProperty FullName
+    }
+
+    foreach ($jsonPath in $jsonFiles) {
+        $json = Get-Content $jsonPath -Raw | ConvertFrom-Json
+        $assetReferences = Get-ManifestJsonStrings -Value $json |
+            Where-Object { $_ -is [string] -and $_ -like 'assets/*' } |
+            Sort-Object -Unique
+
+        foreach ($assetReference in $assetReferences) {
+            $assetName = [System.IO.Path]::GetFileName($assetReference)
+            $assetPath = Join-Path $assetsSourceDir $assetName
+
+            if (-not (Test-Path $assetPath)) {
+                Write-Err "Manifest asset manquant : '$assetReference' référencé par $(Split-Path $jsonPath -Leaf)"
+                throw "Manifest packaging validation failed"
+            }
+
+            $assetFile = Get-Item $assetPath
+            $assetExtension = $assetFile.Extension.ToLowerInvariant()
+
+            if ($assetExtension -notin $AllowedManifestAssetExtensions) {
+                Write-Err "Asset non supporté pour Fabric : '$assetReference' (extensions autorisées : .png, .jpg, .jpeg)"
+                throw "Manifest packaging validation failed"
+            }
+
+            if ($assetFile.Length -gt $MaxManifestAssetBytes) {
+                Write-Err "Asset trop volumineux pour Fabric : '$assetReference' ($($assetFile.Length) bytes > $MaxManifestAssetBytes)"
+                throw "Manifest packaging validation failed"
+            }
+        }
+
+        if (
+            ($json.PSObject.Properties.Name -contains "productDetail") -and
+            $json.productDetail.slideMedia
+        ) {
+            foreach ($media in $json.productDetail.slideMedia) {
+                if (($null -ne $media.mediaType) -and ([int]$media.mediaType -eq 1)) {
+                    $videoUrl = [string]$media.source
+                    if (-not (Test-ValidManifestVideoUrl -Url $videoUrl)) {
+                        Write-Err "URL vidéo invalide dans Product.json : $videoUrl. Utilisez une URL embed YouTube ou Vimeo."
+                        throw "Manifest packaging validation failed"
+                    }
+                }
+            }
+        }
+    }
+
+    $unsupportedAssets = Get-ChildItem $assetsSourceDir -File |
+        Where-Object { $_.Extension.ToLowerInvariant() -notin $AllowedManifestAssetExtensions }
+
+    if ($unsupportedAssets) {
+        $unsupportedNames = ($unsupportedAssets | Select-Object -ExpandProperty Name) -join ", "
+        Write-Warn "Assets ignorés pour le package (non supportés par Fabric) : $unsupportedNames"
     }
 }
 
@@ -718,7 +833,7 @@ if (Test-Path $itemsSrc) {
     }
 }
 
-# 8.3 — FE folder (Product.json + item .json files + Assets)
+# 8.3 — FE folder (Product.json + item .json files + assets)
 $feDir = Join-Path $nugetOutputDir "FE"
 if (Test-Path $feDir) { Remove-Item $feDir -Recurse -Force }
 New-Item $feDir -ItemType Directory -Force | Out-Null
@@ -731,11 +846,19 @@ if (Test-Path $itemsSrc) {
     }
 }
 
-$assetsDest = Join-Path $feDir "Assets"
+$assetsDest = Join-Path $feDir "assets"
 New-Item $assetsDest -ItemType Directory -Force | Out-Null
 $assetsSrc = Join-Path $manifestSrc "assets"
+Assert-ManifestPackagingInputs -ManifestRoot $manifestSrc -ItemsRoot $itemsSrc
 if (Test-Path $assetsSrc) {
-    Copy-Item "$assetsSrc\*" $assetsDest -Recurse
+    $supportedManifestAssets = @(
+        Get-ChildItem $assetsSrc -File |
+            Where-Object { $_.Extension.ToLowerInvariant() -in $AllowedManifestAssetExtensions }
+    )
+
+    foreach ($assetFile in $supportedManifestAssets) {
+        Copy-Item $assetFile.FullName (Join-Path $assetsDest $assetFile.Name)
+    }
 } else {
     Write-Warn "Dossier assets/ absent — le NuGet n'aura pas d'icône"
 }
