@@ -28,6 +28,10 @@
 | Grêle | QA Engineer | `.squad/agents/grele/charter.md` | ✅ Active |
 | Scribe | Session Logger | `.squad/agents/scribe/charter.md` | 📋 Silent |
 | Ralph | Work Monitor | `.squad/agents/ralph/charter.md` | 🔄 Monitor |
+| Mistral | KQL Engineer | `.squad/agents/mistral/charter.md` | ✅ Active |
+| Zephyr | Ontology Designer | `.squad/agents/zephyr/charter.md` | ✅ Active |
+| Chinook | Infra Engineer | `.squad/agents/chinook/charter.md` | ✅ Active |
+| Fred | Reviewer (👤 Human) | — | ✅ Active |
 
 ### Human Members
 
@@ -37,6 +41,14 @@
 
 ## Project Context
 
+- **Project:** SkyNav
+- **Created:** 2026-03-04
+
+## Human Members
+
+| Name | Role | GitHub | Notes |
+|------|------|--------|-------|
+| Fred | Reviewer | fredgis | Reviews all spec 004 deliverables. NOT spawnable — coordinator presents work and waits for input. |
 - **Project:** SkyNav — Hot air balloon fleet management platform
 - **Stack:** TypeScript MCP server, @modelcontextprotocol/sdk, Zod, Vitest/MSW
 - **User:** flthibau

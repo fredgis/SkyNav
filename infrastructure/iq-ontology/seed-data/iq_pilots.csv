@@ -1,0 +1,12 @@
+pilot_id,first_name,last_name,license_number,license_expiry,rating,phone,email,status
+P-001,Jean-Pierre,Blanchard,FR-BPL-2019-0042,2027-03-15T00:00:00Z,commercial,+33 6 12 34 56 78,jp.blanchard@skynav.fr,active
+P-002,Sophie,Duval,FR-BPL-2020-0118,2027-06-01T00:00:00Z,commercial,+33 6 23 45 67 89,s.duval@skynav.fr,active
+P-003,Antoine,Lefevre,FR-BPL-2018-0007,2027-11-20T00:00:00Z,commercial,+33 6 34 56 78 90,a.lefevre@skynav.fr,active
+P-004,Marie,Dupont,FR-BPL-2021-0203,2027-09-10T00:00:00Z,commercial,+33 6 45 67 89 01,m.dupont@skynav.fr,active
+P-005,Pierre,Martin,FR-BPL-2020-0315,2027-04-22T00:00:00Z,commercial,+33 6 56 78 90 12,p.martin@skynav.fr,active
+P-006,Claire,Moreau,FR-BPL-2022-0088,2028-01-15T00:00:00Z,private,+33 6 67 89 01 23,c.moreau@skynav.fr,active
+P-007,Luc,Bernard,FR-BPL-2019-0177,2027-07-30T00:00:00Z,commercial,+33 6 78 90 12 34,l.bernard@skynav.fr,active
+P-008,Elise,Fournier,FR-BPL-2021-0256,2027-12-05T00:00:00Z,private,+33 6 89 01 23 45,e.fournier@skynav.fr,active
+P-009,Hugo,Girard,FR-BPL-2020-0412,2027-08-18T00:00:00Z,commercial,+33 6 90 12 34 56,h.girard@skynav.fr,active
+P-010,Camille,Petit,FR-BPL-2022-0134,2028-02-28T00:00:00Z,private,+33 6 01 23 45 67,c.petit@skynav.fr,active
+P-011,Theo,Laurent,FR-BPL-2021-0389,2027-10-12T00:00:00Z,commercial,+33 6 11 22 33 44,t.laurent@skynav.fr,active
