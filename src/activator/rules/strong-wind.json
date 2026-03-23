@@ -1,0 +1,18 @@
+{
+  "rule_id": "rule-strong-wind",
+  "rule_name": "Strong Wind Alert",
+  "severity": "warning",
+  "condition_type": "sustained",
+  "condition_expression": "wind_speed_kmh > 25",
+  "sustained_duration_s": 30,
+  "iq_entity": "Pilot",
+  "iq_enrichment_query": "enrich-pilot.kql",
+  "action_destination": "teams_adaptive_card",
+  "action_template": "strong-wind-card.json",
+  "suppression_window_min": 10,
+  "enabled": true,
+  "kql_condition_file": "strong-wind.kql",
+  "source_table": "balloon_telemetry",
+  "object_id_field": "balloon_id",
+  "requirements": ["FR-007", "FR-008", "FR-009", "FR-010", "SC-003"]
+}

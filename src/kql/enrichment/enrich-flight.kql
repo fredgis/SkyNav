@@ -1,0 +1,37 @@
+// ============================================================================
+// IQ Enrichment: Flight context for Low Battery alert
+// ============================================================================
+// Joins triggered alert with iq_flights (active flights) to resolve
+// flight_id, flight_hours, departure_time.
+// Generates maintenance_ticket_ref: MT-{balloon_id}-{yyyyMMdd}
+// Graceful degradation: left outer join — enrichment_status = "unavailable"
+// if no active flight found for the balloon.
+// ============================================================================
+
+// Input: low_battery_trigger (output from low-battery.kql)
+low_battery_trigger
+| left outer join kind=leftouter (
+    iq_flights
+    | where status == "active"
+    | project balloon_id, flight_id, departure_time, flight_hours
+) on balloon_id
+| extend maintenance_ticket_ref = strcat("MT-", balloon_id, "-", format_datetime(now(), "yyyyMMdd"))
+| extend enrichment_status = iff(isempty(flight_id), "unavailable", "enriched")
+| project
+    balloon_id,
+    alert_type,
+    severity,
+    battery_pct,
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    trigger_timestamp,
+    // IQ enrichment fields
+    enrichment_status,
+    flight_id,
+    departure_time,
+    flight_hours,
+    maintenance_ticket_ref

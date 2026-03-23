@@ -1,0 +1,92 @@
+// ============================================================================
+// SkyNav Eventhouse — Table Definitions
+// ============================================================================
+// Run in Fabric Eventhouse Query Editor (skynav-db database)
+// Execution order: 1 of 5 (tables → mappings → policies → update-policies → verify)
+//
+// Data Contract Alignment (Constitution Principle III):
+//   balloon_telemetry 14 columns match Python TelemetryPayload exactly:
+//     Python (src/simulator/models.py)  →  KQL (this file)
+//     balloon_id: str                   →  balloon_id: string
+//     timestamp: datetime               →  timestamp: datetime
+//     latitude: float                   →  latitude: real
+//     longitude: float                  →  longitude: real
+//     altitude_m: float                 →  altitude_m: real
+//     heading_deg: float                →  heading_deg: real
+//     speed_kmh: float                  →  speed_kmh: real
+//     wind_speed_kmh: float             →  wind_speed_kmh: real
+//     wind_direction_deg: float         →  wind_direction_deg: real
+//     temperature_c: float              →  temperature_c: real
+//     propane_level_pct: float          →  propane_level_pct: real
+//     passenger_count: int              →  passenger_count: int
+//     flight_phase: str                 →  flight_phase: string
+//     pilot_name: str                   →  pilot_name: string
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// T1: balloon_telemetry — Primary telemetry ingestion table (14 columns)
+// Source: IoT Simulator → Event Hub → Eventstream → TelemetryMapping
+// Retention: 90d soft-delete, 7d hot cache
+// Volume: ~14,400 records/hour (20 balloons × 5s intervals)
+// ---------------------------------------------------------------------------
+.create-merge table balloon_telemetry (
+    balloon_id: string,
+    timestamp: datetime,
+    latitude: real,
+    longitude: real,
+    altitude_m: real,
+    heading_deg: real,
+    speed_kmh: real,
+    wind_speed_kmh: real,
+    wind_direction_deg: real,
+    temperature_c: real,
+    propane_level_pct: real,
+    passenger_count: int,
+    flight_phase: string,
+    pilot_name: string
+)
+
+// ---------------------------------------------------------------------------
+// T2: weather_observations — Regional weather data for correlation (9 columns)
+// Source: External (MCP server, manual ingestion)
+// Retention: 60d soft-delete, 7d hot cache
+// Correlation: Joined with balloon_telemetry on 10m time bins + 15km proximity
+// ---------------------------------------------------------------------------
+.create-merge table weather_observations (
+    observation_id: string,
+    timestamp: datetime,
+    latitude: real,
+    longitude: real,
+    ambient_temperature_c: real,
+    humidity_pct: real,
+    atmospheric_pressure_mb: real,
+    wind_speed_kmh: real,
+    wind_direction_deg: real
+)
+
+// ---------------------------------------------------------------------------
+// T3: flight_alerts — System-generated safety alerts (7 columns)
+// Source: KQL alert generation query (.set-or-append)
+// Retention: 30d soft-delete, 7d hot cache
+// Suppression: Same alert_type + balloon_id within 10m → one alert
+// ---------------------------------------------------------------------------
+.create-merge table flight_alerts (
+    alert_id: string,
+    balloon_id: string,
+    timestamp: datetime,
+    alert_type: string,
+    severity: string,
+    message: string,
+    triggering_metric_value: real
+)
+
+// ---------------------------------------------------------------------------
+// T4: telemetry_dead_letter — Malformed ingestion records (3 columns)
+// Source: Eventstream error routing
+// Retention: 7d soft-delete, 7d hot cache
+// ---------------------------------------------------------------------------
+.create-merge table telemetry_dead_letter (
+    raw_payload: string,
+    error_message: string,
+    ingestion_timestamp: datetime
+)

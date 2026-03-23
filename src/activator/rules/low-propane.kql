@@ -1,0 +1,33 @@
+// ============================================================================
+// Activator Rule: Low Propane Warning
+// ============================================================================
+// Severity:   warning
+// Condition:  propane_level_pct < 20
+// IQ Entity:  Site (nearest 3 landing sites with distances)
+// Destination: Power BI Streaming Dataset
+// Suppression: 10 minutes per balloon_id + alert_type
+// ============================================================================
+
+let suppression_window = 10m;
+let propane_threshold = 20.0;
+balloon_telemetry
+| where timestamp > ago(1m)
+| where propane_level_pct < propane_threshold
+| summarize arg_max(timestamp, *) by balloon_id
+// Suppression
+| join kind=leftanti (
+    flight_alerts
+    | where alert_type == "low_propane" and timestamp > ago(suppression_window)
+) on balloon_id
+| project
+    balloon_id,
+    alert_type = "low_propane",
+    severity = "warning",
+    propane_level_pct,
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    trigger_timestamp = timestamp

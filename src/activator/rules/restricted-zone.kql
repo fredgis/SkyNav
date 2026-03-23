@@ -1,0 +1,52 @@
+// ============================================================================
+// Activator Rule: Restricted Zone Approach Warning
+// ============================================================================
+// Severity:   warning
+// Condition:  geo_distance < 2 km from an active restricted zone centroid
+// IQ Entity:  RestrictedZone (zone_name, type, ceiling, authority)
+// Destination: Webhook POST to SkyNav Agent
+// Suppression: 10 minutes per balloon_id + zone_id
+// ============================================================================
+
+let suppression_window = 10m;
+let proximity_threshold_m = 2000;
+let now_ts = now();
+// Latest telemetry per balloon (active flights only)
+let latest_positions = balloon_telemetry
+    | where timestamp > ago(1m)
+    | where flight_phase in ("ascending", "cruising", "descending")
+    | summarize arg_max(timestamp, *) by balloon_id;
+// Active restricted zones
+let active_zones = iq_restricted_zones
+    | where is_active == true
+    | where isnull(active_start) or active_start <= now_ts
+    | where isnull(active_end) or active_end >= now_ts;
+// Cross-join: compute distance between each balloon and each zone
+latest_positions
+| join kind=inner active_zones on $left.balloon_id == $left.balloon_id  // cross-join via always-true
+| extend distance_m = geo_distance_2points(longitude, latitude, zone_longitude, zone_latitude)
+| where distance_m < proximity_threshold_m
+// Suppression: per balloon + zone pair
+| join kind=leftanti (
+    flight_alerts
+    | where alert_type == "restricted_zone" and timestamp > ago(suppression_window)
+    | extend suppression_key = strcat(balloon_id, "_", tostring(parse_json(message).zone_id))
+) on $left.balloon_id == $right.balloon_id
+| project
+    balloon_id,
+    alert_type = "restricted_zone",
+    severity = "warning",
+    zone_id,
+    zone_name,
+    zone_type,
+    altitude_floor_m,
+    altitude_ceiling_m,
+    controlling_authority,
+    distance_km = round(distance_m / 1000.0, 2),
+    latitude,
+    longitude,
+    altitude_m,
+    heading_deg,
+    pilot_name,
+    flight_phase,
+    trigger_timestamp = timestamp

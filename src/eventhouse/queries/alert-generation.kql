@@ -1,0 +1,75 @@
+// ============================================================================
+// Q4: Alert Generation with Duplicate Suppression
+// ============================================================================
+// Contract: Q4 from contracts/kql-api.contract.md
+// Suppression: Same balloon_id + alert_type within 10-minute bin → one alert
+// Write mechanism: .set-or-append flight_alerts <| <query>
+//
+// Two-phase approach:
+//   1. Detect raw threshold violations in 1-hour lookback
+//   2. Deduplicate via summarize by balloon_id, alert_type, bin(timestamp, 10m)
+//
+// Alert Thresholds:
+//   propane_level_pct < 15  → low_propane (warning)
+//   propane_level_pct < 5   → low_propane (critical)
+//   altitude_m > 1500       → high_altitude (warning)
+//   wind_speed_kmh > 30     → high_wind (warning)
+//   temperature_c < -10 or > 45 → abnormal_temperature (warning)
+//
+// Output columns (7):
+//   alert_id, balloon_id, timestamp, alert_type, severity,
+//   message, triggering_metric_value
+//
+// Usage: Copy to Eventhouse Query Editor and run:
+//   .set-or-append flight_alerts <| <paste query below>
+// ============================================================================
+
+let SuppressWindow = 10m;
+let LookbackWindow = 1h;
+let RawAlerts =
+    balloon_telemetry
+    | where timestamp > ago(LookbackWindow)
+    | where propane_level_pct < 15
+        or altitude_m > 1500
+        or wind_speed_kmh > 30
+        or temperature_c < -10
+        or temperature_c > 45
+    | extend
+        alert_type = case(
+            propane_level_pct < 15, "low_propane",
+            altitude_m > 1500, "high_altitude",
+            wind_speed_kmh > 30, "high_wind",
+            temperature_c < -10 or temperature_c > 45, "abnormal_temperature",
+            "unknown"
+        ),
+        severity = case(
+            propane_level_pct < 5, "critical",
+            propane_level_pct < 15, "warning",
+            altitude_m > 1500, "warning",
+            wind_speed_kmh > 30, "warning",
+            "warning"
+        ),
+        triggering_value = case(
+            propane_level_pct < 15, toreal(propane_level_pct),
+            altitude_m > 1500, toreal(altitude_m),
+            wind_speed_kmh > 30, toreal(wind_speed_kmh),
+            toreal(temperature_c)
+        );
+RawAlerts
+| summarize
+    timestamp = min(timestamp),
+    severity = max(severity),
+    triggering_metric_value = min(triggering_value)
+  by balloon_id, alert_type, bin(timestamp, SuppressWindow)
+| extend
+    alert_id = tostring(new_guid()),
+    message = strcat(alert_type, " alert for balloon ", balloon_id,
+                     ": value=", tostring(triggering_metric_value))
+| project
+    alert_id,
+    balloon_id,
+    timestamp,
+    alert_type,
+    severity,
+    message,
+    triggering_metric_value

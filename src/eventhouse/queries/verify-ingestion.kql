@@ -1,0 +1,54 @@
+// ============================================================================
+// SkyNav Eventhouse — Ingestion Verification Queries
+// ============================================================================
+// Run after Eventstream is configured and IoT simulator is sending data.
+// Validates end-to-end data flow from simulator → Event Hub → Eventstream →
+// Eventhouse.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// 1. Record count — verify data is arriving
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| count
+
+// ---------------------------------------------------------------------------
+// 2. Sample record — verify all 14 fields populated with correct types
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| take 1
+| project-keep *
+
+// ---------------------------------------------------------------------------
+// 3. Active balloons — list distinct balloon IDs reporting
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| distinct balloon_id
+
+// ---------------------------------------------------------------------------
+// 4. Ingestion latency check — verify < 30s SLA
+//    ingestion_time() = when Eventhouse received the record
+//    timestamp = when IoT simulator captured the telemetry
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| extend latency = ingestion_time() - timestamp
+| summarize
+    avg_latency = avg(latency),
+    max_latency = max(latency),
+    p95_latency = percentile(latency, 95)
+| project
+    avg_latency = format_timespan(avg_latency, "s"),
+    max_latency = format_timespan(max_latency, "s"),
+    p95_latency = format_timespan(p95_latency, "s")
+
+// ---------------------------------------------------------------------------
+// 5. Partition check — verify balloon_id partitioning preserved
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(5m)
+| summarize record_count = count() by balloon_id
+| order by balloon_id asc

@@ -1,0 +1,83 @@
+// ============================================================================
+// SkyNav Eventhouse — Alert Evaluation Function (Update Policy)
+// ============================================================================
+// Run in Fabric Eventhouse Query Editor (skynav-db database)
+// Execution order: 4 of 5 (after policies.kql)
+//
+// Defines a stored function that evaluates incoming balloon_telemetry records
+// for threshold breaches. Suitable for binding as an update policy on the
+// balloon_telemetry table to auto-generate flight_alerts.
+//
+// Alert Thresholds:
+//   propane_level_pct < 15  → low_propane (warning)
+//   propane_level_pct < 5   → low_propane (critical)
+//   altitude_m > 1500       → high_altitude (warning)
+//   wind_speed_kmh > 30     → high_wind (warning)
+//   temperature_c < -10     → abnormal_temperature (warning)
+//   temperature_c > 45      → abnormal_temperature (warning)
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Stored function: EvaluateAlerts
+// Detects threshold breaches in telemetry records and produces alert rows
+// matching the flight_alerts schema.
+// ---------------------------------------------------------------------------
+.create-or-alter function EvaluateAlerts() {
+    balloon_telemetry
+    | where timestamp > ago(1h)
+    | where propane_level_pct < 15
+        or altitude_m > 1500
+        or wind_speed_kmh > 30
+        or temperature_c < -10
+        or temperature_c > 45
+    | extend
+        alert_type = case(
+            propane_level_pct < 15, "low_propane",
+            altitude_m > 1500, "high_altitude",
+            wind_speed_kmh > 30, "high_wind",
+            temperature_c < -10 or temperature_c > 45, "abnormal_temperature",
+            "unknown"
+        ),
+        severity = case(
+            propane_level_pct < 5, "critical",
+            propane_level_pct < 15, "warning",
+            altitude_m > 1500, "warning",
+            wind_speed_kmh > 30, "warning",
+            "warning"
+        ),
+        triggering_value = case(
+            propane_level_pct < 15, toreal(propane_level_pct),
+            altitude_m > 1500, toreal(altitude_m),
+            wind_speed_kmh > 30, toreal(wind_speed_kmh),
+            toreal(temperature_c)
+        )
+    // Duplicate suppression: one alert per balloon_id + alert_type per 10-minute window
+    | summarize
+        timestamp = min(timestamp),
+        severity = max(severity),
+        triggering_metric_value = min(triggering_value)
+      by balloon_id, alert_type, bin(timestamp, 10m)
+    | extend
+        alert_id = tostring(new_guid()),
+        message = strcat(alert_type, " alert for balloon ", balloon_id,
+                         ": value=", tostring(triggering_metric_value))
+    | project
+        alert_id,
+        balloon_id,
+        timestamp,
+        alert_type,
+        severity,
+        message,
+        triggering_metric_value
+}
+
+// ---------------------------------------------------------------------------
+// NOTE: To bind this function as an update policy on balloon_telemetry:
+//
+// .alter table flight_alerts policy update
+//     @'[{"IsEnabled": true, "Source": "balloon_telemetry", '
+//     '"Query": "EvaluateAlerts()", "IsTransactional": false, "PropagateIngestionProperties": true}]'
+//
+// This automatically generates alerts when new telemetry is ingested.
+// For manual/scheduled execution, use queries/alert-generation.kql instead.
+// ---------------------------------------------------------------------------

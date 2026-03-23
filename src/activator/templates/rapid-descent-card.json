@@ -1,0 +1,71 @@
+{
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "type": "AdaptiveCard",
+  "version": "1.5",
+  "body": [
+    {
+      "type": "Container",
+      "style": "attention",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "🚨 RAPID DESCENT — CRITICAL",
+          "weight": "Bolder",
+          "size": "Large",
+          "color": "Attention"
+        },
+        {
+          "type": "TextBlock",
+          "text": "Balloon **${balloon_id}** is descending rapidly.",
+          "wrap": true
+        }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Descent Rate", "value": "${vertical_speed_ms} m/s" },
+        { "title": "Altitude", "value": "${altitude_m} m" },
+        { "title": "Duration", "value": "${sustained_duration_s} seconds" },
+        { "title": "Pilot", "value": "${pilot_name}" },
+        { "title": "Phase", "value": "${flight_phase}" }
+      ]
+    },
+    {
+      "type": "FactSet",
+      "facts": [
+        { "title": "Latitude", "value": "${latitude}" },
+        { "title": "Longitude", "value": "${longitude}" },
+        { "title": "Heading", "value": "${heading_deg}°" }
+      ]
+    },
+    {
+      "type": "Container",
+      "items": [
+        {
+          "type": "TextBlock",
+          "text": "Balloon Details (IQ)",
+          "weight": "Bolder",
+          "separator": true
+        },
+        {
+          "type": "FactSet",
+          "facts": [
+            { "title": "Registration", "value": "${registration}" },
+            { "title": "Envelope", "value": "${envelope_type}" },
+            { "title": "Volume", "value": "${envelope_volume_m3} m³" },
+            { "title": "Max Payload", "value": "${max_payload_kg} kg" },
+            { "title": "Enrichment", "value": "${enrichment_status}" }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "Action.OpenUrl",
+      "title": "View in Dashboard",
+      "url": "https://app.fabric.microsoft.com/skynav/balloon/${balloon_id}"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+// ============================================================================
+// SkyNav Eventhouse — Operational Health Monitoring
+// ============================================================================
+// Operational monitoring queries for pipeline health and data quality.
+// Run periodically or on-demand from Eventhouse Query Editor.
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// 1. Ingestion rate per minute over last hour
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| where timestamp > ago(1h)
+| summarize records_per_minute = count() by bin(timestamp, 1m)
+| order by timestamp desc
+
+// ---------------------------------------------------------------------------
+// 2. Dead letter record count (malformed ingestion failures)
+// ---------------------------------------------------------------------------
+telemetry_dead_letter
+| summarize
+    total_dead_letters = count(),
+    last_24h = countif(ingestion_timestamp > ago(24h)),
+    last_1h = countif(ingestion_timestamp > ago(1h))
+
+// ---------------------------------------------------------------------------
+// 3. Alert volume by type and severity over last 24 hours
+// ---------------------------------------------------------------------------
+flight_alerts
+| where timestamp > ago(24h)
+| summarize alert_count = count() by alert_type, severity
+| order by alert_count desc
+
+// ---------------------------------------------------------------------------
+// 4. Data freshness — age of most recent record per balloon
+// ---------------------------------------------------------------------------
+balloon_telemetry
+| summarize last_seen = max(timestamp) by balloon_id
+| extend age = now() - last_seen
+| project
+    balloon_id,
+    last_seen,
+    age_seconds = toint(age / 1s),
+    status = iff(age < 2m, "ACTIVE", iff(age < 10m, "STALE", "OFFLINE"))
+| order by balloon_id asc
+
+// ---------------------------------------------------------------------------
+// 5. Table sizes — record counts for all data tables
+// ---------------------------------------------------------------------------
+union
+    (balloon_telemetry | summarize count() | extend table_name = "balloon_telemetry"),
+    (weather_observations | summarize count() | extend table_name = "weather_observations"),
+    (flight_alerts | summarize count() | extend table_name = "flight_alerts"),
+    (telemetry_dead_letter | summarize count() | extend table_name = "telemetry_dead_letter")
+| project table_name, record_count = count_
+| order by table_name asc

@@ -1,0 +1,29 @@
+// ============================================================================
+// SkyNav Eventhouse — JSON Ingestion Mapping
+// ============================================================================
+// Run in Fabric Eventhouse Query Editor (skynav-db database)
+// Execution order: 2 of 5 (after tables.kql)
+//
+// Maps 14 JSON fields from IoT simulator TelemetryPayload to balloon_telemetry
+// columns using JSONPath expressions with explicit datatypes.
+//
+// Field names match src/simulator/models.py TelemetryPayload exactly
+// (Constitution Principle III).
+// ============================================================================
+
+.create-or-alter table balloon_telemetry ingestion json mapping "TelemetryMapping" '[
+    {"column": "balloon_id",         "path": "$.balloon_id",         "datatype": "string"},
+    {"column": "timestamp",          "path": "$.timestamp",          "datatype": "datetime"},
+    {"column": "latitude",           "path": "$.latitude",           "datatype": "real"},
+    {"column": "longitude",          "path": "$.longitude",          "datatype": "real"},
+    {"column": "altitude_m",         "path": "$.altitude_m",         "datatype": "real"},
+    {"column": "heading_deg",        "path": "$.heading_deg",        "datatype": "real"},
+    {"column": "speed_kmh",          "path": "$.speed_kmh",          "datatype": "real"},
+    {"column": "wind_speed_kmh",     "path": "$.wind_speed_kmh",     "datatype": "real"},
+    {"column": "wind_direction_deg", "path": "$.wind_direction_deg", "datatype": "real"},
+    {"column": "temperature_c",      "path": "$.temperature_c",      "datatype": "real"},
+    {"column": "propane_level_pct",  "path": "$.propane_level_pct",  "datatype": "real"},
+    {"column": "passenger_count",    "path": "$.passenger_count",    "datatype": "int"},
+    {"column": "flight_phase",       "path": "$.flight_phase",       "datatype": "string"},
+    {"column": "pilot_name",         "path": "$.pilot_name",         "datatype": "string"}
+]'

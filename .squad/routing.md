@@ -6,12 +6,13 @@ How to decide who handles what.
 
 | Work Type | Route To | Examples |
 |-----------|----------|----------|
-| Python, Pydantic, simulation | Nimbus | Models, generators, balloon engine, trajectory, wind |
-| Event Hubs, serialization | Sirocco | EventHubPublisher, batch creation, connection handling |
-| Architecture, decisions | Tempest | Review PRs, validate design, trade-offs |
-| Code review | Tempest | Review PRs, check quality, suggest improvements |
-| Testing | Cirrus | Write tests, find edge cases, verify fixes |
-| Scope & priorities | Tempest | What to build next, trade-offs, decisions |
+| TypeScript MCP tools | Stratos | Implement server.tool(), Zod schemas, response formatting |
+| External API integration | Cumulus | OpenMeteo, NOAA, NOTAM, Nominatim, OSM Overpass, HTTP client |
+| Architecture & MCP patterns | Zephyr | Design decisions, code review, protocol compliance |
+| Testing & MSW mocks | Vortex | Vitest tests, MSW handlers, edge cases, TDD red phase |
+| Code review | Zephyr | Review PRs, check quality, suggest improvements |
+| Testing | Vortex | Write tests, find edge cases, verify fixes |
+| Scope & priorities | Zephyr | What to build next, trade-offs, decisions |
 | Async issue work (bugs, tests, small features) | @copilot 🤖 | Well-defined tasks matching capability profile |
 | Session logging | Scribe | Automatic — never needs routing |
 

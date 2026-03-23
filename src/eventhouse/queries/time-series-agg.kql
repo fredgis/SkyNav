@@ -1,0 +1,31 @@
+// ============================================================================
+// Q2: Time-Series Aggregation — 5-Minute Bins per Balloon
+// ============================================================================
+// Contract: Q2 from contracts/kql-api.contract.md
+// Performance SLA: < 5 seconds for 1-hour window, 10 balloons
+//
+// Input parameters (set before running):
+//   datetime_start — Start of aggregation window
+//   datetime_end   — End of aggregation window
+//
+// Output columns (8):
+//   balloon_id, timestamp, avg_altitude_m, avg_temperature_c,
+//   avg_speed_kmh, min_propane_pct, max_propane_pct, record_count
+//
+// Empty bins (no data) are naturally omitted by summarize.
+// ============================================================================
+
+// Parameters — replace with actual values or use .set in Eventhouse
+let datetime_start = ago(1h);
+let datetime_end = now();
+balloon_telemetry
+| where timestamp between (datetime_start .. datetime_end)
+| summarize
+    avg_altitude_m = avg(altitude_m),
+    avg_temperature_c = avg(temperature_c),
+    avg_speed_kmh = avg(speed_kmh),
+    min_propane_pct = min(propane_level_pct),
+    max_propane_pct = max(propane_level_pct),
+    record_count = count()
+  by balloon_id, bin(timestamp, 5m)
+| order by balloon_id asc, timestamp asc

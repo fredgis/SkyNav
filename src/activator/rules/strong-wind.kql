@@ -1,0 +1,55 @@
+// ============================================================================
+// Activator Rule: Strong Wind Alert
+// ============================================================================
+// Severity:   warning
+// Condition:  wind_speed_kmh > 25 sustained for 30 seconds
+// IQ Entity:  Pilot (name, certification_level, contact)
+// Destination: Teams Adaptive Card
+// Suppression: 10 minutes per balloon_id + alert_type
+// ============================================================================
+
+let suppression_window = 10m;
+let sustained_duration = 30s;
+let wind_threshold = 25.0;
+balloon_telemetry
+| where timestamp > ago(1m)
+| summarize
+    min_wind = min(wind_speed_kmh),
+    max_wind = max(wind_speed_kmh),
+    avg_wind = avg(wind_speed_kmh),
+    record_count = count(),
+    window_start = min(timestamp),
+    window_end = max(timestamp),
+    latest_lat = arg_max(timestamp, latitude),
+    latest_lon = arg_max(timestamp, longitude),
+    latest_alt = arg_max(timestamp, altitude_m),
+    latest_heading = arg_max(timestamp, heading_deg),
+    latest_wind_dir = arg_max(timestamp, wind_direction_deg),
+    latest_pilot = arg_max(timestamp, pilot_name),
+    latest_phase = arg_max(timestamp, flight_phase)
+    by balloon_id
+| where min_wind > wind_threshold
+| extend sustained_s = datetime_diff("second", window_end, window_start)
+| where record_count >= 3 and sustained_s >= 20
+// Suppression
+| join kind=leftanti (
+    flight_alerts
+    | where alert_type == "strong_wind" and timestamp > ago(suppression_window)
+) on balloon_id
+| project
+    balloon_id,
+    alert_type = "strong_wind",
+    severity = "warning",
+    wind_speed_kmh = avg_wind,
+    min_wind,
+    max_wind,
+    wind_direction_deg = latest_wind_dir1,
+    latitude = latest_lat1,
+    longitude = latest_lon1,
+    altitude_m = latest_alt1,
+    heading_deg = latest_heading1,
+    pilot_name = latest_pilot1,
+    flight_phase = latest_phase1,
+    sustained_duration_s = sustained_s,
+    record_count,
+    trigger_timestamp = window_end
