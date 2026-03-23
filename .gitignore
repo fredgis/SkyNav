@@ -2,13 +2,19 @@
 .squad/orchestration-log/
 .squad/log/
 
+# Dependencies
+node_modules/
+package-lock.json
+
 # Python
 __pycache__/
 *.pyc
 *.pyo
 *.egg-info/
 dist/
-build/
+build/*
+!build/scripts/
+!build/*.nuspec
 .venv/
 venv/
 *.egg
@@ -17,10 +23,6 @@ venv/
 .env
 .env.*
 !.env.example
-
-# Node.js
-node_modules/
-dist/
 
 # IDE
 .vscode/
@@ -40,6 +42,5 @@ coverage.xml
 .specify/
 .hypothesis/
 .pytest_cache/
-
-coverage/
-
+_deploy_staging/
+*.zip

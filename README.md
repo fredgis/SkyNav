@@ -1,110 +1,194 @@
 # 🎈 SkyNav
 
-**Intelligent hot air balloon fleet management platform** — a hackathon project demonstrating the full Microsoft Fabric ecosystem: **Real-Time Intelligence**, **Fabric IQ (Ontology)**, and a **custom Workload** with an AI agent built on **CopilotKit** and **MCP tools**.
+SkyNav is a Microsoft Fabric workload for hot air balloon fleet operations. It brings together a real-time fleet map, an ontology viewer, and a conversational operations agent inside a single Fabric experience.
 
-An aerial tourism company operates a fleet of IoT-equipped hot air balloons in the Vallée de la Loire. The SkyNav agent helps pilots and dispatch plan flights, monitor the fleet in real time, and ensure safety by cross-referencing internal telemetry with external weather and regulatory data.
+The scenario is a Loire Valley balloon operator that needs to monitor telemetry, understand operational relationships between balloons, pilots and flights, and ask natural-language questions about the fleet.
+
+## What is currently implemented
+
+- A Fabric workload frontend built with React, Fluent UI, and Leaflet
+- A backend API for chat, telemetry, ontology, health checks, and webhook handling
+- A headless agent sidebar powered by `SkyNavAgent`
+- A `gpt-5.2` deployment hosted in **Microsoft AI Foundry** and consumed through the Azure OpenAI-compatible endpoint
+- KQL-backed fleet queries plus MCP-backed external weather and wind
+- An ontology viewer built from the deployed Fabric ontology definition
+
+`/api/copilotkit` remains available for compatibility and future evolution, but the current primary user-facing chat path is the custom `AgentSidebar.tsx` posting directly to `/api/chat`. Within that backend flow, the core fleet tools remain direct, and `skynav-wind` is now bridged additively through MCP for external weather and wind.
+
+## Architecture at a glance
 
 ```mermaid
 graph TB
-    subgraph SKY["☁️  &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; V A L L É E &nbsp; D E &nbsp; L A &nbsp; L O I R E &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;  ☁️"]
-        direction LR
-        B1["🎈<br/>L'Étoile de Loire<br/>Alt 450m · 8 pax<br/>GPS · Wind · Propane"]
-        B2["🎈<br/>Le Vent d'Ouest<br/>Alt 380m · 6 pax<br/>⚠️ Wind 22km/h"]
-        B3["🎈<br/>Le Soleil Royal<br/>Alt 120m · Descending<br/>Landing in 12min"]
+    subgraph Fabric[" Microsoft Fabric "]
+        Portal["Fabric Portal"]
+        Eventhouse[("KQL Eventhouse<br/>telemetry + weather + alerts")]
+        Ontology["Fabric IQ Ontology<br/>(getDefinition)"]
+        Activator["Fabric Activator"]
     end
 
-    subgraph EXTERNAL["🌍 External Data — MCP Tools"]
-        direction LR
-        W["🌤️ Weather<br/>Open-Meteo"]
-        WI["🌬️ Wind Profile<br/>NOAA"]
-        N["📡 NOTAM<br/>Aviation zones"]
-        G["🗺️ Geocoding<br/>OSM"]
-    end
+    subgraph Azure[" Azure "]
+        SWA["Static Web App<br/>Workload frontend"]
 
-    subgraph FABRIC["⬡ Microsoft Fabric Workspace"]
-        direction TB
-        subgraph RTI["⚡ Real-Time Intelligence"]
-            direction LR
-            ES["📥 Event Stream"]
-            EH["🗄️ Eventhouse<br/>balloon_telemetry<br/>weather_observations<br/>flight_alerts"]
-            DASH["📊 RT Dashboard<br/>Live map · Metrics"]
-            ACT["🔔 Activator<br/>5 alert rules"]
+        subgraph Frontend[" Frontend "]
+            MapTab["Map tab<br/>Leaflet + telemetry"]
+            OntologyTab["Ontology tab<br/>entity graph"]
+            AgentSidebar["AgentSidebar<br/>headless chat UX"]
         end
 
-        subgraph IQ["🧠 Fabric IQ — Ontology"]
-            direction LR
-            ENT["🎈 Balloon &nbsp;→&nbsp; 👨‍✈️ Pilot &nbsp;→&nbsp; ✈️ Flight<br/>📍 Site &nbsp;→&nbsp; 🚫 RestrictedZone &nbsp;→&nbsp; 🌤️ WeatherWindow"]
+        subgraph Backend[" App Service backend "]
+            ChatApi["/api/chat"]
+            TelemetryApi["/api/telemetry"]
+            OntologyApi["/api/ontology"]
+            WebhookApi["/api/webhook/activator"]
+            SkyNavAgent["SkyNavAgent"]
+            CopilotRuntime["/api/copilotkit<br/>(compatibility path)"]
         end
 
-        subgraph WL["🛠️ SkyNav Workload"]
-            direction LR
-            AGENT["🤖 SkyNav Copilot<br/>CopilotKit + LangChain<br/>Plan flights · Monitor fleet<br/>Reroute · Analyze"]
-        end
+        Foundry["Microsoft AI Foundry<br/>GPT-5.2 deployment<br/>(Azure OpenAI-compatible)"]
     end
 
-    subgraph ACTIONS["⚡ Automated Actions"]
-        direction LR
-        TEAMS["📨 Teams<br/>Pilot alert"]
-        PBI["📊 Power BI<br/>Visual alert"]
-        REROUTE["🔄 Agent<br/>Rerouting"]
+    subgraph MCP[" MCP servers "]
+        WindMCP["skynav-wind MCP<br/>external weather + wind"]
+        OtherMCP["data / ontology MCPs<br/>(adjacent capabilities)"]
     end
 
-    B1 & B2 & B3 -->|"telemetry<br/>every 5s"| ES
-    ES --> EH
-    EH --> DASH
-    EH -->|"trigger<br/>conditions"| ACT
-    ACT --> TEAMS & PBI & REROUTE
-    REROUTE --> AGENT
-    EH -->|"KQL"| AGENT
-    ENT -->|"ontology<br/>queries"| AGENT
-    W & WI & N & G -->|"MCP<br/>protocol"| AGENT
+    OpenMeteo["Open-Meteo API"]
 
-    style SKY fill:#e8f4fd,stroke:#87CEEB,stroke-width:2px,color:#333
-    style FABRIC fill:#f5f0ff,stroke:#7B68EE,stroke-width:3px,color:#333
-    style RTI fill:#fff3e0,stroke:#FF9800,stroke-width:2px,color:#333
-    style IQ fill:#e8f5e9,stroke:#4CAF50,stroke-width:2px,color:#333
-    style WL fill:#fce4ec,stroke:#E91E63,stroke-width:2px,color:#333
-    style EXTERNAL fill:#fff8e1,stroke:#FFC107,stroke-width:2px,color:#333
-    style ACTIONS fill:#ffebee,stroke:#f44336,stroke-width:2px,color:#333
-    style B1 fill:#87CEEB,stroke:#4682B4,color:#000
-    style B2 fill:#FFD700,stroke:#FF8C00,color:#000
-    style B3 fill:#90EE90,stroke:#228B22,color:#000
-    style AGENT fill:#E91E63,stroke:#880E4F,color:#fff
-    style EH fill:#FF9800,stroke:#E65100,color:#fff
-    style ENT fill:#4CAF50,stroke:#1B5E20,color:#fff
-    style ACT fill:#f44336,stroke:#b71c1c,color:#fff
+    Portal -->|iframe| SWA
+    SWA --> MapTab & OntologyTab & AgentSidebar
+
+    AgentSidebar -->|POST /api/chat| ChatApi
+    MapTab -->|poll every 5s when active| TelemetryApi
+    OntologyTab -->|load graph data| OntologyApi
+
+    ChatApi --> SkyNavAgent
+    CopilotRuntime --> SkyNavAgent
+    SkyNavAgent -->|chat completions + tool loop| Foundry
+    SkyNavAgent -->|KQL tools| Eventhouse
+    SkyNavAgent -->|MCP weather / wind| WindMCP
+    WindMCP -->|HTTP| OpenMeteo
+    TelemetryApi -->|KQL queries| Eventhouse
+    OntologyApi -->|POST getDefinition + LRO| Ontology
+    Activator -->|webhook| WebhookApi
+
+    OtherMCP -.->|available, not primary chat path| SkyNavAgent
+
+    style Fabric fill:transparent,stroke:#1565c0,stroke-width:2px,color:#1565c0
+    style Azure fill:transparent,stroke:#e36209,stroke-width:2px,color:#e36209
+    style Frontend fill:transparent,stroke:#2ea44f,stroke-dasharray:4,color:#555
+    style Backend fill:transparent,stroke:#e36209,stroke-dasharray:4,color:#555
+    style MCP fill:transparent,stroke:#8957e5,stroke-width:2px,color:#8957e5
+
+    style Portal fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Eventhouse fill:#1565c0,stroke:#0d47a1,color:#fff
+    style Ontology fill:#8957e5,stroke:#6e40c9,color:#fff
+    style Activator fill:#d73a49,stroke:#b31d28,color:#fff
+
+    style SWA fill:#2ea44f,stroke:#238636,color:#fff
+    style MapTab fill:#2ea44f,stroke:#238636,color:#fff
+    style OntologyTab fill:#2ea44f,stroke:#238636,color:#fff
+    style AgentSidebar fill:#2ea44f,stroke:#238636,color:#fff
+
+    style ChatApi fill:#e36209,stroke:#c24e00,color:#fff
+    style TelemetryApi fill:#e36209,stroke:#c24e00,color:#fff
+    style OntologyApi fill:#e36209,stroke:#c24e00,color:#fff
+    style WebhookApi fill:#d73a49,stroke:#b31d28,color:#fff
+    style SkyNavAgent fill:#8957e5,stroke:#6e40c9,color:#fff
+    style CopilotRuntime fill:#8957e5,stroke:#6e40c9,color:#fff
+
+    style Foundry fill:#8957e5,stroke:#6e40c9,color:#fff
+    style WindMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OtherMCP fill:#8957e5,stroke:#6e40c9,color:#fff
+    style OpenMeteo fill:#6e5494,stroke:#553c7b,color:#fff
 ```
 
-### 🎯 The Pipeline
+Blue = Fabric/data, green = frontend, orange = backend, purple = AI/adjacent capabilities, red = automation.
 
-> **Event** → **Insight** → **Action** in seconds
+## Current runtime flows
 
-```mermaid
-graph LR
-    E["🎈 INGEST<br/>Balloon sensors<br/>→ Event Stream"]
-    A["🔍 ANALYZE<br/>Eventhouse KQL<br/>detects anomaly"]
-    V["📊 VISUALIZE<br/>RT Dashboard<br/>live fleet map"]
-    R["🔔 ACT<br/>Activator triggers<br/>Teams + Agent"]
-    O["🧠 ENRICH<br/>Fabric IQ adds<br/>business context"]
+### 1. Conversational agent
 
-    E -->|"< 2s"| A
-    A -->|"< 1s"| V
-    A -->|"rules"| R
-    O -.->|"ontology"| A
-    O -.->|"ontology"| V
-    O -.->|"ontology"| R
+The active chat loop is:
 
-    style E fill:#2196F3,stroke:#0D47A1,color:#fff
-    style A fill:#FF9800,stroke:#E65100,color:#fff
-    style V fill:#4CAF50,stroke:#1B5E20,color:#fff
-    style R fill:#f44336,stroke:#b71c1c,color:#fff
-    style O fill:#9C27B0,stroke:#4A148C,color:#fff
-```
+`AgentSidebar.tsx` -> `POST /api/chat` -> `SkyNavAgent` -> `gpt-5.2` in Microsoft AI Foundry -> direct backend tools + MCP-backed external weather/wind -> response rendered in the sidebar
 
-## 📄 Documentation
+The backend tool loop currently focuses on:
+
+- `get_fleet_status`
+- `get_balloon_detail`
+- `get_active_alerts`
+- `get_weather`
+- `geocode_location`
+- `get_external_weather`
+- `get_wind_at_altitude`
+- `get_wind_forecast`
+
+### 2. Ontology viewer
+
+The ontology tab does not depend on undocumented entity endpoints. The backend:
+
+1. acquires a backend token with Managed Identity
+2. calls `POST /ontologies/{id}/getDefinition`
+3. polls the long-running operation
+4. decodes the returned definition parts
+5. normalizes entities and relationships for the frontend graph
+
+### 3. Fleet map
+
+The map is backed by KQL telemetry and trajectory queries. The current frontend behavior is optimized to reduce UI contention:
+
+- telemetry polling runs every 5 seconds only while the map tab is active
+- returning to the map triggers an immediate refresh
+- full fleet payloads are no longer mirrored into co-agent state every 5 seconds
+- the agent sidebar is decoupled from the large fleet context to reduce unnecessary rerenders
+
+## Key capabilities
+
+| Area | What it does now |
+|---|---|
+| Fleet map | Shows live balloon positions, selection, trajectories, and operational context |
+| Balloon detail | Displays detailed telemetry and per-balloon drill-down from the map |
+| Ontology viewer | Displays ontology entities, properties, and relationships as a graph |
+| Agent sidebar | Answers fleet and weather questions, focuses the map, and summarizes operational state |
+| Security | Uses Entra JWT validation, Managed Identity, rate limiting, and sanitized backend errors |
+
+## Repository layout
+
+| Path | Purpose |
+|---|---|
+| `src/Workload/Frontend` | React workload UI: map, ontology, agent sidebar, Fabric bootstrap |
+| `src/Workload/Backend` | Express API: chat, telemetry, ontology proxy, auth, health, webhooks |
+| `src/mcp-servers` | MCP servers kept in the repo, with `skynav-wind` now actively bridged by the backend for external weather and wind |
+| `specs/006-skynav-agent` | Workload specification, architecture, deployment documentation, contracts |
+| `docs` | Supporting documentation and integration notes |
+
+## Deployment and authentication
+
+The current Fabric workload implementation is developed on branch `006-SkyNav-Agent`.
+
+- Frontend hosting: **Azure Static Web App**
+- Backend hosting: **Azure App Service**
+- Model hosting: **Microsoft AI Foundry**, using a `gpt-5.2` deployment exposed through the Azure OpenAI-compatible endpoint
+- User authentication: Fabric workload token validated by the backend through Entra JWKS
+- Backend access to Fabric and model resources: **Managed Identity**
+- Production path: no client secrets required for the main runtime
+
+## Documentation
 
 | Document | Description |
 |---|---|
-| [**plan.md**](plan.md) | Full project plan — architecture, RTI pipeline, Fabric IQ ontology, agent design, 4 demo scenarios, compete deck, benchmarks, field assets |
-| [**toolchain-plan.md**](toolchain-plan.md) | How **Agent Forge**, **Spec-Kit**, and **Squad** work together to build the project |
-| [**feature-squads-plan.md**](feature-squads-plan.md) | Feature breakdown into 5 parallel squads with dedicated agents and contracts-based parallelism |
+| [**Global project plan**](plan.md) | Broader project plan across simulator, data platform, and workload |
+| [**Toolchain plan**](toolchain-plan.md) | How Agent Forge, Spec-Kit, and Squad are used across the project |
+| [**Feature squads plan**](feature-squads-plan.md) | Breakdown of the work into feature squads and contracts-based parallelism |
+| [**Workload deployment guide**](specs/006-skynav-agent/README.md) | Manual deployment flow for Azure resources, Entra ID, workload packaging, frontend and backend |
+| [**Workload architecture**](specs/006-skynav-agent/architecture.md) | Detailed runtime architecture, data flows, security model, and deployment diagrams |
+| [**Workload specification**](specs/006-skynav-agent/spec.md) | Functional and technical specification for the Fabric workload |
+| [**Deployment via PowerShell**](specs/006-skynav-agent/deployment_via_pshell.md) | Automated deployment path with `deploy-skynav.ps1` |
+| [**MCP servers README**](src/mcp-servers/README.md) | Repository MCP server architecture and development notes |
+
+## Notes
+
+- The KQL Eventhouse and Fabric ontology are existing Fabric workspace resources consumed by the workload
+- The current headless sidebar is the main production chat UX; CopilotKit runtime remains available for compatibility and future streaming scenarios
+- `skynav-wind` is now used additively from the backend for external Open-Meteo weather and wind lookups
+- The root README is intentionally concise; use the workload architecture document for the full technical breakdown
