@@ -199,6 +199,43 @@ The Fabric workload was initially developed on branch `006-SkyNav-Agent` and is 
 - Backend access to Fabric and model resources: **Managed Identity**
 - Production path: no client secrets required for the main runtime
 
+## 🎈 3D Fleet Viewer (IoT Simulator)
+
+Real-time 3D visualization of the balloon fleet using **CesiumJS** on a globe with live telemetry via WebSocket. The viewer embeds the IoT telemetry simulator — no separate process needed.
+
+### Quick Start
+
+```powershell
+# Windows
+.\launch.ps1
+
+# Linux / macOS
+chmod +x launch.sh && ./launch.sh
+```
+
+The launcher creates a Python virtualenv, installs dependencies, loads `.env`, starts the viewer on **http://localhost:8080**, and opens your browser. Click **"Start Simulation"** to launch balloons over the Loire Valley.
+
+### Configuration (`.env` — never committed)
+
+| Variable | Default | Description |
+|---|---|---|
+| `SKYNAV_FLEET_SIZE` | `20` | Number of balloons |
+| `SKYNAV_SCENARIO` | `normal` | Flight scenario |
+| `SKYNAV_VIEWER_PORT` | `8080` | Viewer HTTP port |
+| `SKYNAV_EVENTHUB_CONNECTION_STRING` | — | Azure Event Hubs (optional — enables dual publish) |
+| `SKYNAV_EVENTHUB_NAME` | — | Event Hub name |
+| `CESIUM_ION_TOKEN` | — | Cesium Ion token for HD 3D terrain |
+
+### Launcher Options
+
+| PowerShell | Bash | Description |
+|---|---|---|
+| `-FleetSize 10` | `--fleet-size 10` | Override fleet size |
+| `-Scenario storm` | `--scenario storm` | Override scenario |
+| `-Port 9090` | `--port 9090` | Override viewer port |
+| `-NoBrowser` | `--no-browser` | Don't auto-open browser |
+| `-SkipInstall` | `--skip-install` | Skip pip install step |
+
 ## Documentation
 
 | Document | Description |
