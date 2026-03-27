@@ -17,13 +17,31 @@ logger = logging.getLogger(__name__)
 class EventHubPublisher(Publisher):
     """Publishes telemetry to Azure Event Hubs using async batched sending."""
 
-    def __init__(self, connection_string: str, eventhub_name: str) -> None:
+    def __init__(
+        self,
+        connection_string: str | None = None,
+        eventhub_name: str = "",
+        fully_qualified_namespace: str | None = None,
+    ) -> None:
         from azure.eventhub.aio import EventHubProducerClient
 
-        self._client = EventHubProducerClient.from_connection_string(
-            conn_str=connection_string,
-            eventhub_name=eventhub_name,
-        )
+        if fully_qualified_namespace:
+            from azure.identity.aio import DefaultAzureCredential
+
+            self._credential = DefaultAzureCredential()
+            self._client = EventHubProducerClient(
+                fully_qualified_namespace=fully_qualified_namespace,
+                eventhub_name=eventhub_name,
+                credential=self._credential,
+            )
+        elif connection_string:
+            self._credential = None
+            self._client = EventHubProducerClient.from_connection_string(
+                conn_str=connection_string,
+                eventhub_name=eventhub_name,
+            )
+        else:
+            raise ValueError("Provide either connection_string or fully_qualified_namespace")
         self._retry_delay = 1.0
         self._max_retry_delay = 30.0
 
@@ -52,6 +70,8 @@ class EventHubPublisher(Publisher):
     async def close(self) -> None:
         try:
             await self._client.close()
+            if self._credential:
+                await self._credential.close()
             logger.info("Event Hub connection closed")
         except Exception as exc:
             logger.error("Error closing Event Hub connection: %s", exc)

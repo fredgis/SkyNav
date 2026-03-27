@@ -201,40 +201,124 @@ The Fabric workload was initially developed on branch `006-SkyNav-Agent` and is 
 
 ## 🎈 3D Fleet Viewer (IoT Simulator)
 
-Real-time 3D visualization of the balloon fleet using **CesiumJS** on a globe with live telemetry via WebSocket. The viewer embeds the IoT telemetry simulator — no separate process needed.
+Real-time 3D visualization of the balloon fleet using **CesiumJS** on a globe with live telemetry via WebSocket. The viewer embeds the IoT telemetry simulator — no separate process needed. Balloons are rendered as montgolfière icons with color-coded flight phases, trails, and vertical tethers to ground.
+
+### Prerequisites
+
+- **Python 3.11+** installed and available in `PATH`
+- Internet access (CesiumJS is loaded from CDN, OpenStreetMap tiles as fallback)
+- Optional: an Azure Event Hubs namespace for dual-publish (telemetry goes to both the browser and Event Hubs simultaneously)
+- Optional: a [Cesium Ion](https://cesium.com/ion/) access token for high-definition 3D terrain (without it, the viewer uses OpenStreetMap tiles)
 
 ### Quick Start
 
 ```powershell
-# Windows
-.\launch.ps1
+# Windows — launch with 20 balloons, opens browser automatically
+.\launch.ps1 -FleetSize 20
 
 # Linux / macOS
-chmod +x launch.sh && ./launch.sh
+chmod +x launch.sh && ./launch.sh --fleet-size 20
 ```
 
-The launcher creates a Python virtualenv, installs dependencies, loads `.env`, starts the viewer on **http://localhost:8080**, and opens your browser. Click **"Start Simulation"** to launch balloons over the Loire Valley.
+The launcher will:
+1. Create a Python virtual environment (`.venv`) if it doesn't exist
+2. Install all pip dependencies from `src/requirements.txt`
+3. Load environment variables from `.env` at the project root
+4. Start the viewer server on **http://localhost:8080**
+5. Open your default browser automatically
+6. Wait for you to click **"Start Simulation"**
 
-### Configuration (`.env` — never committed)
+### Environment Variables (`.env`)
 
-| Variable | Default | Description |
-|---|---|---|
-| `SKYNAV_FLEET_SIZE` | `20` | Number of balloons |
-| `SKYNAV_SCENARIO` | `normal` | Flight scenario |
-| `SKYNAV_VIEWER_PORT` | `8080` | Viewer HTTP port |
-| `SKYNAV_EVENTHUB_CONNECTION_STRING` | — | Azure Event Hubs (optional — enables dual publish) |
-| `SKYNAV_EVENTHUB_NAME` | — | Event Hub name |
-| `CESIUM_ION_TOKEN` | — | Cesium Ion token for HD 3D terrain |
+Copy `.env.template` to `.env` and fill in values. **Never commit `.env`** — it is in `.gitignore`.
+
+| Variable | Default | Required | Description |
+|---|---|---|---|
+| `SKYNAV_FLEET_SIZE` | from `fleet.yaml` (3) | No | Number of balloons to simulate (1–20+). Beyond 3, extra balloons are auto-generated with French names, random pilots, and Loire Valley launch sites. |
+| `SKYNAV_SCENARIO` | `normal` | No | Flight scenario: `normal`, `storm`, `calm`. Affects wind layers, propane burn rate, and cruise altitude. |
+| `SKYNAV_EMIT_INTERVAL` | `5.0` | No | Telemetry emission interval in seconds. Lower = faster simulation. |
+| `SKYNAV_VIEWER_PORT` | `8080` | No | HTTP port for the viewer server. |
+| `SKYNAV_EVENTHUB_CONNECTION_STRING` | — | No | Azure Event Hubs connection string. When set, telemetry is published to both WebSocket (browser) and Event Hubs simultaneously. |
+| `SKYNAV_EVENTHUB_NAMESPACE` | — | No | Event Hub FQDN for Entra ID (managed identity) auth. Alternative to connection string. |
+| `SKYNAV_EVENTHUB_NAME` | — | No | Event Hub entity name. Required if using Event Hubs. |
+| `CESIUM_ION_TOKEN` | — | No | Cesium Ion access token for HD 3D terrain with satellite imagery. Without it, the viewer falls back to OpenStreetMap 2D tiles — still fully functional. |
 
 ### Launcher Options
 
 | PowerShell | Bash | Description |
 |---|---|---|
-| `-FleetSize 10` | `--fleet-size 10` | Override fleet size |
-| `-Scenario storm` | `--scenario storm` | Override scenario |
-| `-Port 9090` | `--port 9090` | Override viewer port |
+| `-FleetSize 20` | `--fleet-size 20` | Number of balloons (overrides `.env` and `fleet.yaml`) |
+| `-Scenario storm` | `--scenario storm` | Flight scenario |
+| `-Port 9090` | `--port 9090` | Override viewer HTTP port |
 | `-NoBrowser` | `--no-browser` | Don't auto-open browser |
-| `-SkipInstall` | `--skip-install` | Skip pip install step |
+| `-SkipInstall` | `--skip-install` | Skip `pip install` (use after first run for faster startup) |
+
+### Usage Examples
+
+```powershell
+# Quick demo — 5 balloons, default scenario
+.\launch.ps1 -FleetSize 5
+
+# Full fleet, storm scenario, custom port
+.\launch.ps1 -FleetSize 20 -Scenario storm -Port 9090
+
+# Fast restart (skip pip install)
+.\launch.ps1 -FleetSize 20 -SkipInstall
+
+# Headless mode (no browser auto-open)
+.\launch.ps1 -FleetSize 20 -NoBrowser
+```
+
+```bash
+# Linux/macOS equivalents
+./launch.sh --fleet-size 20 --scenario storm --port 9090
+./launch.sh --fleet-size 20 --skip-install --no-browser
+```
+
+### Fleet Configuration
+
+The base fleet is defined in `src/config/fleet.yaml` (3 balloons by default). When `SKYNAV_FLEET_SIZE` exceeds the YAML count, extra balloons are auto-generated with:
+- French balloon names (Château Volant, Vent d'Ouest, Ciel de Loire...)
+- Random Loire Valley launch sites (Amboise, Chenonceau, Chaumont-sur-Loire...)
+- Varied envelope types and pilot names
+- Staggered launch delays (each subsequent balloon launches later)
+
+### Flight Phases & Balloon Colors
+
+| Phase | Color | Description |
+|---|---|---|
+| **Preflight** | Gray | Balloon on ground, waiting for launch delay |
+| **Ascending** | Blue | Climbing to cruise altitude |
+| **Cruising** | Green | At target altitude, drifting with wind |
+| **Descending** | Orange | Returning to ground (propane low or cruise complete) |
+| **Landed** | Red | On ground, flight complete |
+
+### Viewer Features
+
+- **Montgolfière icons** — Balloons rendered as hot air balloon icons with envelope, basket, and flame, color-coded by phase
+- **Real-time telemetry** — Position, altitude, speed, heading, wind, temperature, propane level updated every 5s via WebSocket
+- **Flight trails** — Colored polyline trails showing each balloon's flight path
+- **Vertical tethers** — Dashed lines from balloon to ground showing height visually
+- **Dashboard HUD** — Active/ascending/landed counts, simulation tick counter
+- **Info popup** — Click a balloon for detailed telemetry table
+- **Alert simulator** — Trigger low propane, rapid descent, or strong wind alerts on any active balloon
+- **Auto-reconnect** — WebSocket reconnects automatically if connection drops
+
+### Architecture
+
+```
+Browser (CesiumJS)  <──WebSocket──>  Python Server (aiohttp)
+                                          │
+                                     Simulator Engine
+                                     (tick every 5s)
+                                          │
+                                    ┌─────┼─────┐
+                                    ▼           ▼
+                              WebSocket    Event Hubs
+                             (browser)    (optional)
+```
+
+The server runs entirely in one process: HTTP server (serves `index.html`) + WebSocket server (pushes telemetry) + simulator engine (ticks balloons). No external databases required for the viewer.
 
 ## Documentation
 

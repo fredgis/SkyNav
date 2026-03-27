@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import random
 from pathlib import Path
 
 import yaml
@@ -64,6 +63,7 @@ class SimulatorSettings(BaseSettings):
     model_config = {"env_prefix": "SKYNAV_"}
 
     eventhub_connection_string: str | None = None
+    eventhub_namespace: str | None = None
     eventhub_name: str | None = None
     scenario: str = "normal"
     fleet_size: int | None = None
@@ -121,14 +121,21 @@ def load_config(fleet_yaml_path: Path = DEFAULT_FLEET_YAML) -> FleetConfig:
         emit_interval_s=settings.emit_interval,
         scenario=settings.scenario,
         event_hub_connection_string=settings.eventhub_connection_string,
+        event_hub_namespace=settings.eventhub_namespace,
         event_hub_name=settings.eventhub_name,
     )
 
 
 def create_publisher(config: FleetConfig) -> Publisher:
     """Factory: returns ConsolePublisher or EventHubPublisher based on config."""
+    if config.event_hub_namespace:
+        from simulator.eventhub_publisher import EventHubPublisher
+
+        return EventHubPublisher(
+            fully_qualified_namespace=config.event_hub_namespace,
+            eventhub_name=config.event_hub_name or "",
+        )
     if config.event_hub_connection_string:
-        # Lazy import to avoid requiring azure-eventhub when in console mode
         from simulator.eventhub_publisher import EventHubPublisher
 
         return EventHubPublisher(
@@ -136,52 +143,3 @@ def create_publisher(config: FleetConfig) -> Publisher:
             eventhub_name=config.event_hub_name or "",
         )
     return ConsolePublisher()
-
-
-def compute_flight_profiles(
-    balloon_count: int,
-    sim_duration_s: float = 7200.0,
-    cruise_altitude_range: tuple[float, float] = (300.0, 600.0),
-) -> list[dict[str, float]]:
-    """Compute staggered launch delays, cruise durations, and cruise altitudes for a fleet.
-
-    Returns a list of dicts with keys: launch_delay_s, cruise_duration_s,
-    propane_burn_multiplier, cruise_altitude_m. Designed so all balloons land within sim_duration_s.
-    Each balloon gets a unique cruise altitude within the scenario range for visual variety.
-    """
-    # Non-cruise flight time: warmup (45s) + ascent (~150s) + descent (~180s) ≈ 375s
-    overhead_s = 375.0
-    # Max available time for last balloon
-    max_delay = sim_duration_s * 0.6  # Last wave starts at ~60% of total time
-
-    rng = random.Random(42)  # deterministic for reproducibility
-    profiles: list[dict[str, float]] = []
-
-    for i in range(balloon_count):
-        # Spread delays evenly with some jitter within each wave
-        base_delay = (i / max(balloon_count - 1, 1)) * max_delay
-        jitter = rng.uniform(-60.0, 60.0) if i > 0 else 0.0
-        delay = max(0.0, base_delay + jitter)
-
-        # Cruise duration: longest for early balloons, shorter for late ones
-        max_cruise = sim_duration_s - delay - overhead_s
-        # Target between 40% and 85% of max available cruise time
-        cruise = rng.uniform(0.4, 0.85) * max_cruise
-        cruise = max(600.0, min(cruise, 3600.0))  # clamp 10-60 min
-
-        # Per-balloon propane burn multiplier: 0.7 to 1.3
-        burn_mult = rng.uniform(0.7, 1.3)
-
-        # Per-balloon cruise altitude: varies within scenario range for visual variety
-        # Realistic hot air balloon altitudes: 150-600m typical, can reach 1500m+
-        alt_min, alt_max = cruise_altitude_range
-        cruise_alt = rng.uniform(alt_min, alt_max)
-
-        profiles.append({
-            "launch_delay_s": round(delay, 0),
-            "cruise_duration_s": round(cruise, 0),
-            "propane_burn_multiplier": round(burn_mult, 2),
-            "cruise_altitude_m": round(cruise_alt, 0),
-        })
-
-    return profiles

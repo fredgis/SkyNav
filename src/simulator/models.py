@@ -181,6 +181,11 @@ class FlightState(BaseModel):
     vertical_speed_mps: float = Field(default=0.0, description="Vertical speed (positive=ascending)")
     elapsed_s: float = Field(ge=0, default=0.0, description="Time since phase start")
     waypoint_index: int = Field(ge=0, default=0, description="Current trajectory waypoint index")
+    battery_pct: float | None = Field(
+        default=None,
+        le=100.0,
+        description="Onboard battery percentage (0-100). None if sensor not equipped.",
+    )
     launch_delay_s: float = Field(ge=0, default=0.0, description="Seconds to wait before starting preflight warmup")
     cruise_duration_s: float = Field(gt=0, default=600.0, description="Duration of cruise phase in seconds")
     global_elapsed_s: float = Field(ge=0, default=0.0, description="Total elapsed time since simulation start")
@@ -212,4 +217,5 @@ class FleetConfig(BaseModel):
     emit_interval_s: float = Field(gt=0, default=5.0, description="Telemetry emission interval")
     scenario: str = Field(default="normal", description="Selected flight scenario")
     event_hub_connection_string: str | None = Field(default=None, description="Event Hub connection string")
+    event_hub_namespace: str | None = Field(default=None, description="Event Hub FQDN for Entra ID auth")
     event_hub_name: str | None = Field(default=None, description="Event Hub entity name")
