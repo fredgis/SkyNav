@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import random
 from pathlib import Path
 
 import yaml
@@ -143,3 +144,44 @@ def create_publisher(config: FleetConfig) -> Publisher:
             eventhub_name=config.event_hub_name or "",
         )
     return ConsolePublisher()
+
+
+def compute_flight_profiles(
+    balloon_count: int,
+    sim_duration_s: float = 7200.0,
+    cruise_altitude_range: tuple[float, float] = (300.0, 600.0),
+) -> list[dict[str, float]]:
+    """Compute staggered launch delays, cruise durations, and cruise altitudes for a fleet.
+
+    Returns a list of dicts with keys: launch_delay_s, cruise_duration_s,
+    propane_burn_multiplier, cruise_altitude_m. Designed so all balloons land within sim_duration_s.
+    Each balloon gets a unique cruise altitude within the scenario range for visual variety.
+    """
+    overhead_s = 375.0
+    max_delay = sim_duration_s * 0.6
+
+    rng = random.Random(42)
+    profiles: list[dict[str, float]] = []
+
+    for i in range(balloon_count):
+        base_delay = (i / max(balloon_count - 1, 1)) * max_delay
+        jitter = rng.uniform(-60.0, 60.0) if i > 0 else 0.0
+        delay = max(0.0, base_delay + jitter)
+
+        max_cruise = sim_duration_s - delay - overhead_s
+        cruise = rng.uniform(0.4, 0.85) * max_cruise
+        cruise = max(600.0, min(cruise, 3600.0))
+
+        burn_mult = rng.uniform(0.7, 1.3)
+
+        alt_min, alt_max = cruise_altitude_range
+        cruise_alt = rng.uniform(alt_min, alt_max)
+
+        profiles.append({
+            "launch_delay_s": round(delay, 0),
+            "cruise_duration_s": round(cruise, 0),
+            "propane_burn_multiplier": round(burn_mult, 2),
+            "cruise_altitude_m": round(cruise_alt, 0),
+        })
+
+    return profiles

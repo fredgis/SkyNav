@@ -43,13 +43,13 @@ async def run_viewer(ws_port: int = WS_PORT) -> None:
         sys.exit(1)
 
     from simulator.balloon import generate_telemetry, init_flight_state, tick_balloon
-    from simulator.config import load_config
+    from simulator.config import compute_flight_profiles, create_publisher, load_config
     from simulator.models import FlightPhase
-    from simulator.scenarios import get_scenario_config
+    from simulator.scenarios import get_scenario_config, randomize_wind_layers
 
     config = load_config()
     scenario = get_scenario_config(config.scenario)
-    wind_layers = scenario.wind_layers
+    publisher = create_publisher(config)
 
     logger.info(
         "Viewer: %d balloon(s), scenario=%s, interval=%.1fs",
@@ -58,18 +58,20 @@ async def run_viewer(ws_port: int = WS_PORT) -> None:
         config.emit_interval_s,
     )
 
-    states = {b.balloon_id: init_flight_state(b) for b in config.balloons}
     balloon_configs = {b.balloon_id: b for b in config.balloons}
 
     clients: set = set()
+    start_event = asyncio.Event()
 
     async def ws_handler(websocket):
         clients.add(websocket)
         remote = websocket.remote_address
         logger.info("Client connected: %s", remote)
         try:
-            async for _ in websocket:
-                pass  # keep alive; we only push data
+            async for msg in websocket:
+                if msg == "start":
+                    logger.info("Start command received from %s", remote)
+                    start_event.set()
         finally:
             clients.discard(websocket)
             logger.info("Client disconnected: %s", remote)
@@ -89,6 +91,38 @@ async def run_viewer(ws_port: int = WS_PORT) -> None:
 
     async with websockets.serve(ws_handler, "0.0.0.0", ws_port):
         logger.info("WebSocket server on ws://localhost:%d", ws_port)
+        logger.info("Waiting for client to press Start...")
+
+        # Wait for start command from client
+        await start_event.wait()
+        logger.info("Simulation starting!")
+
+        # Initialize with staggered launch profiles
+        profiles = compute_flight_profiles(
+            len(config.balloons),
+            sim_duration_s=7200.0,
+            cruise_altitude_range=scenario.cruise_altitude_range,
+        )
+        states: dict[str, object] = {}
+        per_balloon_wind: dict[str, list] = {}
+        per_balloon_burn: dict[str, float] = {}
+
+        for i, b in enumerate(config.balloons):
+            profile = profiles[i]
+            states[b.balloon_id] = init_flight_state(
+                b,
+                launch_delay_s=profile["launch_delay_s"],
+                cruise_duration_s=profile["cruise_duration_s"],
+            )
+            per_balloon_wind[b.balloon_id] = randomize_wind_layers(
+                scenario.wind_layers, seed=hash(b.balloon_id),
+            )
+            per_balloon_burn[b.balloon_id] = profile["propane_burn_multiplier"]
+            logger.info(
+                "  %s — delay=%.0fs, cruise=%.0fs, burn=%.2f",
+                b.balloon_id, profile["launch_delay_s"],
+                profile["cruise_duration_s"], profile["propane_burn_multiplier"],
+            )
 
         while not shutdown.is_set():
             payloads = []
@@ -99,14 +133,14 @@ async def run_viewer(ws_port: int = WS_PORT) -> None:
                     all_landed = False
                     states[bid] = tick_balloon(
                         state,
-                        wind_layers,
+                        per_balloon_wind[bid],
                         dt=config.emit_interval_s,
-                        propane_burn_multiplier=scenario.propane_burn_multiplier,
+                        propane_burn_multiplier=per_balloon_burn[bid],
                         cruise_altitude=sum(scenario.cruise_altitude_range) / 2,
                     )
 
                 payload = generate_telemetry(
-                    states[bid], balloon_configs[bid], wind_layers
+                    states[bid], balloon_configs[bid], per_balloon_wind[bid]
                 )
                 payloads.append(payload)
 
@@ -121,15 +155,34 @@ async def run_viewer(ws_port: int = WS_PORT) -> None:
                         dead.add(ws)
                 clients -= dead
 
+            # Publish to Event Hub
+            try:
+                await publisher.publish(payloads)
+            except Exception as e:
+                logger.error("Event Hub publish error: %s", e)
+
             if all_landed:
                 logger.info("All balloons landed. Simulation complete.")
-                break
+                # Notify clients
+                if clients:
+                    complete_msg = json.dumps({"event": "simulation_complete"})
+                    for ws in clients.copy():
+                        try:
+                            await ws.send(complete_msg)
+                        except Exception:
+                            pass
+                # Wait for restart
+                start_event.clear()
+                logger.info("Waiting for client to press Start again...")
+                await start_event.wait()
+                continue
 
             try:
                 await asyncio.wait_for(shutdown.wait(), timeout=config.emit_interval_s)
             except asyncio.TimeoutError:
                 pass
 
+    await publisher.close()
     logger.info("Viewer server stopped.")
 
 

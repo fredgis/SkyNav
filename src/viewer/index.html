@@ -88,6 +88,89 @@
             transform: translateX(400px); transition: transform 0.3s ease;
         }
         #toast.show { transform: translateX(0); }
+
+        /* ── Balloon Detail Panel ──────────────────────────────── */
+        #balloonDetail {
+            display: none;
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 100;
+        }
+        #balloonDetail .backdrop {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(4px);
+        }
+        #balloonDetail .panel {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 520px; max-height: 90vh; overflow-y: auto;
+            background: linear-gradient(145deg, rgba(15, 23, 42, 0.97), rgba(30, 41, 59, 0.97));
+            border-radius: 20px; border: 1px solid rgba(99, 102, 241, 0.3);
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(20px);
+            animation: panelSlideIn 0.35s ease-out;
+        }
+        @keyframes panelSlideIn {
+            from { opacity: 0; transform: translate(-50%, -45%) scale(0.95); }
+            to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        }
+        #balloonDetail .panel-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 20px 24px 0;
+        }
+        #balloonDetail .panel-title {
+            font-size: 20px; font-weight: 800;
+            background: linear-gradient(135deg, #f97316, #f59e0b);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #balloonDetail .panel-subtitle {
+            font-size: 12px; color: #94a3b8; margin-top: 2px;
+        }
+        #balloonDetail .close-btn {
+            width: 36px; height: 36px; border: none; border-radius: 50%; cursor: pointer;
+            background: rgba(71, 85, 105, 0.5); color: #e2e8f0; font-size: 18px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+        }
+        #balloonDetail .close-btn:hover { background: rgba(239, 68, 68, 0.6); transform: scale(1.1); }
+        #balloonDetail .panel-body { padding: 16px 24px 24px; }
+
+        /* Balloon canvas + phase badge */
+        .detail-balloon-row {
+            display: flex; align-items: center; justify-content: center; gap: 24px;
+            margin-bottom: 16px;
+        }
+        #detailCanvas { border-radius: 12px; }
+        .detail-phase-badge {
+            font-size: 14px; font-weight: 700; padding: 6px 16px; border-radius: 20px;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+
+        /* Gauges */
+        .gauges-row { display: flex; gap: 12px; margin-bottom: 16px; }
+        .gauge-card {
+            flex: 1; background: rgba(30, 41, 59, 0.8); border-radius: 12px; padding: 12px;
+            text-align: center;
+        }
+        .gauge-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+        .gauge-bar-bg {
+            height: 8px; background: rgba(71, 85, 105, 0.5); border-radius: 4px; overflow: hidden;
+            margin-bottom: 4px;
+        }
+        .gauge-bar-fill {
+            height: 100%; border-radius: 4px; transition: width 0.6s ease;
+        }
+        .gauge-value { font-size: 18px; font-weight: 700; color: #f8fafc; }
+        .gauge-unit { font-size: 11px; color: #64748b; }
+
+        /* Info grid */
+        .detail-grid {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+        }
+        .detail-item {
+            background: rgba(30, 41, 59, 0.6); border-radius: 8px; padding: 10px 12px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .detail-item .di-label { font-size: 11px; color: #94a3b8; }
+        .detail-item .di-value { font-size: 13px; font-weight: 600; color: #e2e8f0; }
     </style>
 </head>
 <body>
@@ -123,6 +206,48 @@
     </div>
 
     <div id="toast"></div>
+
+    <!-- Balloon Detail Overlay -->
+    <div id="balloonDetail">
+        <div class="backdrop" onclick="closeBalloonDetail()"></div>
+        <div class="panel">
+            <div class="panel-header">
+                <div>
+                    <div class="panel-title" id="detailTitle">B-001 — Château Volant</div>
+                    <div class="panel-subtitle" id="detailSubtitle">Pilot: Marie Dupont</div>
+                </div>
+                <button class="close-btn" onclick="closeBalloonDetail()" title="Close (Esc)">✕</button>
+            </div>
+            <div class="panel-body">
+                <div class="detail-balloon-row">
+                    <canvas id="detailCanvas" width="180" height="240"></canvas>
+                    <div style="text-align:center;">
+                        <div class="detail-phase-badge" id="detailPhaseBadge">CRUISING</div>
+                        <div style="margin-top:12px; font-size:32px; font-weight:800; color:#f8fafc;" id="detailAltitude">450 m</div>
+                        <div style="font-size:11px; color:#64748b;">ALTITUDE</div>
+                    </div>
+                </div>
+                <div class="gauges-row">
+                    <div class="gauge-card">
+                        <div class="gauge-label">Propane</div>
+                        <div class="gauge-bar-bg"><div class="gauge-bar-fill" id="gaugePropane" style="width:80%;background:linear-gradient(90deg,#f97316,#f59e0b)"></div></div>
+                        <div class="gauge-value" id="gaugePropaneVal">80.0<span class="gauge-unit">%</span></div>
+                    </div>
+                    <div class="gauge-card">
+                        <div class="gauge-label">Battery</div>
+                        <div class="gauge-bar-bg"><div class="gauge-bar-fill" id="gaugeBattery" style="width:95%;background:linear-gradient(90deg,#22c55e,#4ade80)"></div></div>
+                        <div class="gauge-value" id="gaugeBatteryVal">95.0<span class="gauge-unit">%</span></div>
+                    </div>
+                    <div class="gauge-card">
+                        <div class="gauge-label">Speed</div>
+                        <div class="gauge-bar-bg"><div class="gauge-bar-fill" id="gaugeSpeed" style="width:40%;background:linear-gradient(90deg,#3b82f6,#60a5fa)"></div></div>
+                        <div class="gauge-value" id="gaugeSpeedVal">12.3<span class="gauge-unit">km/h</span></div>
+                    </div>
+                </div>
+                <div class="detail-grid" id="detailGrid"></div>
+            </div>
+        </div>
+    </div>
 
     <!-- Alert Control Panel -->
     <div id="alertPanel" style="
@@ -190,8 +315,8 @@
             baseLayerPicker: false,
             navigationHelpButton: false,
             fullscreenButton: false,
-            selectionIndicator: true,
-            infoBox: true,
+            selectionIndicator: false,
+            infoBox: false,
         };
 
         // Use Ion terrain if token available, otherwise basic
@@ -378,12 +503,15 @@
                             <table style="width:100%;font-size:13px;">
                                 <tr><td><b>Pilot</b></td><td>${d.pilot_name}</td></tr>
                                 <tr><td><b>Phase</b></td><td>${d.flight_phase}</td></tr>
+                                <tr><td><b>Timestamp</b></td><td>${d.timestamp}</td></tr>
+                                <tr><td><b>Position</b></td><td>${d.latitude.toFixed(5)}°N, ${d.longitude.toFixed(5)}°E</td></tr>
                                 <tr><td><b>Altitude</b></td><td>${d.altitude_m.toFixed(0)} m</td></tr>
                                 <tr><td><b>Speed</b></td><td>${d.speed_kmh.toFixed(1)} km/h</td></tr>
                                 <tr><td><b>Heading</b></td><td>${d.heading_deg.toFixed(0)}°</td></tr>
                                 <tr><td><b>Wind</b></td><td>${d.wind_speed_kmh.toFixed(1)} km/h @ ${d.wind_direction_deg.toFixed(0)}°</td></tr>
                                 <tr><td><b>Temperature</b></td><td>${d.temperature_c.toFixed(1)}°C</td></tr>
                                 <tr><td><b>Propane</b></td><td>${d.propane_level_pct.toFixed(1)}%</td></tr>
+                                <tr><td><b>Battery</b></td><td>${d.battery_pct != null ? d.battery_pct.toFixed(1) + '%' : 'N/A'}</td></tr>
                                 <tr><td><b>Passengers</b></td><td>${d.passenger_count}</td></tr>
                             </table>
                         `;
@@ -489,18 +617,16 @@
 
         // ── Click to fly to balloon ────────────────────────────
         function flyToBalloon(balloonId) {
-            const entity = balloonEntities[balloonId];
-            if (entity) {
-                viewer.flyTo(entity, {
-                    offset: new Cesium.HeadingPitchRange(
-                        Cesium.Math.toRadians(0),
-                        Cesium.Math.toRadians(-30),
-                        3000
-                    ),
-                    duration: 1.5,
-                });
-            }
+            openBalloonDetail(balloonId);
         }
+
+        // Open detail on entity click
+        viewer.selectedEntityChanged.addEventListener((entity) => {
+            if (entity && entity.id && balloonEntities[entity.id]) {
+                openBalloonDetail(entity.id);
+                viewer.selectedEntity = undefined; // prevent default infoBox
+            }
+        });
 
         // ── Toast notification ─────────────────────────────────
         function showToast(message, color = 'rgba(34, 197, 94, 0.95)') {
@@ -516,7 +642,8 @@
 
         function connectWebSocket() {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+            const wsPort = 8765;
+            ws = new WebSocket(`${protocol}//${window.location.hostname}:${wsPort}`);
 
             ws.onopen = () => {
                 console.log('WebSocket connected');
@@ -623,6 +750,280 @@
 
         // ── Initialize ─────────────────────────────────────────
         connectWebSocket();
+
+        // ── Balloon Detail Panel ───────────────────────────────
+        let detailBalloonId = null;
+        let detailUpdateInterval = null;
+
+        function drawDetailBalloon(cssColor, balloonName) {
+            const canvas = document.getElementById('detailCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = 180, h = 240;
+            ctx.clearRect(0, 0, w, h);
+
+            // Sky gradient background
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+            skyGrad.addColorStop(0, 'rgba(56, 189, 248, 0.15)');
+            skyGrad.addColorStop(1, 'rgba(15, 23, 42, 0.05)');
+            ctx.fillStyle = skyGrad;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, w, h, 12);
+            ctx.fill();
+
+            // Envelope (large balloon shape)
+            const cx = 90, cy = 70;
+            ctx.beginPath();
+            ctx.moveTo(cx, 10);
+            ctx.bezierCurveTo(cx - 58, 10, cx - 65, 85, cx - 32, 115);
+            ctx.lineTo(cx - 24, 120);
+            ctx.lineTo(cx + 24, 120);
+            ctx.lineTo(cx + 32, 115);
+            ctx.bezierCurveTo(cx + 65, 85, cx + 58, 10, cx, 10);
+            ctx.closePath();
+
+            const envGrad = ctx.createRadialGradient(cx - 15, cy - 20, 5, cx, cy, 60);
+            envGrad.addColorStop(0, '#ffffff');
+            envGrad.addColorStop(0.25, cssColor);
+            envGrad.addColorStop(1, cssColor);
+            ctx.fillStyle = envGrad;
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Vertical panels (gore lines)
+            ctx.save();
+            ctx.clip();
+            ctx.globalAlpha = 0.08;
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1;
+            for (let x = cx - 50; x <= cx + 50; x += 16) {
+                ctx.beginPath();
+                ctx.moveTo(x, 10);
+                ctx.quadraticCurveTo(x + (x < cx ? -5 : 5), 70, x * 0.95 + cx * 0.05, 120);
+                ctx.stroke();
+            }
+            // Horizontal bands
+            for (let y = 25; y < 115; y += 18) {
+                ctx.beginPath();
+                ctx.moveTo(30, y);
+                ctx.lineTo(150, y);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+            ctx.restore();
+
+            // Crown ring (top of envelope)
+            ctx.beginPath();
+            ctx.ellipse(cx, 14, 12, 4, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(0,0,0,0.15)';
+            ctx.fill();
+
+            // Skirt (bottom of envelope)
+            ctx.beginPath();
+            ctx.moveTo(cx - 24, 120);
+            ctx.quadraticCurveTo(cx, 130, cx + 24, 120);
+            ctx.strokeStyle = cssColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Ropes (load cables)
+            ctx.strokeStyle = '#8B7355';
+            ctx.lineWidth = 1.2;
+            const ropeOffsets = [-22, -10, 10, 22];
+            ropeOffsets.forEach(ox => {
+                ctx.beginPath();
+                ctx.moveTo(cx + ox, 120);
+                ctx.quadraticCurveTo(cx + ox * 0.6, 150, cx + ox * 0.45, 165);
+                ctx.stroke();
+            });
+
+            // Burner frame
+            ctx.fillStyle = '#555';
+            ctx.fillRect(cx - 8, 148, 16, 5);
+
+            // Flame
+            ctx.save();
+            ctx.globalAlpha = 0.9;
+            const flameGrad = ctx.createLinearGradient(cx, 135, cx, 148);
+            flameGrad.addColorStop(0, '#FFD700');
+            flameGrad.addColorStop(0.5, '#FF8C00');
+            flameGrad.addColorStop(1, '#FF4500');
+            ctx.fillStyle = flameGrad;
+            ctx.beginPath();
+            ctx.moveTo(cx - 5, 148);
+            ctx.quadraticCurveTo(cx - 7, 138, cx, 130);
+            ctx.quadraticCurveTo(cx + 7, 138, cx + 5, 148);
+            ctx.closePath();
+            ctx.fill();
+            // Inner flame
+            ctx.fillStyle = '#FFFACD';
+            ctx.globalAlpha = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(cx - 2, 148);
+            ctx.quadraticCurveTo(cx - 3, 141, cx, 136);
+            ctx.quadraticCurveTo(cx + 3, 141, cx + 2, 148);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Basket
+            const bx = cx - 18, by = 165, bw = 36, bh = 24;
+            // Basket body
+            const basketGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+            basketGrad.addColorStop(0, '#C4A24E');
+            basketGrad.addColorStop(1, '#8B6914');
+            ctx.fillStyle = basketGrad;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#6B4F12';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Basket weave pattern
+            ctx.strokeStyle = '#A07828';
+            ctx.lineWidth = 0.6;
+            for (let y = by + 5; y < by + bh; y += 6) {
+                ctx.beginPath();
+                ctx.moveTo(bx + 2, y);
+                ctx.lineTo(bx + bw - 2, y);
+                ctx.stroke();
+            }
+            for (let x = bx + 6; x < bx + bw; x += 7) {
+                ctx.beginPath();
+                ctx.moveTo(x, by + 2);
+                ctx.lineTo(x, by + bh - 2);
+                ctx.stroke();
+            }
+
+            // Basket rim
+            ctx.fillStyle = '#A07828';
+            ctx.fillRect(bx - 1, by, bw + 2, 3);
+
+            // Passengers (tiny heads)
+            ctx.fillStyle = '#FCD5B0';
+            ctx.beginPath();
+            ctx.arc(cx - 6, by + 10, 3.5, 0, Math.PI * 2);
+            ctx.arc(cx + 6, by + 10, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Balloon name at bottom
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '11px Segoe UI, system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(balloonName, cx, by + bh + 18);
+        }
+
+        function openBalloonDetail(balloonId) {
+            const entity = balloonEntities[balloonId];
+            if (!entity || !entity._lastData) return;
+
+            detailBalloonId = balloonId;
+            const panel = document.getElementById('balloonDetail');
+            panel.style.display = 'block';
+
+            updateBalloonDetail();
+
+            // Live update while open
+            if (detailUpdateInterval) clearInterval(detailUpdateInterval);
+            detailUpdateInterval = setInterval(updateBalloonDetail, 1000);
+
+            // Fly camera close
+            viewer.flyTo(entity, {
+                offset: new Cesium.HeadingPitchRange(
+                    Cesium.Math.toRadians(30),
+                    Cesium.Math.toRadians(-25),
+                    800
+                ),
+                duration: 1.5,
+            });
+        }
+
+        function updateBalloonDetail() {
+            if (!detailBalloonId) return;
+            const entity = balloonEntities[detailBalloonId];
+            if (!entity || !entity._lastData) return;
+            const d = entity._lastData;
+            const phase = d.flight_phase.toLowerCase();
+
+            // Title
+            document.getElementById('detailTitle').textContent = `${d.balloon_id} — ${entity.name || d.balloon_id}`;
+            document.getElementById('detailSubtitle').textContent = `Pilot: ${d.pilot_name}`;
+
+            // Phase badge
+            const badge = document.getElementById('detailPhaseBadge');
+            badge.textContent = d.flight_phase.toUpperCase();
+            badge.className = 'detail-phase-badge phase-' + phase;
+
+            // Altitude
+            document.getElementById('detailAltitude').textContent = d.altitude_m.toFixed(0) + ' m';
+
+            // Draw balloon with correct color
+            const color = PHASE_CSS[phase] || PHASE_CSS['preflight'];
+            drawDetailBalloon(color, entity.name || d.balloon_id);
+
+            // Gauges
+            const propane = d.propane_level_pct;
+            document.getElementById('gaugePropane').style.width = propane + '%';
+            document.getElementById('gaugePropane').style.background =
+                propane < 20 ? 'linear-gradient(90deg,#ef4444,#f87171)' :
+                propane < 50 ? 'linear-gradient(90deg,#f97316,#f59e0b)' :
+                'linear-gradient(90deg,#22c55e,#4ade80)';
+            document.getElementById('gaugePropaneVal').innerHTML = propane.toFixed(1) + '<span class="gauge-unit">%</span>';
+
+            const battery = d.battery_pct ?? 0;
+            document.getElementById('gaugeBattery').style.width = battery + '%';
+            document.getElementById('gaugeBattery').style.background =
+                battery < 20 ? 'linear-gradient(90deg,#ef4444,#f87171)' :
+                battery < 50 ? 'linear-gradient(90deg,#f59e0b,#fbbf24)' :
+                'linear-gradient(90deg,#22c55e,#4ade80)';
+            document.getElementById('gaugeBatteryVal').innerHTML = (d.battery_pct != null ? battery.toFixed(1) : 'N/A') + '<span class="gauge-unit">' + (d.battery_pct != null ? '%' : '') + '</span>';
+
+            const maxSpeed = 30;
+            const speedPct = Math.min(100, (d.speed_kmh / maxSpeed) * 100);
+            document.getElementById('gaugeSpeed').style.width = speedPct + '%';
+            document.getElementById('gaugeSpeedVal').innerHTML = d.speed_kmh.toFixed(1) + '<span class="gauge-unit">km/h</span>';
+
+            // Detail grid
+            document.getElementById('detailGrid').innerHTML = `
+                <div class="detail-item"><span class="di-label">Timestamp</span><span class="di-value">${new Date(d.timestamp).toLocaleTimeString()}</span></div>
+                <div class="detail-item"><span class="di-label">Position</span><span class="di-value">${d.latitude.toFixed(4)}°N, ${d.longitude.toFixed(4)}°E</span></div>
+                <div class="detail-item"><span class="di-label">Heading</span><span class="di-value">${d.heading_deg.toFixed(0)}°</span></div>
+                <div class="detail-item"><span class="di-label">V/Speed</span><span class="di-value">${d.wind_speed_kmh ? (d.altitude_m > 0 ? '↑' : '—') : '—'}</span></div>
+                <div class="detail-item"><span class="di-label">Wind</span><span class="di-value">${d.wind_speed_kmh.toFixed(1)} km/h @ ${d.wind_direction_deg.toFixed(0)}°</span></div>
+                <div class="detail-item"><span class="di-label">Temperature</span><span class="di-value">${d.temperature_c.toFixed(1)}°C</span></div>
+                <div class="detail-item"><span class="di-label">Passengers</span><span class="di-value">${d.passenger_count}</span></div>
+                <div class="detail-item"><span class="di-label">Envelope</span><span class="di-value">${d.balloon_id}</span></div>
+            `;
+        }
+
+        function closeBalloonDetail() {
+            document.getElementById('balloonDetail').style.display = 'none';
+            detailBalloonId = null;
+            if (detailUpdateInterval) {
+                clearInterval(detailUpdateInterval);
+                detailUpdateInterval = null;
+            }
+
+            // Fly back to fleet overview
+            viewer.camera.flyTo({
+                destination: Cesium.Cartesian3.fromDegrees(1.05, 47.15, 25000),
+                orientation: {
+                    heading: Cesium.Math.toRadians(15),
+                    pitch: Cesium.Math.toRadians(-35),
+                    roll: 0.0,
+                },
+                duration: 1.5,
+            });
+        }
+
+        // Escape key to close
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && detailBalloonId) {
+                closeBalloonDetail();
+            }
+        });
     </script>
 </body>
 </html>
