@@ -69,6 +69,7 @@ def tick_balloon(
             vertical_speed_mps=0.0,
             elapsed_s=0.0,
             waypoint_index=state.waypoint_index,
+            battery_pct=state.battery_pct,
             launch_delay_s=state.launch_delay_s,
             cruise_duration_s=state.cruise_duration_s,
             global_elapsed_s=round(global_elapsed, 1),
@@ -170,6 +171,7 @@ def tick_balloon(
         vertical_speed_mps=round(vertical_speed, 2),
         elapsed_s=round(elapsed, 1),
         waypoint_index=waypoint_index,
+        battery_pct=round(battery, 1) if battery is not None else None,
         launch_delay_s=state.launch_delay_s,
         cruise_duration_s=state.cruise_duration_s,
         global_elapsed_s=round(global_elapsed, 1),
@@ -228,6 +230,7 @@ def init_flight_state(
         vertical_speed_mps=0.0,
         elapsed_s=0.0,
         waypoint_index=0,
+        battery_pct=100.0,
         launch_delay_s=launch_delay_s,
         cruise_duration_s=cruise_duration_s,
     )
