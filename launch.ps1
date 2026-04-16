@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    SkyNav 3D Fleet Viewer — Launcher (Windows PowerShell)
+    SkyNav 3D Fleet Viewer - Launcher (Windows PowerShell)
 .DESCRIPTION
-    Installs dependencies in a virtual environment, loads .env config,
-    and starts the CesiumJS 3D viewer with live telemetry simulation.
+    Installs dependencies in a venv, loads .env config,
+    and starts the CesiumJS 3D viewer with live telemetry.
 #>
 param(
     [int]    $FleetSize  = 0,
@@ -23,9 +23,9 @@ $ENV_FILE = Join-Path $ROOT ".env"
 
 # --- Banner ---
 Write-Host ""
-Write-Host "  ╔══════════════════════════════════════╗" -ForegroundColor DarkYellow
-Write-Host "  ║   🎈  SkyNav 3D Fleet Viewer  🎈    ║" -ForegroundColor DarkYellow
-Write-Host "  ╚══════════════════════════════════════╝" -ForegroundColor DarkYellow
+Write-Host "  +======================================+" -ForegroundColor DarkYellow
+Write-Host "  |   SkyNav 3D Fleet Viewer             |" -ForegroundColor DarkYellow
+Write-Host "  +======================================+" -ForegroundColor DarkYellow
 Write-Host ""
 
 # --- Load .env ---
@@ -39,7 +39,7 @@ if (Test-Path $ENV_FILE) {
         }
     }
 } else {
-    Write-Host "[WARN] No .env file found — using defaults" -ForegroundColor Yellow
+    Write-Host "[WARN] No .env file found - using defaults" -ForegroundColor Yellow
 }
 
 # --- CLI overrides ---
@@ -62,11 +62,11 @@ if (-not $viewerPort) { $viewerPort = "8080" }
 # --- Summary ---
 Write-Host ""
 Write-Host "  Configuration:" -ForegroundColor White
-Write-Host "    Fleet size : $($env:SKYNAV_FLEET_SIZE ?? 'from fleet.yaml')" -ForegroundColor Gray
-Write-Host "    Scenario   : $($env:SKYNAV_SCENARIO ?? 'normal')" -ForegroundColor Gray
+Write-Host "    Fleet size : $(if ($env:SKYNAV_FLEET_SIZE) { $env:SKYNAV_FLEET_SIZE } else { 'from fleet.yaml' })" -ForegroundColor Gray
+Write-Host "    Scenario   : $(if ($env:SKYNAV_SCENARIO) { $env:SKYNAV_SCENARIO } else { 'normal' })" -ForegroundColor Gray
 Write-Host "    Port       : $viewerPort" -ForegroundColor Gray
-Write-Host "    Event Hub  : $(if ($env:SKYNAV_EVENTHUB_CONNECTION_STRING) { 'Configured ✓' } else { 'Not configured (console mode)' })" -ForegroundColor Gray
-Write-Host "    Cesium     : $(if ($env:CESIUM_ION_TOKEN) { 'Token set ✓' } else { 'No token (basic terrain)' })" -ForegroundColor Gray
+Write-Host "    Event Hub  : $(if ($env:SKYNAV_EVENTHUB_CONNECTION_STRING) { 'Configured OK' } else { 'Not configured (console mode)' })" -ForegroundColor Gray
+Write-Host "    Cesium     : $(if ($env:CESIUM_ION_TOKEN) { 'Token set OK' } else { 'No token (basic terrain)' })" -ForegroundColor Gray
 Write-Host ""
 
 # --- Virtual environment ---
@@ -83,7 +83,7 @@ if (-not $SkipInstall) {
     python -m pip install --quiet --upgrade pip
     python -m pip install --quiet -r (Join-Path $SRC_DIR "requirements.txt")
     python -m pip install --quiet aiohttp python-dotenv
-    Write-Host "[PIP] Dependencies OK ✓" -ForegroundColor Green
+    Write-Host "[PIP] Dependencies OK" -ForegroundColor Green
 } else {
     $activateScript = Join-Path $VENV_DIR "Scripts\Activate.ps1"
     if (Test-Path $activateScript) {
@@ -97,9 +97,10 @@ Write-Host "      Press Ctrl+C to stop" -ForegroundColor DarkGray
 Write-Host ""
 
 if (-not $NoBrowser) {
+    $url = "http://localhost:$viewerPort"
     Start-Job -ScriptBlock {
         Start-Sleep -Seconds 2
-        Start-Process "http://localhost:$using:viewerPort"
+        Start-Process $using:url
     } | Out-Null
 }
 
